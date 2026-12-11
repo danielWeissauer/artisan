@@ -1,19 +1,39 @@
 #
 # ABOUT
-# Artisan Device Communication
-
+# artisan scope device communication
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
+
+
+__lazy_modules__ = {'threading', 'shlex', 'yoctopuce.yocto_api', 'Phidget22', 'Phidget22.Phidget',
+    'Phidget22.Devices.Manager', 'Phidget22.Devices', 'Phidget22.Net', 'Phidget22.PhidgetException',
+    'Phidget22.DeviceID', 'Phidget22.Devices.TemperatureSensor',
+    'Phidget22.Devices.HumiditySensor', 'Phidget22.Devices.PressureSensor', 'Phidget22.Devices.VoltageRatioInput',
+    'Phidget22.Devices.VoltageInput', 'Phidget22.Devices.DigitalInput', 'Phidget22.Devices.DigitalOutput',
+    'Phidget22.Devices.VoltageOutput', 'Phidget22.Devices.RCServo', 'Phidget22.Devices.CurrentInput', 'Phidget22.Devices.Stepper',
+    'Phidget22.Devices.FrequencyCounter', 'Phidget22.Devices.DCMotor', 'Phidget22.Devices.BLDCMotor' }
+
 
 import os
 import sys
@@ -25,7 +45,6 @@ import shlex
 import threading
 import platform
 import logging
-import requests
 from collections.abc import Callable
 from typing import override, Final, Any, cast, TYPE_CHECKING
 
@@ -33,7 +52,12 @@ if TYPE_CHECKING:
     from artisanlib.main import ApplicationWindow # pylint: disable=unused-import
     from artisanlib.colortrack import ColorTrack, ColorTrackBLE # pylint: disable=unused-import
     import serial # noqa: F401 # pylint: disable=unused-import
-    from Phidget22.Phidget import Phidget # type: ignore[import-untyped] # pylint: disable=unused-import
+    from Phidget22.Phidget import Phidget # pylint: disable=unused-import
+    from Phidget22.ThermocoupleType import ThermocoupleType # pylint: disable=unused-import
+    from Phidget22.RTDType import RTDType # pylint: disable=unused-import
+    from Phidget22.RTDWireSetup import RTDWireSetup # pylint: disable=unused-import
+    from Phidget22.BridgeGain import BridgeGain # pylint: disable=unused-import
+    from Phidget22 import TemperatureSensor, DeviceID # pylint: disable=unused-import
     from yoctopuce.yocto_voltageoutput import YVoltageOutput # type: ignore[import-untyped] # pylint: disable=unused-import
     from yoctopuce.yocto_currentloopoutput import YCurrentLoopOutput # type: ignore[import-untyped] # pylint: disable=unused-import
     from yoctopuce.yocto_relay import YRelay # type: ignore[import-untyped] # pylint: disable=unused-import
@@ -49,35 +73,33 @@ if TYPE_CHECKING:
     from artisanlib.aillio_r1 import AillioR1 # pylint: disable=unused-import
     from artisanlib.aillio_r2 import AillioR2 # pylint: disable=unused-import
 
-
-
-from artisanlib.util import cmd2str, RoRfromCtoFstrict, fromCtoFstrict, fromFtoCstrict, hex2int, str2cmd
-
 from PyQt6.QtCore import Qt, QDateTime, QSemaphore, pyqtSlot
 from PyQt6.QtGui import QIntValidator
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QVBoxLayout,
                              QLabel, QLineEdit,QPushButton, QWidget)
 from PyQt6 import sip
 
-from Phidget22.DeviceID import DeviceID # type: ignore[import-untyped]
-from Phidget22.Devices.TemperatureSensor import TemperatureSensor as PhidgetTemperatureSensor # type: ignore[import-untyped]
-from Phidget22.Devices.HumiditySensor import HumiditySensor as PhidgetHumiditySensor # type: ignore[import-untyped]
-from Phidget22.Devices.PressureSensor import PressureSensor as PhidgetPressureSensor # type: ignore[import-untyped]
-from Phidget22.Devices.VoltageRatioInput import VoltageRatioInput  # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.VoltageInput import VoltageInput # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.DigitalInput import DigitalInput # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.DigitalOutput import DigitalOutput # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.VoltageOutput import VoltageOutput, VoltageOutputRange # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.RCServo import RCServo # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.Stepper import Stepper # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.CurrentInput import CurrentInput # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.FrequencyCounter import FrequencyCounter # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.DCMotor import DCMotor # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.Devices.BLDCMotor import BLDCMotor # type: ignore[import-untyped] # @UnusedWildImport
-from Phidget22.PhidgetException import PhidgetException # type: ignore[import-untyped]
+from Phidget22.DeviceID import DeviceID
+from Phidget22.Devices.TemperatureSensor import TemperatureSensor as PhidgetTemperatureSensor
+from Phidget22.Devices.HumiditySensor import HumiditySensor as PhidgetHumiditySensor
+from Phidget22.Devices.PressureSensor import PressureSensor as PhidgetPressureSensor
+from Phidget22.Devices.VoltageRatioInput import VoltageRatioInput # @UnusedWildImport
+from Phidget22.Devices.VoltageInput import VoltageInput # @UnusedWildImport
+from Phidget22.Devices.DigitalInput import DigitalInput # @UnusedWildImport
+from Phidget22.Devices.DigitalOutput import DigitalOutput # @UnusedWildImport
+from Phidget22.Devices.VoltageOutput import VoltageOutput, VoltageOutputRange # @UnusedWildImport
+from Phidget22.Devices.RCServo import RCServo # @UnusedWildImport
+from Phidget22.Devices.Stepper import Stepper # @UnusedWildImport
+from Phidget22.Devices.CurrentInput import CurrentInput # @UnusedWildImport
+from Phidget22.Devices.FrequencyCounter import FrequencyCounter # @UnusedWildImport
+from Phidget22.Devices.DCMotor import DCMotor # @UnusedWildImport
+from Phidget22.Devices.BLDCMotor import BLDCMotor # @UnusedWildImport
+from Phidget22.PhidgetException import PhidgetException
 
 from yoctopuce.yocto_api import YAPI, YRefParam
 
+from artisanlib.util import cmd2str, RoRfromCtoFstrict, fromCtoFstrict, fromFtoCstrict, hex2int, str2cmd
+from artisanlib.styles import line_edit_style
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
 
@@ -87,61 +109,61 @@ _log: Final[logging.Logger] = logging.getLogger(__name__)
 # 2 => j-type
 # 3 => e-type
 # 4 => t-type
-def PHIDGET_THERMOCOUPLE_TYPE(tp:int) -> int:
-    from Phidget22.ThermocoupleType import ThermocoupleType # type: ignore[import-untyped]
+def PHIDGET_THERMOCOUPLE_TYPE(tp:int) -> 'ThermocoupleType':
+    from Phidget22.ThermocoupleType import ThermocoupleType
     if tp == 2:
-        return int(ThermocoupleType.THERMOCOUPLE_TYPE_J)
+        return ThermocoupleType.THERMOCOUPLE_TYPE_J
     if tp == 3:
-        return int(ThermocoupleType.THERMOCOUPLE_TYPE_E)
+        return ThermocoupleType.THERMOCOUPLE_TYPE_E
     if tp == 4:
-        return int(ThermocoupleType.THERMOCOUPLE_TYPE_T)
-    return int(ThermocoupleType.THERMOCOUPLE_TYPE_K)
+        return ThermocoupleType.THERMOCOUPLE_TYPE_T
+    return ThermocoupleType.THERMOCOUPLE_TYPE_K
 
 # maps Artisan RTD wire setups (order as listed in the menu; see phidget1200_wireValues) to Phdiget wire setups
 # 0 => 2-wire (default)
 # 2 => 3-wire
 # 3 => 4-wire
-def PHIDGET_RTD_WIRE(tp:int) -> int:
-    from Phidget22.RTDWireSetup import RTDWireSetup # type: ignore[import-untyped]
+def PHIDGET_RTD_WIRE(tp:int) -> 'RTDWireSetup':
+    from Phidget22.RTDWireSetup import RTDWireSetup
     if tp == 1:
-        return int(RTDWireSetup.RTD_WIRE_SETUP_3WIRE)
+        return RTDWireSetup.RTD_WIRE_SETUP_3WIRE
     if tp == 2:
-        return int(RTDWireSetup.RTD_WIRE_SETUP_4WIRE)
-    return int(RTDWireSetup.RTD_WIRE_SETUP_2WIRE)
+        return RTDWireSetup.RTD_WIRE_SETUP_4WIRE
+    return RTDWireSetup.RTD_WIRE_SETUP_2WIRE
 
 # maps Artisan RTD types (order as listed in the menu; see phidget1200_formulaValues) to Phdiget RTD types
 # 0 => PT100 3850 (default)
 # 2 => PT100 3920
 # 3 => PT1000 3850
 # 4 => PT1000 3920
-def PHIDGET_RTD_TYPE(tp:int) -> int:
-    from Phidget22.RTDType import RTDType # type: ignore[import-untyped]
+def PHIDGET_RTD_TYPE(tp:int) -> 'RTDType':
+    from Phidget22.RTDType import RTDType
     if tp == 1:
-        return int(RTDType.RTD_TYPE_PT100_3920)
+        return RTDType.RTD_TYPE_PT100_3920
     if tp == 2:
-        return int(RTDType.RTD_TYPE_PT1000_3850)
+        return RTDType.RTD_TYPE_PT1000_3850
     if tp == 3:
-        return int(RTDType.RTD_TYPE_PT1000_3920)
-    return int(RTDType.RTD_TYPE_PT100_3850)
+        return RTDType.RTD_TYPE_PT1000_3920
+    return RTDType.RTD_TYPE_PT100_3850
 
 # maps Artisan gain values (see phidget1046_gainValues) to Phidgets gain values
 # defaults to no gain (BRIDGE_GAIN_1)
 # not supported:
 #   2x Amplification => BRIDGE_GAIN_2
 #   4x Amplification => BRIDGE_GAIN_4
-def PHIDGET_GAIN_VALUE(gv:int) -> int:
-    from Phidget22.BridgeGain import BridgeGain as BG # type: ignore[import-untyped] # @UnusedImport
+def PHIDGET_GAIN_VALUE(gv:int) -> 'BridgeGain':
+    from Phidget22.BridgeGain import BridgeGain as BG # @UnusedImport
     if gv == 2:
-        return int(BG.BRIDGE_GAIN_8) # 8x Amplification
+        return BG.BRIDGE_GAIN_8 # 8x Amplification
     if gv == 3:
-        return int(BG.BRIDGE_GAIN_16) # 16x Amplification
+        return BG.BRIDGE_GAIN_16 # 16x Amplification
     if gv == 4:
-        return int(BG.BRIDGE_GAIN_32) # 32x Amplification
+        return BG.BRIDGE_GAIN_32 # 32x Amplification
     if gv == 5:
-        return int(BG.BRIDGE_GAIN_64) # 64x Amplification
+        return BG.BRIDGE_GAIN_64 # 64x Amplification
     if gv == 6:
-        return int(BG.BRIDGE_GAIN_128) # 128x Amplification
-    return int(BG.BRIDGE_GAIN_1) # no gain
+        return BG.BRIDGE_GAIN_128 # 128x Amplification
+    return BG.BRIDGE_GAIN_1 # no gain
 
 class YoctoThread(threading.Thread):
     def __init__(self) -> None:
@@ -165,37 +187,42 @@ class YoctoThread(threading.Thread):
 #########################################################################
 
 #inputs temperature
-class nonedevDlg(QDialog): # pyrefly:ignore[invalid-inheritance] # pylint: disable=too-few-public-methods # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class nonedevDlg(QDialog):
 
     __slots__ = ['etEdit','btEdit','ETbox','okButton','cancelButton'] # save some memory by using slots
 
     def __init__(self, parent:QWidget, aw:'ApplicationWindow') -> None:
-        super().__init__(parent) # pyrefly: ignore[bad-argument-count]
+        super().__init__(parent)
 
         self.aw = aw
 
         self.setWindowTitle(QApplication.translate('Form Caption','Manual Temperature Logger'))
         if len(self.aw.qmc.timex):
             if self.aw.qmc.manuallogETflag:
-                etval = str(int(round(aw.qmc.temp1[-1])))
+                etval = str(round(aw.qmc.temp1[-1]))
             else:
                 etval = '0'
-            btval = str(int(round(aw.qmc.temp2[-1])))
+            btval = str(round(aw.qmc.temp2[-1]))
         else:
             etval = '0'
             btval = '0'
         self.etEdit = QLineEdit(etval)
+        self.etEdit.setStyleSheet(line_edit_style(self.aw.app.darkmode))
         btlabel = QLabel(QApplication.translate('Label', 'BT'))
         self.btEdit = QLineEdit(btval)
+        self.btEdit.setStyleSheet(line_edit_style(self.aw.app.darkmode))
         self.etEdit.setValidator(QIntValidator(0, 1000, self.etEdit))
         self.btEdit.setValidator(QIntValidator(0, 1000, self.btEdit))
         self.btEdit.setFocus()
         self.ETbox = QCheckBox(QApplication.translate('CheckBox','ET'))
+        self.ETbox.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         if self.aw.qmc.manuallogETflag:
             self.ETbox.setChecked(True)
+            self.etEdit.selectAll()
         else:
             self.ETbox.setChecked(False)
             self.etEdit.setVisible(False)
+            self.btEdit.selectAll()
         self.ETbox.stateChanged.connect(self.changemanuallogETflag)
         self.okButton = QPushButton(QApplication.translate('Button','OK'))
         self.cancelButton = QPushButton(QApplication.translate('Button','Cancel'))
@@ -247,7 +274,8 @@ class serialport:
         'YOCTOthread','YOCTOvoltageOutputs','YOCTOcurrentOutputs','YOCTOrelays','YOCTOservos','YOCTOpwmOutputs','HH506RAid','MS6514PrevTemp1','MS6514PrevTemp2','DT301PrevTemp','EXTECH755PrevTemp',\
         'controlETpid','readBTpid','useModbusPort','showFujiLCDs','arduinoETChannel','arduinoBTChannel','arduinoATChannel',\
         'ArduinoIsInitialized','ArduinoFILT','HH806Winitflag','R1','devicefunctionlist','externalprogram',\
-        'externaloutprogram','externaloutprogramFlag','PhidgetHUMtemp','PhidgetHUMhum','PhidgetPREpre','TMP1000temp', 'colorTrackSerial', 'colorTrackBT', 'CM_ET_readings_count', 'CM_BT_readings_count', 'CM_ET_sum_of_squared_differences', 'CM_BT_sum_of_squared_differences' ]
+        'externaloutprogram','externaloutprogramFlag','PhidgetHUMtemp','PhidgetHUMhum','PhidgetPREpre','TMP1000temp', 'colorTrackSerial', 'colorTrackBT',
+        'CM_reference_timeb', 'CM_ET_readings_count', 'CM_BT_readings_count', 'CM_ET_sum_of_squared_differences', 'CM_BT_sum_of_squared_differences' ]
 
     def __init__(self, aw:'ApplicationWindow') -> None:
 
@@ -270,48 +298,48 @@ class serialport:
         self.COMsemaphore:QSemaphore = QSemaphore(1)
         ##### SPECIAL METER FLAGS ########
         #stores the Phidget 1048 TemperatureSensor object (None if not initialized)
-        self.PhidgetTemperatureSensor:list[PhidgetTemperatureSensor]|None = None # type:ignore[no-any-unimported] # either None or a list containing one PhidgetTemperatureSensor() object per channel
+        self.PhidgetTemperatureSensor:list[PhidgetTemperatureSensor]|None = None # either None or a list containing one PhidgetTemperatureSensor() object per channel
         self.Phidget1048values:list[list[tuple[float,float]]] = [[],[],[],[]] # the values for each of the 4 channels as (value, time) tuples gathered by registered change triggers in the last period
         self.Phidget1048lastvalues:list[float] = [-1.0]*4 # the last async values returned
         self.Phidget1048semaphores:list[QSemaphore] = [QSemaphore(1),QSemaphore(1),QSemaphore(1),QSemaphore(1)] # semaphores protecting the access to self.Phidget1048values per channel
         # list of (serial,port) tuples filled on attaching the corresponding main device and consumed on attaching the other channel pairs
         #stores the Phidget 1045 TemperatureSensor object (None if not initialized)
-        self.PhidgetIRSensor:PhidgetTemperatureSensor|None = None # type:ignore[no-any-unimported]
-        self.PhidgetIRSensorIC:PhidgetTemperatureSensor|None = None # type:ignore[no-any-unimported]
+        self.PhidgetIRSensor:PhidgetTemperatureSensor|None = None
+        self.PhidgetIRSensorIC:PhidgetTemperatureSensor|None = None
         self.Phidget1045values:list[tuple[float, float]] = [] # async values of the one channel
         self.Phidget1045lastvalue:float = -1
         self.Phidget1045tempIRavg:float|None = None
         self.Phidget1045semaphore:QSemaphore = QSemaphore(1) # semaphore protecting the access to self.Phidget1045values per channel
         #stores the Phidget BridgeSensor object (None if not initialized)
-        self.PhidgetBridgeSensor:list[VoltageRatioInput]|None = None # type:ignore[no-any-unimported]
+        self.PhidgetBridgeSensor:list[VoltageRatioInput]|None = None
         self.Phidget1046values:list[list[tuple[float,float]]] = [[],[],[],[]] # the values for each of the 4 channels, as (value, time) tuples, gathered by registered change triggers in the last period
         self.Phidget1046lastvalues:list[float] = [-1.0]*4 # the last async values returned
         self.Phidget1046semaphores:list[QSemaphore] = [QSemaphore(1),QSemaphore(1),QSemaphore(1),QSemaphore(1)] # semaphores protecting the access to self.Phidget1046values per channel
         #stores the Phidget IO object (None if not initialized)
-        self.PhidgetIO:list[DigitalInput|VoltageInput|VoltageRatioInput|FrequencyCounter|CurrentInput]|None = None # type:ignore[no-any-unimported]
+        self.PhidgetIO:list[DigitalInput|VoltageInput|VoltageRatioInput|FrequencyCounter|CurrentInput]|None = None
         self.PhidgetIOvalues:list[list[tuple[float,float]]] = [[], [], [], [], [], [], [], []] # the values gathered by registered change triggers for channel 0 - 8
         self.PhidgetIOlastvalues:list[float] = [-1.0]*8 # the values gathered by registered change triggers
         self.PhidgetIOsemaphores:list[QSemaphore] = [QSemaphore(1),QSemaphore(1),QSemaphore(1),QSemaphore(1)] # semaphores protecting the access to self.Phidget1048values per channel
         #stores the Phidget Digital Output PMW objects (None if not initialized)
-        self.PhidgetDigitalOut:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported]  # a dict associating out serials with lists of channels
+        self.PhidgetDigitalOut:dict[str|None, list[Phidget]] = {} # a dict associating out serials with lists of channels
         self.PhidgetDigitalOutLastPWM:dict[str|None, list[float]] = {} # a dict associating out serials with the list of last PWMs per channel
         self.PhidgetDigitalOutLastToggle:dict[str|None, list[float|None]] = {} # a dict associating out serials with the list of last 'PWM'-toggles per channel; if not None, channel was last toggled OFF and the value indicates that lastPWM on switching OFF
-        self.PhidgetDigitalOutHub:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported] # a dict associating hub serials with lists of channels
+        self.PhidgetDigitalOutHub:dict[str|None, list[Phidget]] = {} # a dict associating hub serials with lists of channels
         self.PhidgetDigitalOutLastPWMhub:dict[str|None, list[float]] = {} # a dict associating hub serials with the list of last PWMs per port of the hub
         self.PhidgetDigitalOutLastToggleHub:dict[str|None, list[float|None]] = {} # a dict associating hub serials with the list of last toggles per port of the hub; if not None, channel was last toggled OFF and the value indicates that lastPWM on switching OFF
         #store the Phidget Analog Output objects
-        self.PhidgetAnalogOut:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported] # a dict associating serials with lists of channels
+        self.PhidgetAnalogOut:dict[str|None, list[Phidget]] = {} # a dict associating serials with lists of channels
         #store the servo objects
-        self.PhidgetRCServo:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported] # a dict associating serials with lists of channels
+        self.PhidgetRCServo:dict[str|None, list[Phidget]] = {} # a dict associating serials with lists of channels
         #store the Phidget StepperMotor objects
-        self.PhidgetStepperMotor:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported] # a dict associating serials with lists of channels
+        self.PhidgetStepperMotor:dict[str|None, list[Phidget]] = {} # a dict associating serials with lists of channels
         #store the Phidget DCMotor objects
-        self.PhidgetDCMotor:dict[str|None, list[Phidget]] = {} # type:ignore[no-any-unimported] # a dict associating serials with lists of channels
+        self.PhidgetDCMotor:dict[str|None, list[Phidget]] = {} # a dict associating serials with lists of channels
         # Phidget Ambient Sensor Channels
-        self.PhidgetHUMtemp:PhidgetTemperatureSensor|None = None # type:ignore[no-any-unimported]
-        self.PhidgetHUMhum:PhidgetHumiditySensor|None = None     # type:ignore[no-any-unimported]
-        self.PhidgetPREpre:PhidgetPressureSensor|None = None     # type:ignore[no-any-unimported]
-        self.TMP1000temp:PhidgetTemperatureSensor|None = None    # type:ignore[no-any-unimported]
+        self.PhidgetHUMtemp:PhidgetTemperatureSensor|None = None
+        self.PhidgetHUMhum:PhidgetHumiditySensor|None = None
+        self.PhidgetPREpre:PhidgetPressureSensor|None = None
+        self.TMP1000temp:PhidgetTemperatureSensor|None = None
         #Yoctopuce channels
         self.YOCTOlibImported:bool = False # ensure that the YOCTOlib is only imported once
         self.YOCTOsensor:YSensor|None = None # type:ignore[no-any-unimported]
@@ -333,6 +361,7 @@ class serialport:
         self.colorTrackSerial:ColorTrack|None = None
         self.colorTrackBT:ColorTrackBLE|None = None
 
+        self.CM_reference_timeb:float|None = None # set on adding first reading to detect updated horizontal background profile alignment which resets calculation
         self.CM_ET_readings_count:int = 0
         self.CM_BT_readings_count:int = 0
         self.CM_ET_sum_of_squared_differences:float = 0
@@ -568,7 +597,23 @@ class serialport:
                                    self.Phidget_HUM1000_HumTemp,     #192
                                    self.Phidget_PRE1000,             #193
                                    self.Yocto_Meteo_HumTemp,         #194
-                                   self.Yocto_Meteo_Pressure         #195
+                                   self.Yocto_Meteo_Pressure,        #195
+                                   self.Orbiter_BTET,                #196
+                                   self.Orbiter_ITDT,                #197
+                                   self.Orbiter_Sound_Drum,          #198
+                                   self.Orbiter_Damper_Heater,       #199
+                                   self.Orbiter_Air_RoR,             #200
+                                   self.MQTT_12,                     #201
+                                   self.MQTT_34,                     #202
+                                   self.MQTT_56,                     #203
+                                   self.MQTT_78,                     #204
+                                   self.MQTT_910,                    #205
+                                   self.MQTT_1112,                   #206
+                                   self.MODBUS_1112,                 #207
+                                   self.Santoker_XY,                 #208
+                                   self.SR900,                       #209
+                                   self.SR900_HeaterFan,             #210
+                                   self.SR900_State,                 #211
                                    ]
         #string with the name of the program for device #27
         self.externalprogram:str = 'test.py'
@@ -578,7 +623,7 @@ class serialport:
 #####################  FUNCTIONS  ############################
     ######### functions used by Fuji PIDs
     # returns command binstring on success as returned from device or b'0' on failure
-    def sendFUJIcommand(self, binstring:bytes, nbytes:int) -> bytes: # pyrefly: ignore[bad-return]
+    def sendFUJIcommand(self, binstring:bytes, nbytes:int) -> bytes:
         _log.debug('sendFUJIcommand(%s,%s)',binstring,nbytes)
         r = b''
         try:
@@ -621,7 +666,7 @@ class serialport:
                 return b'0'
             return b'0'
         except Exception: # pylint: disable=broad-except
-            timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+            timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
             error = QApplication.translate('Error Message','Serial Exception:') + ' ser.sendFUJIcommand()'
             _, _, exc_tb = sys.exc_info()
             self.aw.qmc.adderror(timez + ' ' + error,getattr(exc_tb, 'tb_lineno', '?'))
@@ -632,7 +677,7 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('Fuji: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(binstring)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
     #finds time, ET and BT when using Fuji PID. Updates sv (set value) LCD. Finds power duty cycle
@@ -684,28 +729,38 @@ class serialport:
             self.aw.qmc.updateLargePIDLCDs(sv='', duty='')
             return self.aw.qmc.timeclock.elapsedMilli(),-1,-1
         lcdformat = ('%.1f' if self.aw.qmc.LCDdecimalplaces else '%.0f')
-        if (self.aw.qmc.device == 19 and not self.aw.pidcontrol.externalPIDControl()) or \
-                (self.aw.qmc.device in {29, 79} and not self.aw.pidcontrol.externalPIDControl()):
+        duty:float|None
+        if not self.aw.pidcontrol.externalPIDControl() and \
+            (self.aw.qmc.device == 19 or self.aw.qmc.device in {29, 79}):
                 # TC4 (19) or MODBUS/S7 (29/79) with Artisan Software PID
-            duty = self.aw.qmc.pid.getDuty()
-            duty = (-1.0 if duty is None else min(100.0, max(-100.0, duty)))
-            self.aw.qmc.updateLargePIDLCDs(sv=lcdformat%self.aw.qmc.pid.target, duty=lcdformat%duty)
-            return self.aw.qmc.timeclock.elapsedMilli(), duty, self.aw.qmc.pid.target
+            duty = -1.0
+            target = -1.0
+            if self.aw.qmc.pid is not None:
+                d = self.aw.qmc.pid.getDuty()
+                if d is not None:
+                    duty = d
+                target = self.aw.qmc.pid.target
+            self.aw.qmc.updateLargePIDLCDs(sv=lcdformat%target, duty=lcdformat%duty)
+            return self.aw.qmc.timeclock.elapsedMilli(), duty, target
         sv = self.aw.pidcontrol.sv if self.aw.pidcontrol.sv is not None else -1
         if self.aw.qmc.device == 29: # external MODBUS PID
             duty = -1
-        else:
-            duty = self.aw.qmc.pid.getDuty()
+        else: # internal software PID
+            duty = (None if self.aw.qmc.pid is None else self.aw.qmc.pid.getDuty())
             duty = (-1.0 if duty is None else min(100.0, max(-100.0, duty)))
         self.aw.qmc.updateLargePIDLCDs(sv=lcdformat%sv, duty=lcdformat%duty)
         return tx, duty, sv
 
     def pidPtermIterm(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
+        if self.aw.qmc.pid is None:
+            return tx, -1, -1
         return tx, self.aw.qmc.pid.getIterm(), self.aw.qmc.pid.getPterm()
 
     def pidDtermError(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
+        if self.aw.qmc.pid is None:
+            return tx, -1, -1
         return tx, self.aw.qmc.pid.getError(), self.aw.qmc.pid.getDterm()
 
     def Shelly3EMPro_EnergyReturn(self) -> tuple[float,float,float]:
@@ -715,6 +770,7 @@ class serialport:
         try:
             shelly_connect_timeout = 0.5
             shelly_read_timeout = 0.5
+            import requests
             r = requests.get(f'http://{self.aw.shelly_3EMPro_host}/rpc/EMData.GetStatus?id=0',
                 headers={'Content-Type': 'application/json'},
                 timeout=(shelly_connect_timeout, shelly_read_timeout))
@@ -736,6 +792,7 @@ class serialport:
         try:
             shelly_connect_timeout = 0.5
             shelly_read_timeout = 0.5
+            import requests
             r = requests.get(f'http://{self.aw.shelly_3EMPro_host}/rpc/EM.GetStatus?id=0',
                 headers={'Content-Type': 'application/json'},
                 timeout=(shelly_connect_timeout, shelly_read_timeout))
@@ -750,7 +807,7 @@ class serialport:
         return tx, apparent_power_return, active_power
 
     def updateShellyPlusPlug(self) -> None:
-        self.aw.qmc.shellyPlusPlug_TX = -1.
+        self.aw.qmc.shellyPlusPlug_TX = self.aw.qmc.timeclock.elapsedMilli()
         self.aw.qmc.shellyPlusPlug_Total = -1.
         self.aw.qmc.shellyPlusPlug_Last = -1.
         self.aw.qmc.shellyPlusPlug_Power = -1.
@@ -760,12 +817,12 @@ class serialport:
         try:
             shelly_connect_timeout = 0.5
             shelly_read_timeout = 0.5
+            import requests
             r = requests.get(f'http://{self.aw.shelly_PlusPlug_host}/rpc/Switch.GetStatus?id=0',
                 headers={'Content-Type': 'application/json'},
                 timeout=(shelly_connect_timeout, shelly_read_timeout))
             r.raise_for_status()
             res:dict[str,Any] = r.json()
-            self.aw.qmc.shellyPlusPlug_TX = self.aw.qmc.timeclock.elapsedMilli()
             try:
                 if 'aenergy' in res:
                     energy_res = res['aenergy']
@@ -864,7 +921,7 @@ class serialport:
         ################################################################
         return tx,t1,t2
 
-    def sendDTAcommand(self, command:str) -> float: # pyrefly: ignore[bad-return]
+    def sendDTAcommand(self, command:str) -> float:
         _log.debug('sendDTAcommand(%s)',command)
         r = ''
         try:
@@ -915,7 +972,7 @@ class serialport:
             return -1
         except Exception: # pylint: disable=broad-except
             error = QApplication.translate('Error Message','Serial Exception:') + ' ser.sendDTAcommand()'
-            timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+            timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
             _, _, exc_tb = sys.exc_info()
             self.aw.qmc.adderror(timez + ' ' + error,getattr(exc_tb, 'tb_lineno', '?'))
             return -1
@@ -923,7 +980,7 @@ class serialport:
             if self.COMsemaphore.available() < 1:
                 self.COMsemaphore.release(1)
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('Delta DTA: ' + settings + ' || Tx = ' + command + ' || Rx = ' + str(r))
 
 
@@ -1019,35 +1076,45 @@ class serialport:
     def CM_ETBT(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
         try:
-            t1 = -1
-            t2 = -1
-            # update counts and sum_of_squared_differences
-            BTlimit = self.aw.qmc.phases[1]
-            BT = (self.aw.qmc.temp2[-1] if len(self.aw.qmc.temp2)>0 else -1)
-            if BTlimit < BT and self.aw.qmc.timeindex[6] == 0: # BT above DRY END as specified in Phased dialog and before DROP is registered
-                ET = (self.aw.qmc.temp1[-1] if len(self.aw.qmc.temp1)>0 else -1)
-                nowB = self.aw.qmc.backgroundtime2index(tx) # points to the last entry if tx > all elements in btimex
-                ETB = (self.aw.qmc.temp1B[nowB] if len(self.aw.qmc.temp1B)>nowB>-1 else -1)
-                BTB = (self.aw.qmc.temp2B[nowB] if len(self.aw.qmc.temp2B)>nowB>-1 else -1)
-                if ET > -1 and ETB > -1:
-                    self.CM_ET_readings_count += 1
-                    ET_squared_diff = (ET - ETB)**2
-                    self.CM_ET_sum_of_squared_differences += ET_squared_diff
-                if BT > -1 and BTB > -1:
-                    self.CM_BT_readings_count += 1
-                    BT_squared_diff = (BT - BTB)**2
-                    self.CM_BT_sum_of_squared_differences += BT_squared_diff
-            else:
-                self.CM_ET_readings_count = 0
-                self.CM_ET_sum_of_squared_differences = 0
-                self.CM_BT_readings_count = 0
-                self.CM_BT_sum_of_squared_differences = 0
-            # calc results
-            if self.CM_ET_readings_count > 0:
-                t1 = numpy.sqrt(self.CM_ET_sum_of_squared_differences / self.CM_ET_readings_count)
-            if self.CM_BT_readings_count > 0:
-                t2 = numpy.sqrt(self.CM_BT_sum_of_squared_differences / self.CM_BT_readings_count)
-            return tx,t2,t1
+            if self.aw.qmc.backgroundprofile is not None and len(self.aw.qmc.timeB)>0: # a non-empty background profile is loaded
+                # set CM reference timeb to first reading of the background profile, if any
+                first_timeb:float = self.aw.qmc.timeB[0]
+                t1 = -1.
+                t2 = -1.
+                # update counts and sum_of_squared_differences
+                BTlimit = self.aw.qmc.phases[1]
+                BT = (self.aw.qmc.temp2[-1] if len(self.aw.qmc.temp2)>0 else -1)
+                if (BTlimit < BT and self.aw.qmc.timeindex[0] > -1 and
+                        (self.CM_reference_timeb is None or self.CM_reference_timeb == first_timeb) and
+                        (tx - self.aw.qmc.timex[self.aw.qmc.timeindex[0]] > 90) and
+                        self.aw.qmc.timeindex[6] == 0):
+                    # BT above DRY END as specified in Phased dialog, at least 1:30m after CHARGE and before DROP is registered
+                    ET = (self.aw.qmc.temp1[-1] if len(self.aw.qmc.temp1)>0 else -1)
+                    nowB = self.aw.qmc.backgroundtime2index(tx) # points to the last entry if tx > all elements in btimex (-1 if btime is empty!)
+                    ETB = (self.aw.qmc.temp1B[nowB] if len(self.aw.qmc.temp1B)>nowB>-1 else -1)
+                    BTB = (self.aw.qmc.temp2B[nowB] if len(self.aw.qmc.temp2B)>nowB>-1 else -1)
+                    if ET > -1 and ETB > -1:
+                        self.CM_ET_readings_count += 1
+                        ET_squared_diff = (ET - ETB)**2
+                        self.CM_ET_sum_of_squared_differences += ET_squared_diff
+                    if BT > -1 and BTB > -1:
+                        self.CM_BT_readings_count += 1
+                        BT_squared_diff = (BT - BTB)**2
+                        self.CM_BT_sum_of_squared_differences += BT_squared_diff
+                    self.CM_reference_timeb = first_timeb
+                elif self.aw.qmc.timeindex[0] == 0 or (self.CM_reference_timeb is not None and self.CM_reference_timeb != first_timeb):
+                    # if CHARGE is not set reset readings, keep readings otherwise (eg. after DROP)
+                    self.CM_reference_timeb = None
+                    self.CM_ET_readings_count = 0
+                    self.CM_ET_sum_of_squared_differences = 0
+                    self.CM_BT_readings_count = 0
+                    self.CM_BT_sum_of_squared_differences = 0
+                # calc results
+                if self.CM_ET_readings_count > 0:
+                    t1 = numpy.sqrt(self.CM_ET_sum_of_squared_differences / self.CM_ET_readings_count)
+                if self.CM_BT_readings_count > 0:
+                    t2 = numpy.sqrt(self.CM_BT_sum_of_squared_differences / self.CM_BT_readings_count)
+                return tx,t2,t1
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
         return tx, -1, -1
@@ -1058,9 +1125,9 @@ class serialport:
             self.aw.lebrew_roastseeNEXT = Lebrew_RoastSeeNEXT(
                 connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('RoastSee NEXT'),True,None),
                 disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('RoastSee NEXT'),True,None))
-            if not self.aw.lebrew_roastseeNEXT.client_started(): # ty: ignore[possibly-missing-attribute]
-                self.aw.lebrew_roastseeNEXT.setLogging(self.aw.qmc.device_logging)  # ty: ignore[possibly-missing-attribute]
-                self.aw.lebrew_roastseeNEXT.start()  # ty: ignore[possibly-missing-attribute]
+            if not self.aw.lebrew_roastseeNEXT.client_started():
+                self.aw.lebrew_roastseeNEXT.setLogging(self.aw.qmc.device_logging)
+                self.aw.lebrew_roastseeNEXT.start()
 
     def RoastSeeNEXT_AGTRON_CRACK(self) -> tuple[float,float,float]:
         agtron:float = -1
@@ -1384,14 +1451,12 @@ class serialport:
 
     def PHIDGET_TMP1202(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
-        t,a = self.PHIDGET1045temperature(
-            158) #DeviceID.PHIDID_TMP1202)
+        t,a = self.PHIDGET1045temperature(DeviceID.PHIDID_TMP1202)
         return tx,a,t
 
     def PHIDGET_TMP1202_2(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
-        t,a = self.PHIDGET1045temperature(
-            158, #DeviceID.PHIDID_TMP1202,
+        t,a = self.PHIDGET1045temperature(DeviceID.PHIDID_TMP1202,
             alternative_conf=True)
         return tx,a,t
 
@@ -1634,6 +1699,9 @@ class serialport:
     def MODBUS_910(self) -> tuple[float,float,float]:
         return self.aw.extraMODBUStx,self.aw.extraMODBUStemps[9],self.aw.extraMODBUStemps[8]
 
+    def MODBUS_1112(self) -> tuple[float,float,float]:
+        return self.aw.extraMODBUStx,self.aw.extraMODBUStemps[11],self.aw.extraMODBUStemps[10]
+
     def HH802U(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
         t2,t1 = self.HH806AUtemperature()
@@ -1781,7 +1849,8 @@ class serialport:
                     bytesize = self.bytesize,
                     stopbits = self.stopbits,
                     parity = self.parity,
-                    timeout = self.timeout)
+                    timeout = self.timeout,
+                    clear_HUPCL = False)
                 self.colorTrackSerial = ColorTrack(serial=colortrack_serial)
                 self.colorTrackSerial.setLogging(self.aw.qmc.device_logging)
                 self.colorTrackSerial.start()
@@ -1841,6 +1910,14 @@ class serialport:
     def ARC_METIT(self) -> tuple[float,float,float]:
         self.aw.qmc.extraArduinoTX = self.aw.qmc.timeclock.elapsedMilli()
         self.SP = self.aw.ser.SP # we link to the serial port object of the main device
+        if not self.SP.is_open:
+            # for proper serial error message set the serial parameters from main serial port object
+            self.comport = self.SP.port or self.comport
+            self.baudrate = self.SP.baudrate
+            self.bytesize = self.SP.bytesize
+            self.parity = self.SP.parity
+            self.stopbits = round(self.SP.stopbits)
+            self.timeout = self.SP.timeout or self.timeout
         t1,t2 = self.ARDUINOTC4temperature('1200') # t1 = chan1 (MET/Exhaust); t2 = chan2 (IT)
 # if the machine would return 4 channel (see comment in ARC_BTET above, one could fetch data with two requests (still a CHAN is needed before every READ!)
 #        t1 = self.aw.qmc.extraArduinoT1
@@ -1855,6 +1932,14 @@ class serialport:
     def HB_DTIT(self) -> tuple[float,float,float]:
         self.aw.qmc.extraArduinoTX = self.aw.qmc.timeclock.elapsedMilli()
         self.SP = self.aw.ser.SP # we link to the serial port object of the main device
+        if not self.SP.is_open:
+            # for proper serial error message set the serial parameters from main serial port object
+            self.comport = self.SP.port or self.comport
+            self.baudrate = self.SP.baudrate
+            self.bytesize = self.SP.bytesize
+            self.parity = self.SP.parity
+            self.stopbits = round(self.SP.stopbits)
+            self.timeout = self.SP.timeout or self.timeout
         t2,t1 = self.ARDUINOTC4temperature('2400')  # t2 = Extra2 = chan2 (Exhaust/MET); t1 = Extra1 = chan4 (ET/Drum)
         return self.aw.qmc.extraArduinoTX,t2,t1 # tx, Extra2, Extra1
 
@@ -1933,6 +2018,44 @@ class serialport:
     def WS_910(self) -> tuple[float,float,float]:
         tx,t2,t1 = self.WSread(4)
         return tx,t2,t1
+
+#
+
+    #returns v1,v2 from a connected WebService device
+    # mode=0 to read ch1+2
+    # mode=1 to read ch3+4
+    # mode=2 to read ch5+6
+    # mode=3 to read ch7+8
+    # mode=4 to read ch9+10
+    # mode=5 to read ch11+12
+    def MQTTread(self, mode:int) -> tuple[float,float,float]:
+        return self.aw.qmc.timeclock.elapsedMilli(), self.aw.mqtt.readings[mode*2+1], self.aw.mqtt.readings[mode*2]
+
+    def MQTT_12(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(0)
+        return tx,t2,t1
+
+    def MQTT_34(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(1)
+        return tx,t2,t1
+
+    def MQTT_56(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(2)
+        return tx,t2,t1
+
+    def MQTT_78(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(3)
+        return tx,t2,t1
+
+    def MQTT_910(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(4)
+        return tx,t2,t1
+
+    def MQTT_1112(self) -> tuple[float,float,float]:
+        tx,t2,t1 = self.MQTTread(4)
+        return tx,t2,t1
+
+#
 
     def YOCTO_thermo(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
@@ -2045,6 +2168,15 @@ class serialport:
             t1 = t2 = -1
         return tx,t1,t2 # time, Board (chan2), IR (chan1)
 
+    def Santoker_XY(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        if self.aw.santoker is not None:
+            t1 = self.aw.santoker.getETlegacy()
+            t2 = self.aw.santoker.getBTlegacy()
+        else:
+            t1 = t2 = -1
+        return tx,t1,t2 # time, ET Legacy (chan2), BT Legacy (chan1)
+
     def Santoker_RR(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
         if self.aw.santoker is not None:
@@ -2113,32 +2245,33 @@ class serialport:
             t1, t2, _sid = self.aw.kaleido.getBTET()
 # it remains unclear what those machine exactly report and when. In some cases processingn this event flag can lead to unfavorable situations so we do not process them at all
 # now the syncing of those event flags can be user configurable and is by default OFF
-            try:
-                event_flag:int = _sid & 15 # last 4 bits of the sid
-                if len(self.aw.kaleidoEventFlags)>0 and self.aw.kaleidoEventFlags[0] and event_flag == 1 and self.aw.qmc.timeindex[0] == -1:
-                    self.aw.qmc.markChargeSignal.emit(True) # CHARGE
-#                elif event_flag == 2 and self.aw.qmc.TPalarmtimeindex is None:
-#                    self.aw.qmc.markTPSignal.emit() # TP
-                elif len(self.aw.kaleidoEventFlags)>1 and self.aw.kaleidoEventFlags[1] and event_flag == 3 and self.aw.qmc.timeindex[1] == 0:
-                    self.aw.qmc.markDRYSignal.emit(True) # DRY
-                elif len(self.aw.kaleidoEventFlags)>2 and self.aw.kaleidoEventFlags[2] and event_flag == 4 and self.aw.qmc.timeindex[2] == 0:
-                    self.aw.qmc.markFCsSignal.emit(True) # FCs
-                elif len(self.aw.kaleidoEventFlags)>3 and self.aw.kaleidoEventFlags[3] and event_flag == 5 and self.aw.qmc.timeindex[3] == 0:
-                    self.aw.qmc.markFCeSignal.emit(True) # FCe
-                elif len(self.aw.kaleidoEventFlags)>4 and self.aw.kaleidoEventFlags[4] and event_flag == 6 and self.aw.qmc.timeindex[4] == 0:
-                    self.aw.qmc.markSCsSignal.emit(True) # SCs
-                elif len(self.aw.kaleidoEventFlags)>5 and self.aw.kaleidoEventFlags[5] and event_flag == 7 and self.aw.qmc.timeindex[5] == 0:
-                    self.aw.qmc.markSCeSignal.emit(True) # SCe
-                elif len(self.aw.kaleidoEventFlags)>6 and self.aw.kaleidoEventFlags[6] and (event_flag == 8 and self.aw.qmc.timeindex[6] == 0 and
-                    self.aw.qmc.timeindex[0] > -1 and self.aw.qmc.autoDropIdx == 0 and
-                    (self.aw.qmc.timex[-1] - self.aw.qmc.timex[self.aw.qmc.timeindex[0]]) > 7*60):
-                    # only after 7min into the roast and if CHARGE is marked
-                    self.aw.qmc.autoDropIdx = len(self.aw.qmc.timex) - 2
-                    self.aw.qmc.markDropSignal.emit(True) # DROP
-#                elif event_flag == 9 and self.aw.qmc.timeindex[7] == 0:
-#                    self.aw.qmc.markCoolSignal.emit(True) # COOL
-            except Exception as e: # pylint: disable=broad-except
-                _log.error(e)
+            if self.aw.qmc.flagstart:
+                try:
+                    event_flag:int = _sid & 15 # last 4 bits of the sid
+                    if len(self.aw.kaleidoEventFlags)>0 and self.aw.kaleidoEventFlags[0] and event_flag == 1 and self.aw.qmc.timeindex[0] == -1:
+                        self.aw.qmc.markChargeSignal.emit(True) # CHARGE
+    #                elif event_flag == 2 and self.aw.qmc.TPalarmtimeindex is None:
+    #                    self.aw.qmc.markTPSignal.emit() # TP
+                    elif len(self.aw.kaleidoEventFlags)>1 and self.aw.kaleidoEventFlags[1] and event_flag == 3 and self.aw.qmc.timeindex[1] == 0:
+                        self.aw.qmc.markDRYSignal.emit(True) # DRY
+                    elif len(self.aw.kaleidoEventFlags)>2 and self.aw.kaleidoEventFlags[2] and event_flag == 4 and self.aw.qmc.timeindex[2] == 0:
+                        self.aw.qmc.markFCsSignal.emit(True) # FCs
+                    elif len(self.aw.kaleidoEventFlags)>3 and self.aw.kaleidoEventFlags[3] and event_flag == 5 and self.aw.qmc.timeindex[3] == 0:
+                        self.aw.qmc.markFCeSignal.emit(True) # FCe
+                    elif len(self.aw.kaleidoEventFlags)>4 and self.aw.kaleidoEventFlags[4] and event_flag == 6 and self.aw.qmc.timeindex[4] == 0:
+                        self.aw.qmc.markSCsSignal.emit(True) # SCs
+                    elif len(self.aw.kaleidoEventFlags)>5 and self.aw.kaleidoEventFlags[5] and event_flag == 7 and self.aw.qmc.timeindex[5] == 0:
+                        self.aw.qmc.markSCeSignal.emit(True) # SCe
+                    elif len(self.aw.kaleidoEventFlags)>6 and self.aw.kaleidoEventFlags[6] and (event_flag == 8 and self.aw.qmc.timeindex[6] == 0 and
+                        self.aw.qmc.timeindex[0] > -1 and self.aw.qmc.autoDropIdx == 0 and
+                        (self.aw.qmc.timex[-1] - self.aw.qmc.timex[self.aw.qmc.timeindex[0]]) > 7*60):
+                        # only after 7min into the roast and if CHARGE is marked
+                        self.aw.qmc.autoDropIdx = len(self.aw.qmc.timex) - 2
+                        self.aw.qmc.markDropSignal.emit(True) # DROP
+    #                elif event_flag == 9 and self.aw.qmc.timeindex[0] > -1 and self.aw.qmc.timeindex[6] >= 0 and self.aw.qmc.timeindex[7] == 0:
+    #                    self.aw.qmc.markCoolSignal.emit(True) # COOL
+                except Exception as e: # pylint: disable=broad-except
+                    _log.error(e)
         return tx,t2,t1 # time, ET (chan2), BT (chan1)
 
 
@@ -2150,7 +2283,7 @@ class serialport:
             # if in Kaleido PID mode, we turn adjust the SV if TS data changes to sync with the machine state
             if self.aw.kaleidoPID:
                 try:
-                    ts = int(round(t1))
+                    ts = round(t1)
                     self.aw.setSVSignal.emit(ts)
                 except Exception as e: # pylint: disable=broad-except
                     _log.error(e)
@@ -2184,7 +2317,66 @@ class serialport:
             t1,t2 = self.aw.kaleido.getHeaterFan()
         else:
             t1 = t2 = -1
-        return tx,t2,t1 # time Fan (chan2), Heater (chan1)
+        return tx,t2,t1 # time, Fan (chan2), Heater (chan1)
+
+# Orbiter
+
+    def Orbiter_BTET(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.orbiter is not None:
+            t1 = self.aw.orbiter.getBT(self.aw, self.aw.qmc.current_time())
+            t2 = self.aw.orbiter.getET()
+
+            # autoCHARGE/autoDROP triggered by machine
+            if self.aw.qmc.flagstart:
+                if self.aw.qmc.timeindex[0] == -1 and self.aw.orbiter.isRoaster_Roasting:
+                    self.aw.qmc.markChargeSignal.emit(True) # CHARGE
+                elif (self.aw.qmc.timeindex[0] > -1 and self.aw.qmc.timeindex[6] == 0 and
+                        self.aw.orbiter.isRoaster_Cooling):
+                    #self.aw.qmc.autoDropIdx = len(self.aw.qmc.timex) - 1
+                    self.aw.qmc.markDropSignal.emit(True) # DROP
+
+        return tx,t2,t1
+
+    def Orbiter_ITDT(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.orbiter is not None:
+            t1 = self.aw.orbiter.getIT()
+            t2 = self.aw.orbiter.getDT()
+        return tx,t2,t1 # time, DT (chan2), IT (chan1)
+
+    def Orbiter_Sound_Drum(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.orbiter is not None:
+            t1 = self.aw.orbiter.getSound()
+            t2 = self.aw.orbiter.getDrum()
+        return tx,t2,t1 # time, Drum (chan2), Sound (chan1)
+
+    def Orbiter_Damper_Heater(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.orbiter is not None:
+            t1 = self.aw.orbiter.getDamper()
+            t2 = self.aw.orbiter.getHeater()
+        return tx,t2,t1 # time, Heater (chan2), Damper (chan1)
+
+    def Orbiter_Air_RoR(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.orbiter is not None:
+            t1 = self.aw.orbiter.getAir()
+            t2 = self.aw.orbiter.getRoR()
+        return tx,t2,t1 # time, RoR (chan2), Air (chan1)
+
+# IKAWA
 
     def Ikawa(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
@@ -2246,6 +2438,57 @@ class serialport:
             t2 = self.aw.ikawa.humidity_roc
         return tx,t1,t2 # time, Humidity/Moisture RoR Direction (chan2), Humidity/Moisture RoR (chan1)
 
+    def SR900(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.sr900 is not None:
+            self.aw.sr900.TX = tx
+            t1 = self.aw.sr900.ET
+            t2 = self.aw.sr900.BT
+            if self.aw.qmc.mode == 'C':
+                # the roaster reports natively in Fahrenheit
+                if t1 != -1:
+                    t1 = fromFtoCstrict(t1)
+                if t2 != -1:
+                    t2 = fromFtoCstrict(t2)
+
+            # autoCHARGE/autoDROP triggered by machine.
+            # A fluid bed is charged into a cold chamber and its BT rises monotonically from ambient,
+            # so there is no BT break for the generic autoCHARGE detection to find and CHARGE has to
+            # come from the roaster. Both states are reported whether they were entered by our own
+            # command or at the roaster itself, and also when Artisan connects to a roast already
+            # under way, for which the roaster sends no STARTED at all
+            if self.aw.qmc.flagstart:
+                if self.aw.qmc.timeindex[0] == -1 and self.aw.sr900.isRoasting:
+                    self.aw.qmc.markChargeSignal.emit(True) # CHARGE
+                elif (self.aw.qmc.timeindex[0] > -1 and self.aw.qmc.timeindex[6] == 0 and
+                        self.aw.sr900.isCooling):
+                    self.aw.qmc.markDropSignal.emit(True) # DROP
+        return tx,t1,t2 # time, ET (chan2), BT (chan1)
+
+    def SR900_HeaterFan(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.sr900 is not None:
+            if self.aw.sr900.TX:
+                tx = self.aw.sr900.TX
+            t1 = self.aw.sr900.fan
+            t2 = self.aw.sr900.heater
+        return tx,t1,t2 # time, Fan (chan2), Heater (chan1)
+
+    def SR900_State(self) -> tuple[float,float,float]:
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        t1:float = -1
+        t2:float = -1
+        if self.aw.sr900 is not None:
+            if self.aw.sr900.TX:
+                tx = self.aw.sr900.TX
+            t1 = self.aw.sr900.roast_time
+            t2 = self.aw.sr900.state
+        return tx,t1,t2 # time, roast time (chan2), State (chan1)
+
     def TEVA18B(self) -> tuple[float,float,float]:
         tx = self.aw.qmc.timeclock.elapsedMilli()
         t2,t1 = self.TEVA18Btemperature()
@@ -2258,7 +2501,7 @@ class serialport:
 
     # EXTECH755 Device
     # returns t1,t2 from EXTECH 755. By Bailey Glen
-    def EXTECH755pressure(self, retry:int=2) -> tuple[float,float]: # pyrefly: ignore[bad-return]
+    def EXTECH755pressure(self, retry:int=2) -> tuple[float,float]:
         r = b''
         try:
             if not self.SP.is_open:
@@ -2310,8 +2553,7 @@ class serialport:
             # note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize) + ',' + str(
-                    self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize) + ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial(
                     'EXTECH755: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(b'\x56\xaa\x01')) + ' || Rx = ' + cmd2str(
                         binascii.hexlify(r[5:])))
@@ -2393,29 +2635,30 @@ class serialport:
             # Temperature
             if self.aw.ser.TMP1000temp is None:
                 self.aw.ser.TMP1000temp = PhidgetTemperatureSensor()
-            if not self.aw.ser.TMP1000temp.getAttached() and self.aw.qmc.phidgetManager is not None:  # ty:ignore[possibly-missing-attribute]
+            if not self.aw.ser.TMP1000temp.getAttached() and self.aw.qmc.phidgetManager is not None:
                 ser, port = self.aw.qmc.phidgetManager.getFirstMatchingPhidget(
                     'PhidgetTemperatureSensor',
                     DeviceID.PHIDID_TMP1000,
                     remote=self.aw.qmc.phidgetRemoteFlag,
                     remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if ser:
-                    self.aw.ser.TMP1000temp.setDeviceSerialNumber(ser) # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.TMP1000temp.setHubPort(port)  # ty:ignore[possibly-missing-attribute]  #explicitly set the port to where the HUM is attached
+                    self.aw.ser.TMP1000temp.setDeviceSerialNumber(ser)
+                    if port is not None:
+                        self.aw.ser.TMP1000temp.setHubPort(port)  # explicitly set the port to where the HUM is attached
                     if self.aw.qmc.phidgetRemoteFlag:
                         self.addPhidgetServer()
                     if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
-                        self.aw.ser.TMP1000temp.setIsRemote(True) # ty:ignore[possibly-missing-attribute]
-                        self.aw.ser.TMP1000temp.setIsLocal(False) # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.TMP1000temp.openWaitForAttachment(1500) # ty:ignore[possibly-missing-attribute]
-                    if self.aw.ser.TMP1000temp.getAttached():  # ty:ignore[possibly-missing-attribute]
+                        self.aw.ser.TMP1000temp.setIsRemote(True)
+                        self.aw.ser.TMP1000temp.setIsLocal(False)
+                    self.aw.ser.TMP1000temp.openWaitForAttachment(1500)
+                    if self.aw.ser.TMP1000temp.getAttached():
                         _log.debug('Phidget TMP1000 temperature channel attached')
                         libtime.sleep(0.3)
                         # note that we do not register the attach in the aw.qmc.phidgetManager as we only support one of those devices
                     else:
                         _log.debug('Phidget TEMP1000 temperature could not be attached')
-            if self.aw.ser.TMP1000temp.getAttached():  # ty:ignore[possibly-missing-attribute]
-                res = float(self.aw.ser.TMP1000temp.getTemperature()) # ty:ignore[possibly-missing-attribute]
+            if self.aw.ser.TMP1000temp.getAttached():
+                res = float(self.aw.ser.TMP1000temp.getTemperature())
                 _log.debug('Phidget TMP1000 temperature received: %s', res)
                 return res
             return None
@@ -2438,7 +2681,7 @@ class serialport:
             # HUM Temperature
             if self.aw.ser.PhidgetHUMtemp is None:
                 self.aw.ser.PhidgetHUMtemp = PhidgetTemperatureSensor()
-            if not self.aw.ser.PhidgetHUMtemp.getAttached() and self.aw.qmc.phidgetManager is not None:  # ty:ignore[possibly-missing-attribute]
+            if not self.aw.ser.PhidgetHUMtemp.getAttached() and self.aw.qmc.phidgetManager is not None:
                 ser, port = self.aw.qmc.phidgetManager.getFirstMatchingPhidget(
                     'PhidgetTemperatureSensor',
                     DeviceID.PHIDID_HUM1000,
@@ -2451,22 +2694,23 @@ class serialport:
                         remote=self.aw.qmc.phidgetRemoteFlag,
                         remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if ser:
-                    self.aw.ser.PhidgetHUMtemp.setDeviceSerialNumber(ser)  # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetHUMtemp.setHubPort(port)  # ty:ignore[possibly-missing-attribute]  #explicitly set the port to where the HUM is attached
+                    self.aw.ser.PhidgetHUMtemp.setDeviceSerialNumber(ser)
+                    if port is not None:
+                        self.aw.ser.PhidgetHUMtemp.setHubPort(port)  # explicitly set the port to where the HUM is attached
                     if self.aw.qmc.phidgetRemoteFlag:
                         self.addPhidgetServer()
                     if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
-                        self.aw.ser.PhidgetHUMtemp.setIsRemote(True) # ty:ignore[possibly-missing-attribute]
-                        self.aw.ser.PhidgetHUMtemp.setIsLocal(False) # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetHUMtemp.openWaitForAttachment(1500)  # ty:ignore[possibly-missing-attribute]
-                    if self.aw.ser.PhidgetHUMtemp.getAttached():  # ty:ignore[possibly-missing-attribute]
+                        self.aw.ser.PhidgetHUMtemp.setIsRemote(True)
+                        self.aw.ser.PhidgetHUMtemp.setIsLocal(False)
+                    self.aw.ser.PhidgetHUMtemp.openWaitForAttachment(1500)
+                    if self.aw.ser.PhidgetHUMtemp.getAttached():
                         _log.debug('Phidget HUM100x temperature channel attached')
                         libtime.sleep(0.3)
                         # note that we do not register the attach in the aw.qmc.phidgetManager as we only support one of those devices
                     else:
                         _log.debug('Phidget HUM100x temperature could not be attached')
-            if self.aw.ser.PhidgetHUMtemp.getAttached():  # ty:ignore[possibly-missing-attribute]
-                res = float(self.aw.ser.PhidgetHUMtemp.getTemperature())  # ty:ignore[possibly-missing-attribute]
+            if self.aw.ser.PhidgetHUMtemp.getAttached():
+                res = float(self.aw.ser.PhidgetHUMtemp.getTemperature())
                 _log.debug('Phidget HUM100x temperature received: %s', res)
                 # we don't close the HUM here, but in closePhidgetAMBIENTs
                 return res
@@ -2490,7 +2734,7 @@ class serialport:
             # HUM Humidity
             if self.aw.ser.PhidgetHUMhum is None:
                 self.aw.ser.PhidgetHUMhum = PhidgetHumiditySensor()
-            if not self.aw.ser.PhidgetHUMhum.getAttached() and self.aw.qmc.phidgetManager is not None:  # ty:ignore[possibly-missing-attribute]
+            if not self.aw.ser.PhidgetHUMhum.getAttached() and self.aw.qmc.phidgetManager is not None:
                 ser, port = self.aw.qmc.phidgetManager.getFirstMatchingPhidget(
                     'PhidgetTemperatureSensor',
                     DeviceID.PHIDID_HUM1000,
@@ -2503,22 +2747,23 @@ class serialport:
                         remote=self.aw.qmc.phidgetRemoteFlag,
                         remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if ser:
-                    self.aw.ser.PhidgetHUMhum.setDeviceSerialNumber(ser)  # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetHUMhum.setHubPort(port)  # ty:ignore[possibly-missing-attribute]  #explicitly set the port to where the HUM is attached
+                    self.aw.ser.PhidgetHUMhum.setDeviceSerialNumber(ser)
+                    if port is not None:
+                        self.aw.ser.PhidgetHUMhum.setHubPort(port)  # explicitly set the port to where the HUM is attached
                     if self.aw.qmc.phidgetRemoteFlag:
                         self.addPhidgetServer()
                     if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
-                        self.aw.ser.PhidgetHUMhum.setIsRemote(True)  # ty:ignore[possibly-missing-attribute]
-                        self.aw.ser.PhidgetHUMhum.setIsLocal(False)  # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetHUMhum.openWaitForAttachment(1500)  # ty:ignore[possibly-missing-attribute]
-                    if self.aw.ser.PhidgetHUMhum.getAttached():  # ty:ignore[possibly-missing-attribute]
+                        self.aw.ser.PhidgetHUMhum.setIsRemote(True)
+                        self.aw.ser.PhidgetHUMhum.setIsLocal(False)
+                    self.aw.ser.PhidgetHUMhum.openWaitForAttachment(1500)
+                    if self.aw.ser.PhidgetHUMhum.getAttached():
                         _log.debug('Phidget HUM100x humidity channel attached')
                         libtime.sleep(0.3)
                         # note that we do not register the attach in the aw.qmc.phidgetManager as we only support one of those devices
                     else:
                         _log.debug('Phidget HUM100x humidity could not be attached')
-            if self.aw.ser.PhidgetHUMhum.getAttached():  # ty:ignore[possibly-missing-attribute]
-                res = float(self.aw.ser.PhidgetHUMhum.getHumidity())  # ty:ignore[possibly-missing-attribute]
+            if self.aw.ser.PhidgetHUMhum.getAttached():
+                res = float(self.aw.ser.PhidgetHUMhum.getHumidity())
                 _log.debug('Phidget HUM100x humidity received: %s', res)
                 # we don't close the HUM here, but in closePhidgetAMBIENTs
                 return res
@@ -2542,29 +2787,30 @@ class serialport:
             # PRE Pressure
             if self.aw.ser.PhidgetPREpre is None:
                 self.aw.ser.PhidgetPREpre = PhidgetPressureSensor()
-            if not self.aw.ser.PhidgetPREpre.getAttached() and self.aw.qmc.phidgetManager is not None:  # ty:ignore[possibly-missing-attribute]
+            if not self.aw.ser.PhidgetPREpre.getAttached() and self.aw.qmc.phidgetManager is not None:
                 ser, port = self.aw.qmc.phidgetManager.getFirstMatchingPhidget(
                     'PhidgetPressureSensor',
                     DeviceID.PHIDID_PRE1000,
                     remote=self.aw.qmc.phidgetRemoteFlag,
                     remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if ser:
-                    self.aw.ser.PhidgetPREpre.setDeviceSerialNumber(ser)  # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetPREpre.setHubPort(port)    # ty:ignore[possibly-missing-attribute] #explicitly set the port to where the HUM is attached
+                    self.aw.ser.PhidgetPREpre.setDeviceSerialNumber(ser)
+                    if port is not None:
+                        self.aw.ser.PhidgetPREpre.setHubPort(port)     # explicitly set the port to where the HUM is attached
                     if self.aw.qmc.phidgetRemoteFlag:
                         self.addPhidgetServer()
                     if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
-                        self.aw.ser.PhidgetPREpre.setIsRemote(True)  # ty:ignore[possibly-missing-attribute]
-                        self.aw.ser.PhidgetPREpre.setIsLocal(False)  # ty:ignore[possibly-missing-attribute]
-                    self.aw.ser.PhidgetPREpre.openWaitForAttachment(1500)  # ty:ignore[possibly-missing-attribute]
-                    if self.aw.ser.PhidgetPREpre.getAttached():  # ty:ignore[possibly-missing-attribute]
+                        self.aw.ser.PhidgetPREpre.setIsRemote(True)
+                        self.aw.ser.PhidgetPREpre.setIsLocal(False)
+                    self.aw.ser.PhidgetPREpre.openWaitForAttachment(1500)
+                    if self.aw.ser.PhidgetPREpre.getAttached():
                         _log.debug('Phidget PRE1000 pressure channel attached')
                         libtime.sleep(0.3)
                         # note that we do not register the attach in the aw.qmc.phidgetManager as we only support one of those devices
                     else:
                         _log.debug('Phidget PRE1000 pressure could not be attached')
-            if self.aw.ser.PhidgetPREpre.getAttached(): # ty:ignore[possibly-missing-attribute]
-                res = float(self.aw.ser.PhidgetPREpre.getPressure()) # ty:ignore[possibly-missing-attribute]
+            if self.aw.ser.PhidgetPREpre.getAttached():
+                res = float(self.aw.ser.PhidgetPREpre.getPressure())
                 _log.debug('Phidget PRE1000 pressure received: %s', res)
                 # we don't close the PRE here, but in closePhidgetAMBIENTs
                 return res
@@ -2593,7 +2839,7 @@ class serialport:
                 else:
                     libtime.sleep(.1) # avoid possible hickups on startup
                 if self.aw.seriallogflag:
-                    settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                    settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                     self.aw.addserial('serial port opened: ' + settings)
         except Exception: # pylint: disable=broad-except
             self.SP.close()
@@ -2630,7 +2876,7 @@ class serialport:
         return '{0:0>{1}}'.format(bin(n)[2:], digits) # pylint: disable=consider-using-f-string # noqa: PLE1300
 
     #similar to Omega HH806
-    def MS6514temperature(self, retry:int=2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def MS6514temperature(self, retry:int=2) -> tuple[float, float]:
         r = b''
 #        command = str2cmd("#0A0000NA2\r\n")  #"#0A0101NA4\r\n"
         try:
@@ -2675,7 +2921,7 @@ class serialport:
                     s2 = hex2int(r[index+7],r[index+8])/10.
 
                     # 64="\x40"  67="\x43" 194="\xC2" 195="\xC3"
-                    if ((r[index+11] >= 64 and r[index+11] <= 67) or (r[index+11] >= 194 and r[index+11] <= 195)):
+                    if ((64 <= r[index + 11] <= 67) or (194 <= r[index + 11] <= 195)):
                         s1 = -1.
 
                     if r[index+12] == 64: # 64="\x40"
@@ -2690,11 +2936,11 @@ class serialport:
                     elif r[index+11] == 10: # 10="\x0a"
                         ts1 = s1
                         s1 = s2
-                        s2 = s2-s1
+                        s2 = s2 - ts1
                     elif r[index+11] == 138: # 138="\x8a"
                         ts1 = s1
                         s1 = s2
-                        s2 = s1 + s2
+                        s2 = ts1 + s2
                     elif r[index+11] in {66, 194}:  # 66="\x42" and 194="\xc2"
                         s1 = s2
                         s2 = -1.
@@ -2737,10 +2983,10 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('MS6514: ' + settings + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def DT301temperature(self, retry:int=2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def DT301temperature(self, retry:int=2) -> tuple[float, float]:
         data = b''
         try:
             temp = 0
@@ -2752,7 +2998,7 @@ class serialport:
                 libtime.sleep(0.01)  # this may not be necessary but works well
                 r = self.SP.read(11)
                 if len(r)==11:
-                    data = bytearray(r)
+                    data = r
                     if len(data)==11 and data[0] == 0xfc and data[1] == 0x13 and data[10] == 0xf3:
                         for i in range(2,6):
                             temp = (temp << 4) | (data[i] & 0xf)
@@ -2785,7 +3031,7 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('DT301: ' + settings + ' || Rx = ' + cmd2str(binascii.hexlify(data)))
 
     # if serial input is not \0 terminated standard pyserial readline returns only after the timeout
@@ -2802,7 +3048,7 @@ class serialport:
                 break
         return bytes(line)
 
-    def BEHMORtemperatures(self, ch1:int, ch2:int) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def BEHMORtemperatures(self, ch1:int, ch2:int) -> tuple[float, float]:
         try:
             #### lock shared resources #####
             self.COMsemaphore.acquire(1)
@@ -2825,7 +3071,7 @@ class serialport:
                             t = fromCtoFstrict(t)
                         temps[i] = t
                         if self.aw.seriallogflag:
-                            settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                            settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                             self.aw.addserial(f'Behmor: {settings} || Tx = {command} || Rx = {res!r} || Ts= {t:.2f}')
                     except Exception: # pylint: disable=broad-except
                         pass
@@ -2859,7 +3105,7 @@ class serialport:
             return -1,-1
 
     #t2 and t1 from Omega HH806, HH802 or Amprobe TMD56 meter
-    def HH806AUtemperature(self, retry:int=2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def HH806AUtemperature(self, retry:int=2) -> tuple[float, float]:
         command = str2cmd('#0A0000NA2\r\n')
         r = b''
         try:
@@ -2903,7 +3149,7 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('H806: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
     def HH806Winit(self) -> None:
@@ -2928,11 +3174,11 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 command = '#0A0000RA6\r\n #0A0000RA6\r\n \x21\x05\x00\x58\x7E'
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('H806Winit: ' + settings + ' || Tx = ' + command + ' || Rx = ')
 
     #UNDER WORK 806 wireless meter
-    def HH806Wtemperature(self) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def HH806Wtemperature(self) -> tuple[float, float]:
         if self.HH806Winitflag == 0:
             self.HH806Winit()
             if self.HH806Winitflag == 0:
@@ -2966,7 +3212,7 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('H806Wtemperature: ' + settings + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
     # input: value x; divider d; mode m
@@ -3105,12 +3351,12 @@ class serialport:
         if dialogx.exec():
             try:
                 ETraw = dialogx.etEdit.text().split('.')
-                ET = (int(str(ETraw[0])) * 10)/10.
+                ET = (int(ETraw[0]) * 10)/10.
             except Exception: # pylint: disable=broad-except
                 ET = -1
             try:
                 BTraw = dialogx.btEdit.text().split('.')
-                BT = (int(str(BTraw[0])) * 10)/10.
+                BT = (int(BTraw[0]) * 10)/10.
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
                 BT = -1
@@ -3150,12 +3396,12 @@ class serialport:
             if self.SP.is_open:
                 self.SP.reset_input_buffer()
                 self.SP.reset_output_buffer()
-                sync = None
+                sync:bytes|None = None
                 while sync != b'Err\r\n':
                     self.SP.write(b'\r\n')
                     sync = self.SP.read(5)
                     libtime.sleep(1)
-                self.SP.write(b'%000R')
+                self.SP.write(b'%000R') # zuban:ignore[unreachable]
                 self.SP.flush()
                 libtime.sleep(.1)
                 ID = self.SP.read(5)
@@ -3172,12 +3418,12 @@ class serialport:
         finally:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('H506: ' + settings + ' || Rx = ' + str(ID))
 
     #HH506RA Device
     #returns t1,t2 from Omega HH506 meter
-    def HH506RAtemperature(self, retry:int=2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def HH506RAtemperature(self, retry:int=2) -> tuple[float, float]:
         #if initial id "X" has not changed then get a new one;
         if self.HH506RAid == 'X':
             self.HH506RAGetID()                       # obtain new id one time; self.HH506RAid should not be "X" any more
@@ -3220,11 +3466,11 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('H506: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
     # TASI TA612C
-    def TA612C_temperatures(self, retry:int = 1) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def TA612C_temperatures(self, retry:int = 1) -> tuple[float, float]:
         del retry
 
         # Construct the command frame
@@ -3267,7 +3513,7 @@ class serialport:
 
                 nbytes = len(line)
                 error = QApplication.translate('Error Message','TA612C(): {0} bytes received but 13 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 self.aw.qmc.adderror(timez + ' ' + error)
                 return -1,-1
             return -1,-1
@@ -3281,10 +3527,10 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('TA612C: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command_frame)) + ' || Rx = ' + cmd2str(binascii.hexlify(line)))
 
-    def CENTER302temperature(self,retry:int = 2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def CENTER302temperature(self,retry:int = 2) -> tuple[float, float]:
         import binascii
         command = str2cmd('\x41')
         r = b''
@@ -3320,7 +3566,7 @@ class serialport:
                     return self.CENTER302temperature(retry=retry-1)
                 nbytes = len(r)
                 error = QApplication.translate('Error Message','CENTER302temperature(): {0} bytes received but 7 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 self.aw.qmc.adderror(timez + ' ' + error)
                 return -1,-1
             return -1,-1
@@ -3333,10 +3579,10 @@ class serialport:
         finally:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('CENTER302: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def CENTER303temperature(self,retry:int = 2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def CENTER303temperature(self,retry:int = 2) -> tuple[float, float]:
         import binascii
         command = str2cmd('\x41')
         r = b''
@@ -3380,7 +3626,7 @@ class serialport:
                     return self.CENTER303temperature(retry=retry-1)
                 nbytes = len(r)
                 error = QApplication.translate('Error Message','CENTER303temperature(): {0} bytes received but 8 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 self.aw.qmc.adderror(timez + ' ' + error)
                 return -1,-1
             return -1,-1
@@ -3393,10 +3639,10 @@ class serialport:
         finally:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('CENTER303: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def VOLTCRAFTPL125T2temperature(self,retry:int = 2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def VOLTCRAFTPL125T2temperature(self,retry:int = 2) -> tuple[float, float]:
         command = bytearray([244, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         r = b''
         try:
@@ -3424,7 +3670,7 @@ class serialport:
                     return self.VOLTCRAFTPL125T2temperature(retry=retry-1)
                 nbytes = len(r)
                 error = QApplication.translate('Error Message','VOLTCRAFTPL125T2temperature(): {0} bytes received but 26 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 _,_, exc_tb = sys.exc_info()
                 self.aw.qmc.adderror(timez + ' ' + error)
                 return -1,-1
@@ -3439,10 +3685,10 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('VOLTCRAFTPL125T2: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def VOLTCRAFTPL125T4temperature(self,retry:int = 2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def VOLTCRAFTPL125T4temperature(self,retry:int = 2) -> tuple[float, float]:
         command = bytearray([244, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         r = b''
         try:
@@ -3473,7 +3719,7 @@ class serialport:
                     return self.VOLTCRAFTPL125T4temperature(retry=retry-1)
                 nbytes = len(r)
                 error = QApplication.translate('Error Message','VOLTCRAFTPL125T4temperature(): {0} bytes received but 26 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 _,_, exc_tb = sys.exc_info()
                 self.aw.qmc.adderror(timez + ' ' + error)
                 return -1,-1
@@ -3488,11 +3734,11 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('VOLTCRAFTPL125T4: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
 
-    def CENTER306temperature(self,retry:int = 2) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def CENTER306temperature(self,retry:int = 2) -> tuple[float, float]:
         import binascii
         r = b''
         command = str2cmd('\x41')
@@ -3536,7 +3782,7 @@ class serialport:
                     return self.CENTER306temperature(retry=retry-1)
                 nbytes = len(r)
                 error = QApplication.translate('Error Message','CENTER306temperature(): {0} bytes received but 10 needed').format(nbytes)
-                timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+                timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
                 _,_, exc_tb = sys.exc_info()
                 self.aw.qmc.adderror(timez + ' ' + error,getattr(exc_tb, 'tb_lineno', '?'))
                 return -1,-1
@@ -3550,10 +3796,10 @@ class serialport:
         finally:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('CENTER306: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def CENTER309temperature(self, retry:int = 1) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def CENTER309temperature(self, retry:int = 1) -> tuple[float, float]:
         ##    command = "\x4B" returns 4 bytes . Model number.
         ##    command = "\x48" simulates HOLD button
         ##    command = "\x4D" simulates MAX/MIN button
@@ -3635,14 +3881,14 @@ class serialport:
             #note: logged chars should be unicode not binary
             if self.aw.seriallogflag:
                 import binascii
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('CENTER309: ' + settings + ' || Tx = ' + cmd2str(binascii.hexlify(command)) + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
 #---
 
     def addPhidgetServer(self) -> None:
         if not self.aw.qmc.phidgetServerAdded:
-            from Phidget22.Net import Net as PhidgetNetwork # type: ignore[import-untyped]
+            from Phidget22.Net import Net as PhidgetNetwork
             PhidgetNetwork.addServer('PhidgetServer',self.aw.qmc.phidgetServerID,self.aw.qmc.phidgetPort,self.aw.qmc.phidgetPassword,0)
             self.aw.qmc.phidgetServerAdded = True
 
@@ -3654,7 +3900,7 @@ class serialport:
 
 #---
 
-    def phidget1045TemperatureChanged(self,_:float , t:float) -> None:
+    def phidget1045TemperatureChanged(self,_:'TemperatureSensor' , t:float) -> None:
         try:
             #### lock shared resources #####
             self.Phidget1045semaphore.acquire(1)
@@ -3686,7 +3932,7 @@ class serialport:
                 if self.aw.qmc.phidget1045_async:
                     self.PhidgetIRSensor.setOnTemperatureChangeHandler(self.phidget1045TemperatureChanged)
                 else:
-                    self.PhidgetIRSensor.setOnTemperatureChangeHandler(lambda *_:None)
+                    self.PhidgetIRSensor.setOnTemperatureChangeHandler(None)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             # set rate
@@ -3710,7 +3956,7 @@ class serialport:
             if self.aw.qmc.phidget1048_async[0]:
                 self.PhidgetIRSensor.setOnTemperatureChangeHandler(self.phidget1045TemperatureChanged)
             else:
-                self.PhidgetIRSensor.setOnTemperatureChangeHandler(lambda *_:None)
+                self.PhidgetIRSensor.setOnTemperatureChangeHandler(None)
             # set rate
             try:
                 self.PhidgetIRSensor.setDataInterval(self.aw.qmc.phidget1048_dataRate)
@@ -3734,7 +3980,7 @@ class serialport:
                 self.PhidgetIRSensor.setOnTemperatureChangeHandler(self.phidget1045TemperatureChanged)
             else:
                 self.PhidgetIRSensor.setTemperatureChangeTrigger(0)
-                self.PhidgetIRSensor.setOnTemperatureChangeHandler(lambda *_:None)
+                self.PhidgetIRSensor.setOnTemperatureChangeHandler(None)
             # set rate
             try:
                 self.PhidgetIRSensor.setDataInterval(max(self.PhidgetIRSensor.getMinDataInterval(),self.aw.qmc.phidget1200_dataRate))
@@ -3758,7 +4004,7 @@ class serialport:
                 self.PhidgetIRSensor.setOnTemperatureChangeHandler(self.phidget1045TemperatureChanged)
             else:
                 self.PhidgetIRSensor.setTemperatureChangeTrigger(0)
-                self.PhidgetIRSensor.setOnTemperatureChangeHandler(lambda *_:None)
+                self.PhidgetIRSensor.setOnTemperatureChangeHandler(None)
             # set rate
             try:
                 self.PhidgetIRSensor.setDataInterval(self.aw.qmc.phidget1200_2_dataRate)
@@ -3770,7 +4016,7 @@ class serialport:
         try:
             if self.aw.qmc.phidgetManager is not None:
                 self.aw.qmc.phidgetManager.reserveSerialPort(serial,port,0,'PhidgetTemperatureSensor',deviceType,remote=self.aw.qmc.phidgetRemoteFlag,remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
-                if deviceType not in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                if deviceType not in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                     self.aw.qmc.phidgetManager.reserveSerialPort(serial,port,1,'PhidgetTemperatureSensor',deviceType,remote=self.aw.qmc.phidgetRemoteFlag,remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if deviceType == DeviceID.PHIDID_1045:
                     self.configure1045()
@@ -3781,7 +4027,7 @@ class serialport:
                 elif deviceType == DeviceID.PHIDID_TMP1100:
                     self.configureOneTC()
                     self.aw.sendmessage(QApplication.translate('Message','Phidget Isolated Thermocouple 1-input attached'))
-                elif deviceType in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                elif deviceType in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                     if alternative_conf:
                         self.configureOneRTD_2()
                     else:
@@ -3795,7 +4041,7 @@ class serialport:
         try:
             if self.aw.qmc.phidgetManager is not None:
                 self.aw.qmc.phidgetManager.releaseSerialPort(serial,port,0,'PhidgetTemperatureSensor',deviceType,remote=self.aw.qmc.phidgetRemoteFlag,remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
-                if deviceType not in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                if deviceType not in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                     self.aw.qmc.phidgetManager.releaseSerialPort(serial,port,1,'PhidgetTemperatureSensor',deviceType,remote=self.aw.qmc.phidgetRemoteFlag,remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if deviceType == DeviceID.PHIDID_1045:
                     self.aw.sendmessage(QApplication.translate('Message','Phidget Temperature Sensor IR detached'))
@@ -3803,32 +4049,33 @@ class serialport:
                     self.aw.sendmessage(QApplication.translate('Message','Phidget Temperature Sensor 1-input detached'))
                 elif deviceType == DeviceID.PHIDID_TMP1100:
                     self.aw.sendmessage(QApplication.translate('Message','Phidget Isolated Thermocouple 1-input detached'))
-                elif deviceType in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                elif deviceType in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                     self.aw.sendmessage(QApplication.translate('Message','Phidget VINT RTD 1-input detached'))
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
     # this one is reused for the 1045 (IR), the 1051 (1xTC), TMP1100 (1xTC), and TMP1200/TMP1202 (1xRTD)
     # if alternative_conf is set, the second configuration for the TMP1200/TMP1202 module is used
-    def PHIDGET1045temperature(self, deviceType:int=DeviceID.PHIDID_1045, retry:bool = True, alternative_conf:bool = False) -> tuple[float, float]:
+    def PHIDGET1045temperature(self, deviceType:int=32,#=DeviceID.PHIDID_1045,
+            retry:bool = True, alternative_conf:bool = False) -> tuple[float, float]:
         try:
             if self.PhidgetIRSensor is None and self.aw.qmc.phidgetManager is not None:
                 ser,port = self.aw.qmc.phidgetManager.getFirstMatchingPhidget('PhidgetTemperatureSensor',deviceType,
                             remote=self.aw.qmc.phidgetRemoteFlag,remoteOnly=self.aw.qmc.phidgetRemoteOnlyFlag)
                 if ser is not None:
                     self.PhidgetIRSensor = PhidgetTemperatureSensor()
-                    if deviceType in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                    if deviceType in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                         self.PhidgetIRSensorIC = None # the TMP1200/TMP1202 does not has an internal temperature sensor
                     else:
                         self.PhidgetIRSensorIC = PhidgetTemperatureSensor()
                     try:
-                        self.PhidgetIRSensor.setOnAttachHandler(lambda _:self.phidget1045attached(ser,port,deviceType,alternative_conf)) # pyrefly: ignore
-                        self.PhidgetIRSensor.setOnDetachHandler(lambda _:self.phidget1045detached(ser,port,deviceType)) # pyrefly: ignore
+                        self.PhidgetIRSensor.setOnAttachHandler(lambda _:self.phidget1045attached(ser,port,deviceType,alternative_conf))
+                        self.PhidgetIRSensor.setOnDetachHandler(lambda _:self.phidget1045detached(ser,port,deviceType))
                         if self.aw.qmc.phidgetRemoteFlag:
                             self.addPhidgetServer()
                         if port is not None:
                             self.PhidgetIRSensor.setHubPort(port)
-                            if self.PhidgetIRSensorIC is not None and deviceType not in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                            if self.PhidgetIRSensorIC is not None and deviceType not in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                                 self.PhidgetIRSensorIC.setHubPort(port)
                         self.PhidgetIRSensor.setDeviceSerialNumber(ser)
                         self.PhidgetIRSensor.setChannel(0) # attached to the IR channel
@@ -3839,7 +4086,7 @@ class serialport:
                             self.PhidgetIRSensor.open() #.openWaitForAttachment(timeout) # wait attach for the TMP1200 takes about 1sec on USB
                         except Exception: # pylint: disable=broad-except
                             pass
-                        if self.PhidgetIRSensorIC is not None and deviceType not in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                        if self.PhidgetIRSensorIC is not None and deviceType not in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                             self.PhidgetIRSensorIC.setDeviceSerialNumber(ser)
                             self.PhidgetIRSensorIC.setChannel(1) # attached to the IC channel
                             if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
@@ -3877,7 +4124,7 @@ class serialport:
                 try:
                     if (deviceType == DeviceID.PHIDID_1045 and self.aw.qmc.phidget1045_async) or \
                         (deviceType in [DeviceID.PHIDID_1051,DeviceID.PHIDID_TMP1100] and self.aw.qmc.phidget1048_async[0]) or \
-                        (deviceType in {DeviceID.PHIDID_TMP1200, 158} #DeviceID.PHIDID_TMP1202}
+                        (deviceType in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}
                             and ((alternative_conf and self.aw.qmc.phidget1200_2_async) or self.aw.qmc.phidget1200_async)):
                         async_res:float|None = None
                         try:
@@ -3898,7 +4145,7 @@ class serialport:
 
                                 # average by calculating the weighted median
                                 import wquantiles # type: ignore[import-untyped]
-                                async_res = float(wquantiles.median(readings, times)) # pyright: ignore[reportArgumentType]
+                                async_res = float(wquantiles.median(readings, times)) # type:ignore[arg-type, unused-ignore] # pyright: ignore[reportArgumentType]
 
 #                                # alternative to the use of the median is to use a polyfit
 #                                with warnings.catch_warnings():
@@ -3953,7 +4200,7 @@ class serialport:
                         pass # the value might be still unknown. This can happen right after attach.
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
-                    if deviceType in {DeviceID.PHIDID_TMP1200, 158}: #DeviceID.PHIDID_TMP1202}:
+                    if deviceType in {DeviceID.PHIDID_TMP1200, DeviceID.PHIDID_TMP1202}:
                         ambient = res
                     if ambient == -1:
                         return -1,-1
@@ -4013,7 +4260,7 @@ class serialport:
                     readings = [r for (r,t) in valid_readings]
                     weights = [t for (r,t) in valid_readings]
                     import wquantiles
-                    res = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # pyright: ignore[reportArgumentType]
+                    res = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # type:ignore[arg-type, unused-ignore] # pyright: ignore[reportArgumentType]
 #                    res = numpy.median(numpy.array(readings))
                     # 3. consume old readings
                     self.Phidget1048values[channel] = []
@@ -4043,7 +4290,7 @@ class serialport:
                     self.Phidget1048semaphores[channel].release(1)
             if res is None:
                 if self.PhidgetTemperatureSensor is not None and self.Phidget1048lastvalues[channel] == -1: # there is no last value yet, we take a sync value
-                    temp_sensor:PhidgetTemperatureSensor = self.PhidgetTemperatureSensor[idx] # type:ignore[no-any-unimported]
+                    temp_sensor:PhidgetTemperatureSensor = self.PhidgetTemperatureSensor[idx]
                     assert isinstance(temp_sensor, PhidgetTemperatureSensor)
                     r = float(temp_sensor.getTemperature())
                     self.Phidget1048lastvalues[channel] = r
@@ -4076,7 +4323,7 @@ class serialport:
                         self.PhidgetTemperatureSensor[idx].setOnTemperatureChangeHandler(lambda _,t: self.phidget1048TemperatureChanged(t,channel)) # pyright:ignore[reportUnknownArgumentType]
                     else:
                         self.PhidgetTemperatureSensor[idx].setTemperatureChangeTrigger(0)
-                        self.PhidgetTemperatureSensor[idx].setOnTemperatureChangeHandler(lambda *_:None)
+                        self.PhidgetTemperatureSensor[idx].setOnTemperatureChangeHandler(None)
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
                 self.Phidget1048values[channel] = []
@@ -4108,7 +4355,8 @@ class serialport:
 
     # mode = 0 for probe 1 and 2; mode = 1 for probe 3 and 4; mode 2 for Ambient Temperature
     # works for the 4xTC USB_Phidget 1048 and the 4xTC VINT Phidget TMP1101
-    def PHIDGET1048temperature(self, deviceType:int = DeviceID.PHIDID_1048, mode:int = 0, retry:bool = True) -> tuple[float, float]:
+    def PHIDGET1048temperature(self, deviceType:int = 26, #='DeviceID.PHIDID_1048',
+            mode:int = 0, retry:bool = True) -> tuple[float, float]:
         try:
             if not self.PhidgetTemperatureSensor and self.aw.qmc.phidgetManager is not None:
                 ser = None
@@ -4128,11 +4376,11 @@ class serialport:
                     if mode != 2:
                         self.PhidgetTemperatureSensor.append(PhidgetTemperatureSensor())
                     try:
-                        self.PhidgetTemperatureSensor[0].setOnAttachHandler(lambda _:self.phidget1048attached(ser,port,deviceType,0)) # pyrefly: ignore
-                        self.PhidgetTemperatureSensor[0].setOnDetachHandler(lambda _:self.phidget1048detached(ser,port,deviceType,0)) # pyrefly: ignore
+                        self.PhidgetTemperatureSensor[0].setOnAttachHandler(lambda _:self.phidget1048attached(ser,port,deviceType,0))
+                        self.PhidgetTemperatureSensor[0].setOnDetachHandler(lambda _:self.phidget1048detached(ser,port,deviceType,0))
                         if mode != 2:
-                            self.PhidgetTemperatureSensor[1].setOnAttachHandler(lambda _:self.phidget1048attached(ser,port,deviceType,1)) # pyrefly: ignore
-                            self.PhidgetTemperatureSensor[1].setOnDetachHandler(lambda _:self.phidget1048detached(ser,port,deviceType,1)) # pyrefly: ignore
+                            self.PhidgetTemperatureSensor[1].setOnAttachHandler(lambda _:self.phidget1048attached(ser,port,deviceType,1))
+                            self.PhidgetTemperatureSensor[1].setOnDetachHandler(lambda _:self.phidget1048detached(ser,port,deviceType,1))
                         if self.aw.qmc.phidgetRemoteFlag:
                             self.addPhidgetServer()
                         if port is not None:
@@ -4336,7 +4584,7 @@ class serialport:
                     readings = [r for (r, _) in valid_readings]
                     weights = [t for (_, t) in valid_readings]
                     import wquantiles
-                    res = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # pyright: ignore[reportArgumentType]
+                    res = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # type:ignore[arg-type, unused-ignore] # pyright: ignore[reportArgumentType]
                     # 3. consume old readings
                     self.Phidget1046values[channel] = []
 
@@ -4387,7 +4635,7 @@ class serialport:
                 if self.aw.qmc.phidget1046_async[channel]:
                     self.PhidgetBridgeSensor[idx].setOnVoltageRatioChangeHandler(lambda _,v:self.phidget1046TemperatureChanged(v,channel)) # pyright:ignore[reportUnknownArgumentType]
                 else:
-                    self.PhidgetBridgeSensor[idx].setOnVoltageRatioChangeHandler(lambda *_:None)
+                    self.PhidgetBridgeSensor[idx].setOnVoltageRatioChangeHandler(None)
                 # reset async value
                 self.Phidget1046values[channel] = []
                 self.Phidget1046lastvalues[channel] = -1
@@ -4447,14 +4695,14 @@ class serialport:
                             if self.aw.qmc.phidgetRemoteFlag:
                                 self.addPhidgetServer()
                             if port is not None:
-                                self.PhidgetBridgeSensor[i].setHubPort(port) # pyrefly: ignore
-                            self.PhidgetBridgeSensor[i].setDeviceSerialNumber(ser) # pyrefly: ignore
-                            self.PhidgetBridgeSensor[i].setChannel(mode*2+i) # pyrefly: ignore
+                                self.PhidgetBridgeSensor[i].setHubPort(port)
+                            self.PhidgetBridgeSensor[i].setDeviceSerialNumber(ser)
+                            self.PhidgetBridgeSensor[i].setChannel(mode*2+i)
                             if self.aw.qmc.phidgetRemoteFlag and self.aw.qmc.phidgetRemoteOnlyFlag:
-                                self.PhidgetBridgeSensor[i].setIsRemote(True) # pyrefly: ignore
-                                self.PhidgetBridgeSensor[i].setIsLocal(False) # pyrefly: ignore
-                            self.PhidgetBridgeSensor[i].setOnAttachHandler(lambda _,x=i:self.phidget1046attached(ser,port,deviceType,x)) # pyrefly: ignore
-                            self.PhidgetBridgeSensor[i].setOnDetachHandler(lambda _,x=i:self.phidget1046detached(ser,port,deviceType,x)) # pyrefly: ignore
+                                self.PhidgetBridgeSensor[i].setIsRemote(True)
+                                self.PhidgetBridgeSensor[i].setIsLocal(False)
+                            self.PhidgetBridgeSensor[i].setOnAttachHandler(lambda _,x=i:self.phidget1046attached(ser,port,deviceType,x)) # type:ignore[misc]
+                            self.PhidgetBridgeSensor[i].setOnDetachHandler(lambda _,x=i:self.phidget1046detached(ser,port,deviceType,x)) # type:ignore[misc]
                             libtime.sleep(.1)
                             try:
                                 if len(self.PhidgetBridgeSensor)>i:
@@ -4660,8 +4908,8 @@ class serialport:
             # set state of the given channel
             out = self.aw.ser.PhidgetDigitalOut[serial]
             try:
-                if len(out) > channel and out[channel] and out[channel].getAttached():
-                    cast(DigitalOutput, out[channel]).setState(value) # type:ignore[no-any-unimported]
+                if len(out) > channel and out[channel].getAttached():
+                    cast(DigitalOutput, out[channel]).setState(value)
                     res = True
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
@@ -4677,8 +4925,8 @@ class serialport:
             # get state of the given channel
             out = self.aw.ser.PhidgetDigitalOut[serial]
             try:
-                if len(out) > channel and out[channel] and out[channel].getAttached():
-                    res = cast(DigitalOutput, out[channel]).getState() # type:ignore[no-any-unimported]
+                if len(out) > channel and out[channel].getAttached():
+                    res = cast(DigitalOutput, out[channel]).getState()
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
         _log.debug(' => phidgetBinaryOUTget: %s',res)
@@ -4738,7 +4986,7 @@ class serialport:
                 if ser is not None:
                     self.aw.ser.PhidgetDigitalOut[serial] = []
                     self.aw.ser.PhidgetDigitalOutLastPWM[serial] = [0.0]*ports # 0-100
-                    self.aw.ser.PhidgetDigitalOutLastToggle[serial] = [None]*ports # pyrefly: ignore[bad-argument-type]
+                    self.aw.ser.PhidgetDigitalOutLastToggle[serial] = [None]*ports
                     for i in range(ports):
                         do = DigitalOutput()
                         if port is not None:
@@ -4819,7 +5067,7 @@ class serialport:
             # set PWM of the given channel
             try:
                 if len(out) > channel and out[channel].getAttached():
-                    cast(DigitalOutput, out[channel]).setDutyCycle(value/100.) # type:ignore[no-any-unimported]
+                    cast(DigitalOutput, out[channel]).setDutyCycle(value/100.)
                     self.aw.ser.PhidgetDigitalOutLastPWM[serial][channel] = value
                     self.aw.ser.PhidgetDigitalOutLastToggle[serial][channel] = None # clears the lastToggle value
                     if serial is None:
@@ -4849,7 +5097,7 @@ class serialport:
             try:
                 v = max(100.0, min(20000.0, value))
                 if len(out) > channel and out[channel].getAttached():
-                    cast(DigitalOutput, out[channel]).setFrequency(v) # type:ignore[no-any-unimported]
+                    cast(DigitalOutput, out[channel]).setFrequency(v)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -4886,7 +5134,7 @@ class serialport:
                 if ser is not None:
                     self.aw.ser.PhidgetDigitalOutHub[serial] = [DigitalOutput(),DigitalOutput(),DigitalOutput(),DigitalOutput(),DigitalOutput(),DigitalOutput()]
                     self.aw.ser.PhidgetDigitalOutLastPWMhub[serial] = [0.0]*6 # 0-100
-                    self.aw.ser.PhidgetDigitalOutLastToggleHub[serial] = [None]*6 # pyrefly: ignore[bad-argument-type]
+                    self.aw.ser.PhidgetDigitalOutLastToggleHub[serial] = [None]*6
                     for i in range(6):
                         self.aw.ser.PhidgetDigitalOutHub[serial][i].setChannel(0)
                         self.aw.ser.PhidgetDigitalOutHub[serial][i].setHubPort(i)
@@ -4958,8 +5206,8 @@ class serialport:
             outHub = self.aw.ser.PhidgetDigitalOutHub[serial]
             # set PWM of the given channel
             try:
-                if len(outHub) > channel and outHub[channel] and outHub[channel].getAttached():
-                    cast(DigitalOutput, outHub[channel]).setDutyCycle(value/100.) # type:ignore[no-any-unimported]
+                if len(outHub) > channel and outHub[channel].getAttached():
+                    cast(DigitalOutput, outHub[channel]).setDutyCycle(value/100.)
                     self.aw.ser.PhidgetDigitalOutLastPWMhub[serial][channel] = value
                     self.aw.ser.PhidgetDigitalOutLastToggleHub[serial][channel] = None # clears the lastToggle value
                     if serial is None:
@@ -5050,7 +5298,7 @@ class serialport:
                     if si is not None:
                         self.aw.ser.PhidgetAnalogOut[si] = self.aw.ser.PhidgetAnalogOut[None]
             try:
-                cast(VoltageOutput, self.aw.ser.PhidgetAnalogOut[str(s)][channel]).setEnabled(True) # type:ignore[no-any-unimported] # the output on this device is always enabled
+                cast(VoltageOutput, self.aw.ser.PhidgetAnalogOut[str(s)][channel]).setEnabled(True) # the output on this device is always enabled
             except Exception: # pylint: disable=broad-except
                 pass # the OUT1001/OUT1002 do not offer this API and are always enabled
         except Exception: # pylint: disable=broad-except
@@ -5067,7 +5315,7 @@ class serialport:
             # set voltage output
             try:
                 if len(out) > channel and out[channel].getAttached():
-                    cast(VoltageOutput, out[channel]).setVoltage(value) # type:ignore[no-any-unimported]
+                    cast(VoltageOutput, out[channel]).setVoltage(value)
                     res = True
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
@@ -5085,7 +5333,7 @@ class serialport:
             # set voltage output
             try:
                 if len(out) > channel and out[channel].getAttached():
-                    out_channel:VoltageOutput = cast(VoltageOutput, out[channel]) # type:ignore[no-any-unimported]
+                    out_channel:VoltageOutput = cast(VoltageOutput, out[channel])
                     if value == 5:
                         out_channel.setVoltageOutputRange(VoltageOutputRange.VOLTAGE_OUTPUT_RANGE_5V)
                     else:
@@ -5104,7 +5352,7 @@ class serialport:
                 try:
                     if out[i].getAttached():
                         try:
-                            cast(VoltageOutput, out[i]).setEnabled(False) # type:ignore[no-any-unimported] # the output on this device is always enabled
+                            cast(VoltageOutput, out[i]).setEnabled(False) # the output on this device is always enabled
                         except Exception: # pylint: disable=broad-except
                             pass # the OUT1001/OUT1002 do not offer this API and are always enabled
                         self.phidgetOUTdetached(out[i])
@@ -5163,7 +5411,7 @@ class serialport:
                 if ser is not None:
                     self.aw.ser.PhidgetDCMotor[serial] = []
                     for i in range(ports):
-                        dcm:BLDCMotor|DCMotor = (BLDCMotor() if brushless else DCMotor()) # type:ignore[no-any-unimported]
+                        dcm:BLDCMotor|DCMotor = (BLDCMotor() if brushless else DCMotor())
                         if port is not None:
                             dcm.setHubPort(port)
                         dcm.setDeviceSerialNumber(ser)
@@ -5201,7 +5449,7 @@ class serialport:
             # set velocity
             try:
                 if len(dcm) > channel and dcm[channel].getAttached():
-                    cast(DCMotor, dcm[channel]).setAcceleration(value) # type:ignore[no-any-unimported]
+                    cast(DCMotor, dcm[channel]).setAcceleration(value)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -5215,7 +5463,7 @@ class serialport:
             # set velocity
             try:
                 if len(dcm) > channel and dcm[channel].getAttached():
-                    cast(DCMotor, dcm[channel]).setTargetVelocity(value) # type:ignore[no-any-unimported]
+                    cast(DCMotor, dcm[channel]).setTargetVelocity(value)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -5228,7 +5476,7 @@ class serialport:
             # set current limit
             try:
                 if len(dcm) > channel and dcm[channel].getAttached():
-                    cast(DCMotor, dcm[channel]).setCurrentLimit(value) # type:ignore[no-any-unimported]
+                    cast(DCMotor, dcm[channel]).setCurrentLimit(value)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -5728,21 +5976,21 @@ class serialport:
         _log.debug('phidgetStepperRescale(%s,%s,%s)',channel,value,serial)
         self.phidgetStepperAttach(channel,serial)
         if serial in self.aw.ser.PhidgetStepperMotor and len(self.aw.ser.PhidgetStepperMotor[serial])>channel:
-            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setRescaleFactor(value) # type:ignore[no-any-unimported]
+            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setRescaleFactor(value)
 
     # sets position
     def phidgetStepperSet(self, channel:int, value:float, serial:str|None = None) -> None:
         _log.debug('phidgetStepperSet(%s,%s,%s)',channel,value,serial)
         self.phidgetStepperAttach(channel,serial)
         if serial in self.aw.ser.PhidgetStepperMotor and len(self.aw.ser.PhidgetStepperMotor[serial])>channel:
-            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setTargetPosition(value) # type:ignore[no-any-unimported]
+            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setTargetPosition(value)
 
     # engages channel
     def phidgetStepperEngaged(self, channel:int, state:bool, serial:str|None = None) -> None:
         _log.debug('phidgetStepperEngaged(%s,%s,%s)',channel,state,serial)
         self.phidgetStepperAttach(channel,serial)
         if serial in self.aw.ser.PhidgetStepperMotor and len(self.aw.ser.PhidgetStepperMotor[serial])>channel:
-            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setEngaged(state) # type:ignore[no-any-unimported]
+            cast(Stepper, self.aw.ser.PhidgetStepperMotor[serial][channel]).setEngaged(state)
 
     def phidgetStepperClose(self) -> None:
         _log.debug('phidgetStepperClose')
@@ -5751,7 +5999,7 @@ class serialport:
             for i, _ in enumerate(st):
                 try:
                     if st[i].getAttached():
-                        cast(Stepper, st[i]).setEngaged(False) # type:ignore[no-any-unimported]
+                        cast(Stepper, st[i]).setEngaged(False)
                         self.phidgetOUTdetached(st[i])
                     st[i].close()
                 except Exception: # pylint: disable=broad-except
@@ -5836,7 +6084,7 @@ class serialport:
         _log.debug('phidgetRCpulse(%s,%s,%s,%s)',channel,min_pulse,max_pulse,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            servo:RCServo = cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]) # type:ignore[no-any-unimported]
+            servo:RCServo = cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel])
             servo.setMinPulseWidth(min_pulse)
             servo.setMaxPulseWidth(max_pulse)
 
@@ -5845,7 +6093,7 @@ class serialport:
         _log.debug('phidgetRCpos(%s,%s,%s,%s)',channel,min_pos,max_pos,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            servo:RCServo = cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]) # type:ignore[no-any-unimported]
+            servo:RCServo = cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel])
             servo.setMinPosition(min_pos)
             servo.setMaxPosition(max_pos)
 
@@ -5854,28 +6102,28 @@ class serialport:
         _log.debug('phidgetRCengaged(%s,%s,%s)',channel,state,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setEngaged(state) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setEngaged(state)
 
     # sets position
     def phidgetRCset(self, channel:int, position:float, serial:str|None = None) -> None:
         _log.debug('phidgetRCset(%s,%s,%s)',channel,position,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setTargetPosition(position) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setTargetPosition(position)
 
     # set speed rampling state per channel
     def phidgetRCspeedRamping(self, channel:int, state:bool, serial:str|None = None) -> None:
         _log.debug('phidgetRCspeedRamping(%s,%s,%s)',channel,state,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setSpeedRampingState(state) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setSpeedRampingState(state)
 
     # set voltage per channel
     def phidgetRCvoltage(self, channel:int, volt:float, serial:str|None = None) -> None:
         _log.debug('phidgetRCvoltage(%s,%s,%s)',channel,volt,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            from Phidget22.RCServoVoltage import RCServoVoltage # type: ignore[import-untyped]
+            from Phidget22.RCServoVoltage import RCServoVoltage
             if volt>6:
                 # set to 7.4V
                 v = RCServoVoltage.RCSERVO_VOLTAGE_7_4V
@@ -5885,21 +6133,21 @@ class serialport:
             else:
                 # set to 6V
                 v = RCServoVoltage.RCSERVO_VOLTAGE_6V
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setVoltage(v) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setVoltage(v)
 
     # sets acceleration
     def phidgetRCaccel(self, channel:int, accel:float, serial:str|None = None) -> None:
         _log.debug('phidgetRCaccel(%s,%s,%s)',channel,accel,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setAcceleration(accel) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setAcceleration(accel)
 
     # sets velocity
     def phidgetRCveloc(self, channel:int, veloc:float, serial:str|None = None) -> None:
         _log.debug('phidgetRCveloc(%s,%s,%s)',channel,veloc,serial)
         self.phidgetRCattach(channel,serial)
         if serial in self.aw.ser.PhidgetRCServo and len(self.aw.ser.PhidgetRCServo[serial])>channel:
-            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setVelocityLimit(veloc) # type:ignore[no-any-unimported]
+            cast(RCServo, self.aw.ser.PhidgetRCServo[serial][channel]).setVelocityLimit(veloc)
 
     def phidgetRCclose(self) -> None:
         _log.debug('phidgetRCclose')
@@ -5908,7 +6156,7 @@ class serialport:
             for i, _ in enumerate(rc):
                 try:
                     if rc[i].getAttached():
-                        cast(RCServo, rc[i]).setEngaged(False) # type:ignore[no-any-unimported]
+                        cast(RCServo, rc[i]).setEngaged(False)
                         self.phidgetOUTdetached(rc[i])
                     rc[i].close()
                 except Exception: # pylint: disable=broad-except
@@ -5949,9 +6197,11 @@ class serialport:
                         readings = [r for (r,t) in valid_readings]
                         weights = [t for (r,t) in valid_readings]
                         import wquantiles
-                        res = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # pyright: ignore[reportArgumentType]
-                        # 3. consume old readings
-                        self.PhidgetIOvalues[i] = []
+                        r = wquantiles.median(numpy.array(readings),numpy.array(weights))
+                        if r is not None:
+                            res = float(r) # pyright: ignore[reportUnknownArgumentType]
+                            # 3. consume old readings
+                            self.PhidgetIOvalues[i] = []
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
                     self.PhidgetIOvalues[i] = []
@@ -5961,27 +6211,27 @@ class serialport:
                 if res is None:
                     if self.PhidgetIOlastvalues[i] == -1: # there is no last value yet, we take a sync value
                         if API == 'current':
-                            res = float(cast(CurrentInput, self.PhidgetIO[idx]).getCurrent()) * self.aw.qmc.phidget1018valueFactor # type:ignore[no-any-unimported]
+                            res = float(cast(CurrentInput, self.PhidgetIO[idx]).getCurrent()) * self.aw.qmc.phidget1018valueFactor
                         elif API == 'frequency':
-                            res = float(cast(FrequencyCounter, self.PhidgetIO[idx]).getFrequency()) # type:ignore[no-any-unimported]
+                            res = float(cast(FrequencyCounter, self.PhidgetIO[idx]).getFrequency())
                         elif self.aw.qmc.phidget1018_ratio[i] and deviceType != DeviceID.PHIDID_DAQ1400:
-                            res = float(cast(VoltageRatioInput, self.PhidgetIO[idx]).getVoltageRatio()) # type:ignore[no-any-unimported]
+                            res = float(cast(VoltageRatioInput, self.PhidgetIO[idx]).getVoltageRatio())
                         else:
-                            res = float(cast(VoltageInput, self.PhidgetIO[idx]).getVoltage()) * self.aw.qmc.phidget1018valueFactor # type:ignore[no-any-unimported]
+                            res = float(cast(VoltageInput, self.PhidgetIO[idx]).getVoltage()) * self.aw.qmc.phidget1018valueFactor
                         self.PhidgetIOlastvalues[i] = res # pyright: ignore[reportCallIssue, reportArgumentType]
                         return res # pyright: ignore[reportReturnType]
                     return self.PhidgetIOlastvalues[i] # return the previous result
                 self.PhidgetIOlastvalues[i] = res
                 return res
             if API == 'digital':
-                return int(cast(DigitalInput, self.PhidgetIO[idx]).getState()) # type:ignore[no-any-unimported]
+                return int(cast(DigitalInput, self.PhidgetIO[idx]).getState())
             if API == 'current':
-                return float(cast(CurrentInput, self.PhidgetIO[idx]).getCurrent()) * self.aw.qmc.phidget1018valueFactor # type:ignore[no-any-unimported]
+                return float(cast(CurrentInput, self.PhidgetIO[idx]).getCurrent()) * self.aw.qmc.phidget1018valueFactor
             if API == 'frequency':
-                return float(cast(FrequencyCounter, self.PhidgetIO[idx]).getFrequency()) # type:ignore[no-any-unimported]
+                return float(cast(FrequencyCounter, self.PhidgetIO[idx]).getFrequency())
             if self.aw.qmc.phidget1018_ratio[i] and deviceType != DeviceID.PHIDID_DAQ1400:
-                return float(cast(VoltageRatioInput, self.PhidgetIO[idx]).getVoltageRatio()) # type:ignore[no-any-unimported]
-            return float(cast(VoltageInput, self.PhidgetIO[idx]).getVoltage()) * self.aw.qmc.phidget1018valueFactor # type:ignore[no-any-unimported]
+                return float(cast(VoltageRatioInput, self.PhidgetIO[idx]).getVoltageRatio())
+            return float(cast(VoltageInput, self.PhidgetIO[idx]).getVoltage()) * self.aw.qmc.phidget1018valueFactor
         return -1
 
     def configure1018(self, deviceType:int, idx:int, API:str = 'voltage') -> None:
@@ -5997,20 +6247,22 @@ class serialport:
             # set rate
             try:
                 if API != 'digital':
-                    cast(VoltageInput|VoltageRatioInput|FrequencyCounter|CurrentInput, self.PhidgetIO[idx]).setDataInterval(self.aw.qmc.phidget1018_dataRates[channel]) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                    cast(VoltageInput|VoltageRatioInput|FrequencyCounter|CurrentInput, self.PhidgetIO[idx]).setDataInterval(self.aw.qmc.phidget1018_dataRates[channel])
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             # set VCP100x voltage range
             if deviceType in [DeviceID.PHIDID_VCP1000, DeviceID.PHIDID_VCP1001, DeviceID.PHIDID_VCP1002]:
                 try:
                     voltageRangeIdx = self.aw.qmc.phidgetVCP100x_voltageRanges[channel]
-                    cast(VoltageInput, self.PhidgetIO[idx]).setVoltageRange(self.aw.qmc.phidgetVCP100x_voltageRangeValues[voltageRangeIdx]) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+#                    cast(VoltageInput, self.PhidgetIO[idx]).setVoltageRange(self.aw.qmc.phidgetVCP100x_voltageRangeValues[voltageRangeIdx])
+                    from Phidget22.VoltageRange import VoltageRange
+                    cast(VoltageInput, self.PhidgetIO[idx]).setVoltageRange(VoltageRange(self.aw.qmc.phidgetVCP100x_voltageRangeValues[voltageRangeIdx]))
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
             # set the PowerSupply for the DAQ1400
             if deviceType == DeviceID.PHIDID_DAQ1400:
                 try:
-                    from Phidget22.PowerSupply import PowerSupply # type: ignore[import-untyped]
+                    from Phidget22.PowerSupply import PowerSupply
                     power_idx = self.aw.qmc.phidgetDAQ1400_powerSupply
                     if power_idx == 0:
                         power = PowerSupply.POWER_SUPPLY_OFF
@@ -6018,7 +6270,7 @@ class serialport:
                         power = PowerSupply.POWER_SUPPLY_12V
                     else: # power_idx == 2:
                         power = PowerSupply.POWER_SUPPLY_24V
-                    cast(DigitalInput|VoltageInput|FrequencyCounter|CurrentInput, self.PhidgetIO[idx]).setPowerSupply(power) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                    cast(DigitalInput|VoltageInput|FrequencyCounter|CurrentInput, self.PhidgetIO[idx]).setPowerSupply(power)
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
             if API == 'voltage':
@@ -6026,48 +6278,48 @@ class serialport:
                     try:
                         if self.aw.qmc.phidget1018_ratio[channel] and deviceType != DeviceID.PHIDID_DAQ1400:
                             ct = max(min(float(self.aw.qmc.phidget1018_changeTriggers[channel]/100.0),
-                                cast(VoltageRatioInput, self.PhidgetIO[idx]).getMaxVoltageRatioChangeTrigger()), # type:ignore[no-any-unimported]
-                                cast(VoltageRatioInput, self.PhidgetIO[idx]).getMinVoltageRatioChangeTrigger()) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
-                            cast(VoltageRatioInput, self.PhidgetIO[idx]).setVoltageRatioChangeTrigger(ct) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                                cast(VoltageRatioInput, self.PhidgetIO[idx]).getMaxVoltageRatioChangeTrigger()),
+                                cast(VoltageRatioInput, self.PhidgetIO[idx]).getMinVoltageRatioChangeTrigger())
+                            cast(VoltageRatioInput, self.PhidgetIO[idx]).setVoltageRatioChangeTrigger(ct)
                         else:
                             ct = max(min(float(
                                 self.aw.qmc.phidget1018_changeTriggers[channel]/100.0),
-                                cast(VoltageInput, self.PhidgetIO[idx]).getMaxVoltageChangeTrigger()), # type:ignore[no-any-unimported]
-                                cast(VoltageInput, self.PhidgetIO[idx]).getMinVoltageChangeTrigger()) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
-                            cast(VoltageInput, self.PhidgetIO[idx]).setVoltageChangeTrigger(ct) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                                cast(VoltageInput, self.PhidgetIO[idx]).getMaxVoltageChangeTrigger()),
+                                cast(VoltageInput, self.PhidgetIO[idx]).getMinVoltageChangeTrigger())
+                            cast(VoltageInput, self.PhidgetIO[idx]).setVoltageChangeTrigger(ct)
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
                     if self.aw.qmc.phidget1018_ratio[channel] and deviceType != DeviceID.PHIDID_DAQ1400:
-                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setOnVoltageRatioChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API)) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setOnVoltageRatioChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))
                     else:
-                        cast(VoltageInput, self.PhidgetIO[idx]).setOnVoltageChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API)) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageInput, self.PhidgetIO[idx]).setOnVoltageChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))
                 else:
                     if self.aw.qmc.phidget1018_ratio[channel] and deviceType != DeviceID.PHIDID_DAQ1400:
-                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setVoltageRatioChangeTrigger(0.0) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setVoltageRatioChangeTrigger(0.0)
                     else:
-                        cast(VoltageInput, self.PhidgetIO[idx]).setVoltageChangeTrigger(0.0) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageInput, self.PhidgetIO[idx]).setVoltageChangeTrigger(0.0)
                     if self.aw.qmc.phidget1018_ratio[channel] and deviceType != DeviceID.PHIDID_DAQ1400:
-                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setOnVoltageRatioChangeHandler(lambda *_:None) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageRatioInput, self.PhidgetIO[idx]).setOnVoltageRatioChangeHandler(None)
                     else:
-                        cast(VoltageInput, self.PhidgetIO[idx]).setOnVoltageChangeHandler(lambda *_:None) # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(VoltageInput, self.PhidgetIO[idx]).setOnVoltageChangeHandler(None)
             elif API == 'current':
                 if self.aw.qmc.phidget1018_async[channel]:
                     ct = max(min(float(self.aw.qmc.phidget1018_changeTriggers[channel]/100.0),
-                        cast(CurrentInput, self.PhidgetIO[idx]).getMaxCurrentChangeTrigger()), # type:ignore[no-any-unimported]
-                        cast(CurrentInput, self.PhidgetIO[idx]).getMinCurrentChangeTrigger())  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
-                    cast(CurrentInput, self.PhidgetIO[idx]).setCurrentChangeTrigger(ct)  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
-                    cast(CurrentInput, self.PhidgetIO[idx]).setOnCurrentChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                        cast(CurrentInput, self.PhidgetIO[idx]).getMaxCurrentChangeTrigger()),
+                        cast(CurrentInput, self.PhidgetIO[idx]).getMinCurrentChangeTrigger())
+                    cast(CurrentInput, self.PhidgetIO[idx]).setCurrentChangeTrigger(ct)
+                    cast(CurrentInput, self.PhidgetIO[idx]).setOnCurrentChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))
                 else:
-                    cast(CurrentInput, self.PhidgetIO[idx]).setCurrentChangeTrigger(0.0)  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
-                    cast(CurrentInput, self.PhidgetIO[idx]).setOnCurrentChangeHandler(lambda *_:None)  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                    cast(CurrentInput, self.PhidgetIO[idx]).setCurrentChangeTrigger(0.0)
+                    cast(CurrentInput, self.PhidgetIO[idx]).setOnCurrentChangeHandler(None)
             elif API == 'frequency':
                 if deviceType == DeviceID.PHIDID_DAQ1400:
                     # set the InputMode for the DAQ1400
                     self.setDAQ1400inputMode(idx)
                 if self.aw.qmc.phidget1018_async[channel]:
-                    cast(FrequencyCounter, self.PhidgetIO[idx]).setOnFrequencyChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                    cast(FrequencyCounter, self.PhidgetIO[idx]).setOnFrequencyChangeHandler(lambda _,t: self.phidget1018SensorChanged(t,channel,idx,API))
                 else:
-                    cast(FrequencyCounter, self.PhidgetIO[idx]).setOnFrequencyChangeHandler(lambda *_:None)  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                    cast(FrequencyCounter, self.PhidgetIO[idx]).setOnFrequencyChangeHandler(None)
             elif API == 'digital' and deviceType == DeviceID.PHIDID_DAQ1400:
                 # set the InputMode for the DAQ1400
                 self.setDAQ1400inputMode(idx)
@@ -6077,13 +6329,13 @@ class serialport:
     def setDAQ1400inputMode(self, idx:int) -> None:
         if self.PhidgetIO is not None:
             try:
-                from Phidget22.InputMode import InputMode # type: ignore[import-untyped]
+                from Phidget22.InputMode import InputMode
                 mode_idx = self.aw.qmc.phidgetDAQ1400_inputMode
                 if mode_idx == 0:
                     mode = InputMode.INPUT_MODE_NPN
                 else: #if mode_idx == 1:
                     mode = InputMode.INPUT_MODE_PNP
-                cast(FrequencyCounter|DigitalInput, self.PhidgetIO[idx]).setInputMode(mode)  # type:ignore[no-any-unimported] # ty: ignore[possibly-missing-attribute]
+                cast(FrequencyCounter|DigitalInput, self.PhidgetIO[idx]).setInputMode(mode)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -6172,8 +6424,8 @@ class serialport:
 
     # the API parameter is one of "voltage", "digital", "current", "frequency"
     # if single is set, only the first channel of the two is allocated
-    def PHIDGET1018values(self, deviceType:int = DeviceID.PHIDID_1010_1013_1018_1019, mode:int = 0, API:str = 'voltage', retry:bool = True, single:bool = False) -> tuple[float, float]:
-
+    def PHIDGET1018values(self, deviceType:int = 6, #='DeviceID.PHIDID_1010_1013_1018_1019',
+            mode:int = 0, API:str = 'voltage', retry:bool = True, single:bool = False) -> tuple[float, float]:
         try:
             if self.PhidgetIO is None and self.aw.qmc.phidgetManager is not None:
                 ser:int|None = None
@@ -6209,6 +6461,8 @@ class serialport:
                     elif API == 'frequency':
                         self.PhidgetIO = [FrequencyCounter(),FrequencyCounter()]
                     else: # voltage
+                        ch1: VoltageInput|VoltageRatioInput
+                        ch2: VoltageInput|VoltageRatioInput
                         if self.aw.qmc.phidget1018_ratio[mode*2] and deviceType != DeviceID.PHIDID_DAQ1400:
                             ch1 = VoltageRatioInput()
                         else:
@@ -6220,17 +6474,17 @@ class serialport:
                         self.PhidgetIO = [ch1,ch2]
                     try:
                         if len(self.PhidgetIO)>0:
-                            self.PhidgetIO[0].setOnAttachHandler(lambda _:self.phidget1018attached(ser,port,tp,deviceType,0,API)) # pyrefly: ignore[bad-argument-type]
-                            self.PhidgetIO[0].setOnDetachHandler(lambda _:self.phidget1018detached(ser,port,tp,deviceType,0))     # pyrefly: ignore[bad-argument-type]
+                            self.PhidgetIO[0].setOnAttachHandler(lambda _:self.phidget1018attached(ser,port,tp,deviceType,0,API))
+                            self.PhidgetIO[0].setOnDetachHandler(lambda _:self.phidget1018detached(ser,port,tp,deviceType,0))
                         if deviceType != DeviceID.PHIDID_DAQ1400 and not single and len(self.PhidgetIO)>1:
-                            self.PhidgetIO[1].setOnAttachHandler(lambda _:self.phidget1018attached(ser,port,tp,deviceType,1,API)) # pyrefly: ignore[bad-argument-type]
-                            self.PhidgetIO[1].setOnDetachHandler(lambda _:self.phidget1018detached(ser,port,tp,deviceType,1))     # pyrefly: ignore[bad-argument-type]
+                            self.PhidgetIO[1].setOnAttachHandler(lambda _:self.phidget1018attached(ser,port,tp,deviceType,1,API))
+                            self.PhidgetIO[1].setOnDetachHandler(lambda _:self.phidget1018detached(ser,port,tp,deviceType,1))
                         if deviceType in [DeviceID.PHIDID_HUB0000]:
                             # we are looking to attach a HUB port
                             if len(self.PhidgetIO)>0:
-                                self.PhidgetIO[0].setIsHubPortDevice(1)
+                                self.PhidgetIO[0].setIsHubPortDevice(True)
                             if len(self.PhidgetIO)>1:
-                                self.PhidgetIO[1].setIsHubPortDevice(1)
+                                self.PhidgetIO[1].setIsHubPortDevice(True)
                             # on VINT HUB devices we have to set the port
                             if len(self.PhidgetIO)>0:
                                 self.PhidgetIO[0].setHubPort(mode*2)
@@ -6340,12 +6594,12 @@ class serialport:
                     YOCTOsensor:'YGenericSensor|YPower|YVoltage|YCurrent|YSensor|YTemperature|None', # pyright: ignore[reportUnknownParameterType]
                     productNameFilter:str|None = None) -> 'YGenericSensor|YPower|YVoltage|YCurrent|YSensor|YTemperature|None':
         if YOCTOsensor is not None:
-            productName = YOCTOsensor.get_module().get_productName()
-            if (YOCTOsensor.get_hardwareId() not in connected_yoctos) and  \
+            productName:str|None = YOCTOsensor.get_module().get_productName()
+            if (productName is not None and YOCTOsensor.get_hardwareId() not in connected_yoctos) and  \
                 ((mode == 0 and productName.startswith('Yocto-Thermocouple')) or (mode == 1 and productName.startswith('Yocto-PT100')) or \
                  (mode == 2 and productName.startswith('Yocto-Temperature-IR')) or \
                  (mode == 3 and productName.startswith('Yocto-Meteo')) or \
-                 (mode == 4 and productName is not None and productName.startswith(productNameFilter)) or # pyrefly: ignore[bad-argument-type] # pyright: ignore[reportArgumentType]
+                 (mode == 4 and productNameFilter is not None and productName.startswith(productNameFilter)) or # pyrefly: ignore[bad-argument-type] # pyright: ignore[reportArgumentType]
                  (mode in {5, 6, 7, 8} and productName.startswith('Yocto-Watt')) or \
                  (mode == 9)):
                 return YOCTOsensor
@@ -6363,10 +6617,10 @@ class serialport:
                 return self.getNextYOCTOsensorOfType(mode,connected_yoctos,YCurrent.nextCurrent(cast(YCurrent, YOCTOsensor)),productNameFilter) # type:ignore[no-any-unimported]
             if mode == 9:
                 from yoctopuce.yocto_api import YSensor
-                return self.getNextYOCTOsensorOfType(mode,connected_yoctos,YSensor.nextSensor(cast(YSensor, YOCTOsensor)),productNameFilter) # type:ignore[no-any-unimported]
+                return self.getNextYOCTOsensorOfType(mode,connected_yoctos,YSensor.nextSensor(cast(YSensor, YOCTOsensor)),productNameFilter) # type:ignore[no-any-unimported] # ty:ignore[redundant-cast]
             from yoctopuce.yocto_temperature import YTemperature
             return self.getNextYOCTOsensorOfType(mode,connected_yoctos,YTemperature.nextTemperature(cast(YTemperature, YOCTOsensor)),productNameFilter) # type:ignore[no-any-unimported]
-        return None # pyrefly: ignore[bad-return]
+        return None
 
     def YOCTOimportLIB(self) -> None:
         errmsg=YRefParam()
@@ -6433,7 +6687,7 @@ class serialport:
                         self.YOCTOsensor = self.getNextYOCTOsensorOfType(mode,connected_yoctos,YPower.FirstPower()) # pyright:ignore[reportUnknownArgumentType]
                     elif mode == 6:
                         # NOTE: as we do not know which functions (mode 5 or 6) are used per power module, we restrict the "Energy" function to report always for the first connected unit only
-                        from yoctopuce.yocto_power import YPower
+                        from yoctopuce.yocto_power import YPower # zuban: ignore[no-redef]
                         self.YOCTOsensor = self.getNextYOCTOsensorOfType(mode,[],YPower.FirstPower()) # pyright:ignore[reportUnknownArgumentType]
                     elif mode == 7:
                         from yoctopuce.yocto_voltage import YVoltage
@@ -6451,7 +6705,7 @@ class serialport:
                     yocto_res = 0.0001 # while 0.001 seems to be the maximum accepted (equal to raw resolution), but just returning mostly 2 decimals (as the regular reading is still rounded by that one decimal)!?
                     if mode in {0, 2} and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
                         serial = self.YOCTOsensor.get_module().get_serialNumber()
-                        from yoctopuce.yocto_temperature import YTemperature
+                        from yoctopuce.yocto_temperature import YTemperature  # zuban: ignore[no-redef]
                         self.YOCTOchan1 = YTemperature.FindTemperature(serial + '.temperature1')
                         self.YOCTOchan2 = YTemperature.FindTemperature(serial + '.temperature2')
                         if mode == 0:
@@ -6488,7 +6742,7 @@ class serialport:
                         if self.aw.qmc.YOCTO_dataRate > 1000:
                             reportFrequency = '60/m' # in this mode the average of a measurements over the last second is returned
                         else:
-                            reportFrequency = f'{int(round(1000/self.aw.qmc.YOCTO_dataRate))}/s'   # 30/s => 30ms
+                            reportFrequency = f'{round(1000/self.aw.qmc.YOCTO_dataRate)}/s'   # 30/s => 30ms
                             # if reportFrequency is set to "1/s", every second the last measurement sampled by the device is returned
                             # note that this is different from "60/m" which returns an average over many values
 
@@ -6509,7 +6763,7 @@ class serialport:
                                 self.YOCTOthread = YoctoThread()
                             self.YOCTOthread.start()
                     elif mode == 1 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_temperature import YTemperature
+                        from yoctopuce.yocto_temperature import YTemperature  # zuban: ignore[no-redef]
                         serial = self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YTemperature.FindTemperature(serial + '.temperature')
                         self.YOCTOchan2 = None
@@ -6526,8 +6780,8 @@ class serialport:
                             _log.exception(e)
                         # get units
                         try:
-                            unit:str = cast(str, self.YOCTOsensor.get_unit())
-                            if len(unit) > 0 and unit[-1] != 'C':
+                            unit:str = self.YOCTOsensor.get_unit()
+                            if len(unit) > 0 and unit[-1] != 'C':  # pyright:ignore[reportUnknownArgumentType]
                                 self.aw.qmc.YOCTOchanUnit = 'F'
                             else:
                                 self.aw.qmc.YOCTOchanUnit = 'C'
@@ -6537,7 +6791,7 @@ class serialport:
                             if self.aw.qmc.YOCTO_dataRate > 1000:
                                 reportFrequency = '60/m' # in this mode the average of a measurements over the last second is returned
                             else:
-                                reportFrequency = f'{int(round(1000/self.aw.qmc.YOCTO_dataRate))}/s'   # 30/s => 30ms
+                                reportFrequency = f'{round(1000/self.aw.qmc.YOCTO_dataRate)}/s'   # 30/s => 30ms
                                 # if reportFrequency is set to "1/s", every second the last measurement sampled by the device is returned
                                 # note that this is different from "60/m" which returns an average over many values
                             self.YOCTOsensor.set_reportFrequency(reportFrequency)
@@ -6546,7 +6800,7 @@ class serialport:
                                 self.YOCTOthread = YoctoThread()
                             self.YOCTOthread.start()
                     elif mode == 4 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_genericsensor import YGenericSensor
+                        from yoctopuce.yocto_genericsensor import YGenericSensor  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YGenericSensor.FindGenericSensor(serial + '.genericSensor1')
                         self.YOCTOchan2 = YGenericSensor.FindGenericSensor(serial + '.genericSensor2')
@@ -6555,19 +6809,19 @@ class serialport:
                         else:
                             self.aw.sendmessage(QApplication.translate('Message','Yocto Sensor attached'))
                     elif mode == 5 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_power import YPower
+                        from yoctopuce.yocto_power import YPower  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YPower.FindPower(serial + '.power')
                         self.YOCTOchan2 = None
                         self.aw.sendmessage(QApplication.translate('Message','Yocto Watt Power attached'))
                     elif mode == 6 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_power import YPower
+                        from yoctopuce.yocto_power import YPower  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YPower.FindPower(serial + '.power')
                         self.YOCTOchan2 = None
                         self.aw.sendmessage(QApplication.translate('Message','Yocto Watt Energy attached'))
                     elif mode == 7 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_voltage import YVoltage
+                        from yoctopuce.yocto_voltage import YVoltage  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YVoltage.FindVoltage(serial + '.voltage1')
                         self.YOCTOchan2 = YVoltage.FindVoltage(serial + '.voltage2')
@@ -6584,7 +6838,7 @@ class serialport:
                             pass
                         self.aw.sendmessage(QApplication.translate('Message','Yocto Watt Voltage attached'))
                     elif mode == 8 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_current import YCurrent
+                        from yoctopuce.yocto_current import YCurrent  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = YCurrent.FindCurrent(serial + '.current1')
                         self.YOCTOchan2 = YCurrent.FindCurrent(serial + '.current2')
@@ -6601,7 +6855,7 @@ class serialport:
                             pass
                         self.aw.sendmessage(QApplication.translate('Message','Yocto Watt Current attached'))
                     elif mode == 9 and self.YOCTOsensor is not None and self.YOCTOsensor.isOnline():
-                        from yoctopuce.yocto_api import YSensor
+                        from yoctopuce.yocto_api import YSensor  # zuban: ignore[no-redef]
                         serial=self.YOCTOsensor.get_module().get_serialNumber()
                         self.YOCTOchan1 = self.YOCTOsensor
                         self.YOCTOchan2 = YSensor.nextSensor(self.YOCTOsensor)
@@ -6640,7 +6894,7 @@ class serialport:
                                 readings = [r for (r,t) in valid_readings]
                                 weights = [t for (r,t) in valid_readings]
                                 import wquantiles
-                                probe1 = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # pyright: ignore[reportArgumentType]
+                                probe1 = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # type:ignore[arg-type, unused-ignore] # pyright: ignore[reportArgumentType]
                                 # 3. consume old readings
                                 self.YOCTOvalues[0] = []
 #                            if len(self.YOCTOvalues[0]) > 0:
@@ -6690,8 +6944,8 @@ class serialport:
                                 # we take the median of all valid_readings weighted by the time of arrival, preferrring newer readings
                                 readings = [r for (r,t) in valid_readings]
                                 weights = [t for (r,t) in valid_readings]
-                                import wquantiles # @Reimport
-                                probe2 = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # pyright: ignore[reportArgumentType]
+                                import wquantiles # @Reimport  # zuban: ignore[no-redef]
+                                probe2 = float(wquantiles.median(numpy.array(readings),numpy.array(weights))) # type:ignore[arg-type, unused-ignore] # pyright: ignore[reportArgumentType]
                                 # 3. consume old readings
                                 self.YOCTOvalues[1] = []
 #                            if len(self.YOCTOvalues[1]) > 0:
@@ -6740,7 +6994,7 @@ class serialport:
                         else:
                             self.YOCTOlastvalues[0] = probe1
                     if probe1 == -1 and self.YOCTOsensor and self.YOCTOsensor.isOnline():
-                        probe1 = self.YOCTOsensor.get_currentValue()
+                        probe1 = cast(float, self.YOCTOsensor.get_currentValue())
                     if probe1 != -1:
                         # convert temperature scale
                         if self.aw.qmc.YOCTOchanUnit == 'C' and self.aw.qmc.mode == 'F':
@@ -6751,7 +7005,7 @@ class serialport:
                     _log.exception(e)
             elif mode == 5:
                 try:
-                    from yoctopuce.yocto_power import YPower
+                    from yoctopuce.yocto_power import YPower  # zuban: ignore[no-redef]
                     if self.YOCTOchan1 and self.YOCTOchan1.isOnline() and isinstance(self.YOCTOchan1, YPower):
                         probe1 = cast(float, self.YOCTOchan1.get_currentValue())  # pyrefly:ignore[redundant-cast]
                         probe2 = cast(float, self.YOCTOchan1.get_meter())  # pyrefly:ignore[redundant-cast]
@@ -6759,7 +7013,7 @@ class serialport:
                     _log.exception(e)
             elif mode == 6:
                 try:
-                    from yoctopuce.yocto_power import YPower
+                    from yoctopuce.yocto_power import YPower  # zuban: ignore[no-redef]
                     if self.YOCTOchan1 and self.YOCTOchan1.isOnline() and isinstance(self.YOCTOchan1, YPower):
                         probe1 = cast(float, self.YOCTOchan1.get_deliveredEnergyMeter())  # pyrefly:ignore[redundant-cast]
                         probe2 = cast(float, self.YOCTOchan1.get_receivedEnergyMeter())  # pyrefly:ignore[redundant-cast]
@@ -6801,9 +7055,9 @@ class serialport:
 
     # if chan is given, it is expected to be a string <s> send along the "CHAN;<s>" command on each call
     # (not sending the unit or filter commands afterwards) and overwriting the self.arduinoETChannel and self.arduinoBTChannel settings
-    def ARDUINOTC4temperature(self, chan:str|None = None) -> tuple[float, float]: # pyrefly: ignore[bad-return]
-        t1:float = 0.
-        t2:float = 0.
+    def ARDUINOTC4temperature(self, chan:str|None = None) -> tuple[float, float]:
+        t1:float = -1.
+        t2:float = -1.
         res:list[str] = []
         command = ''
         try:
@@ -6855,11 +7109,11 @@ class serialport:
                     except Exception: # pylint: disable=broad-except
                         pass
                     if (not len(result) == 0 and not result.startswith('#')):
-                        raise Exception(QApplication.translate('Error Message','Arduino could not set channels',None)) # pylint: disable=broad-exception-raised
+                        raise Exception(QApplication.translate('Error Message','Arduino could not set channels')) # pylint: disable=broad-exception-raised
 
                     if self.aw.seriallogflag:
-                        settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
-                        self.aw.addserial('ArduinoTC4: ' + settings + ' || Tx = ' + str(command) + ' || Rx = ' + str(result))
+                        settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                        self.aw.addserial('ArduinoTC4: ' + settings + ' || Tx = ' + command + ' || Rx = ' + result)
 
                     if result.startswith('#') and chan is None:
                         #OK. NOW SET UNITS
@@ -6871,7 +7125,7 @@ class serialport:
                         libtime.sleep(.1)
                         result = self.SP.readline().decode('utf-8')[:-2]
                         if (not len(result) == 0 and not result.startswith('#')):
-                            raise Exception(QApplication.translate('Error Message','Arduino could not set temperature unit',None)) # pylint: disable=broad-exception-raised
+                            raise Exception(QApplication.translate('Error Message','Arduino could not set temperature unit')) # pylint: disable=broad-exception-raised
                         #OK. NOW SET FILTER
                         self.SP.reset_input_buffer()
                         self.SP.reset_output_buffer()
@@ -6881,10 +7135,10 @@ class serialport:
                         self.SP.write(str2cmd(command))
                         result = self.SP.readline().decode('utf-8')[:-2]
                         if (not len(result) == 0 and not result.startswith('#')):
-                            raise Exception(QApplication.translate('Error Message','Arduino could not set filters',None)) # pylint: disable=broad-exception-raised
+                            raise Exception(QApplication.translate('Error Message','Arduino could not set filters')) # pylint: disable=broad-exception-raised
                         ### EVERYTHING OK  ###
                         self.ArduinoIsInitialized = 1
-                        self.aw.sendmessage(QApplication.translate('Message','TC4 initialized',None))
+                        self.aw.sendmessage(QApplication.translate('Message','TC4 initialized'))
                 #READ TEMPERATURE
                 command = 'READ\n'  #Read command.
                 self.SP.reset_input_buffer()
@@ -6896,7 +7150,7 @@ class serialport:
                 res = [('-1' if el.strip() == '' else el) for el in rl.rsplit(',')]
 
                 if self.aw.seriallogflag:
-                    self.aw.addserial('ArduinoTC4: Tx = ' + str(command) + ' || Rx = ' + str(rl))
+                    self.aw.addserial('ArduinoTC4: Tx = ' + str(command) + ' || Rx = ' + rl)
 #                _log.debug("command: %s",command)
 #                _log.debug("res: %s",res)
 
@@ -7010,13 +7264,13 @@ class serialport:
             _log.exception(e)
             # self.closeport() # closing the port on error is to serve as the Arduino needs time to restart and has to be reinitialized!
             _, _, exc_tb = sys.exc_info()
-            self.aw.qmc.adderror((QApplication.translate('Error Message', 'Exception:',None) + ' ser.ARDUINOTC4temperature(): {0}').format(str(e)),(exc_tb.tb_lineno if exc_tb is not None else 0))
+            self.aw.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' ser.ARDUINOTC4temperature(): {0}').format(str(e)),(exc_tb.tb_lineno if exc_tb is not None else 0))
             return -1.,-1.
         finally:
             if self.COMsemaphore.available() < 1:
                 self.COMsemaphore.release(1)
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial(f'ArduinoTC4: {settings} || Tx = {command} || Rx = {res} || Ts= {t1:.2f}, {t2:.2f}, {self.aw.qmc.extraArduinoT1:.2f}, {self.aw.qmc.extraArduinoT2:.2f}, {self.aw.qmc.extraArduinoT3:.2f}, {self.aw.qmc.extraArduinoT4:.2f}')
 
 
@@ -7044,14 +7298,14 @@ class serialport:
             return 9
         return -1
 
-    def TEVA18Btemperature(self) -> tuple[float, float]: # pyrefly: ignore[bad-return]
+    def TEVA18Btemperature(self) -> tuple[float, float]:
         import binascii
         r = b''
         fReturn:float = 0
         try:
             run = 1
             counter = 0
-            while run: # pyrefly: ignore[redundant-condition]
+            while run:
 
                 seg1:int|None = None
                 seg2:int|None = None
@@ -7187,7 +7441,7 @@ class serialport:
         except ValueError:
             #self.closeport()
             error = QApplication.translate('Error Message','Value Error:') + ' ser.TEVA18Btemperature()'
-            timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+            timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
             _, _, exc_tb = sys.exc_info()
             self.aw.qmc.adderror(timez + ' ' + error,getattr(exc_tb, 'tb_lineno', '?'))
             return -1,-1
@@ -7200,10 +7454,10 @@ class serialport:
         finally:
             #note: logged chars should not be binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('TEVA18B: ' + settings + ' || Tx = ' + 'No command' + ' || Rx = ' + cmd2str(binascii.hexlify(r)))
 
-    def HHM28multimeter(self) -> tuple[str, str]:  # pyrefly: ignore[bad-return]
+    def HHM28multimeter(self) -> tuple[str, str]:
         # This meter sends a continuous frame byte by byte. It only transmits data. It does not receive commands.
         # A frame is composed of 14 ordered bytes. A byte is represented below enclosed in "XX"
         # FRAME  = ["1A","2B","3C","4D","5E","6F","7G","8H","9I","10J","11K","12L","13M","14N"]
@@ -7290,7 +7544,7 @@ class serialport:
         except ValueError:
             #self.closeport()
             error  = QApplication.translate('Error Message','Value Error:') + ' ser.HHM28multimeter()'
-            timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+            timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
             _, _, exc_tb = sys.exc_info()
             self.aw.qmc.adderror(timez + ' ' + error,getattr(exc_tb, 'tb_lineno', '?'))
             #find device index
@@ -7311,7 +7565,7 @@ class serialport:
         finally:
             #note: logged chars should not be binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial('HHM28multimeter: ' + settings + ' || Tx = ' + 'No command' + ' || Rx = ' + str(frame))
 
     #sends a command to the ET/BT device. (used by eventaction to send serial command to e.g. Arduino)
@@ -7341,7 +7595,7 @@ class serialport:
                 self.aw.qmc.samplingSemaphore.release(1)
             #note: logged chars should not be binary
             if self.aw.seriallogflag:
-                settings = str(self.comport) + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + str(self.parity) + ',' + str(self.stopbits) + ',' + str(self.timeout)
+                settings = self.comport + ',' + str(self.baudrate) + ',' + str(self.bytesize)+ ',' + self.parity + ',' + str(self.stopbits) + ',' + str(self.timeout)
                 self.aw.addserial(f'Serial Command: {settings} || Tx = {command!r} || Rx = No answer needed')
 
 
@@ -7409,7 +7663,7 @@ class extraserialport:
         if self.SP is not None:
             try:
                 self.openport()
-                return bool(self.SP.is_open)
+                return self.SP.is_open
             except Exception as e:  # pylint: disable=broad-except
                 if error:
                     _, _, exc_tb = sys.exc_info()

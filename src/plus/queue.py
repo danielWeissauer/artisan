@@ -1,26 +1,33 @@
 #
 # queue.py
 #
-# Copyright (c) 2023, Paul Holleis, Marko Luther
-# All rights reserved.
-#
-#
 # ABOUT
-# This module connects to the artisan.plus inventory management service
-
-# LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later versison. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
+# This module connects to the artisan platform
 #
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
+# AUTHOR
+# Marko Luther
 
+__lazy_modules__ = { 'threading', 'json', 'json.decoder', 'plus.roast' }
 
 from PyQt6.QtCore import QCoreApplication, QObject, QThread, pyqtSlot, pyqtSignal, QSemaphore
 from PyQt6.QtWidgets import QApplication
@@ -30,7 +37,6 @@ from plus import config, util, roast, connection, sync, controller
 import threading
 import time
 import datetime
-import requests.models
 import json
 import json.decoder
 import logging
@@ -38,6 +44,7 @@ from typing import Final, Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     import persistqueue # pylint: disable=unused-import
+    import requests.models # pylint: disable=unused-import
 
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
@@ -46,7 +53,7 @@ queue_path = getDirectory(config.outbox_cache, share=False)
 
 app = QCoreApplication.instance()
 
-queue:'persistqueue.SQLiteQueue|None' = None # type:ignore[no-any-unimported,unused-ignore] # holdes the persistqueue.SQLiteQueue, initialized by start()
+queue:'persistqueue.SQLiteQueue|None' = None # holdes the persistqueue.SQLiteQueue, initialized by start()
 
 # queue entries are dictionaries with entries
 #   url   : the URL to send the request to
@@ -59,7 +66,7 @@ worker_thread:QThread|None = None
 queueWorkerSemaphore = QSemaphore(1) # ensure that only one worker thread is running
 
 
-class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues] # pyrefly: ignore # Argument to class must be a base class
+class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues]
     startSignal = pyqtSignal()
     replySignal = pyqtSignal(float, float, str, int, list) # rlimit:float, rused:float, pu:str, notifications:int, machines:list[str]
 
@@ -109,10 +116,10 @@ class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues] # pyrefly: ig
                         iters = 0
                     if 'data' in item and 'modified_at' in item['data']:
                         item_age = time.time()-util.ISO86012epoch(item['data']['modified_at'])
-                        if (config.queue_discard_after > 0 and item_age > config.queue_discard_after):
+                        if 0 < config.queue_discard_after < item_age:
                             # old item scheduled to be removed from the queue
                             iters = 0
-                            _log.debug('-> expired item %s removed from queue (%s min)',item['data']['roast_id'],int(round(item_age/60)))
+                            _log.debug('-> expired item %s removed from queue (%s min)',item['data']['roast_id'],round(item_age/60))
                         else:
                             iters = config.queue_retries + 1
                     while iters > 0:
@@ -124,15 +131,15 @@ class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues] # pyrefly: ig
                             # we upload only full roast records, or partial updates
                             # in case they are under sync
                             # (registered in the sync cache)
-                            if is_full_roast_record(item['data']) or (     # pyrefly: ignore
-                                'roast_id' in item['data']                 # pyrefly: ignore
-                                and sync.getSync(item['data']['roast_id']) # pyrefly: ignore
+                            if is_full_roast_record(item['data']) or (
+                                'roast_id' in item['data']
+                                and sync.getSync(item['data']['roast_id'])
                             ):
                                 controller.connect(
                                     clear_on_failure=False, interactive=False
                                 )
                                 r = connection.sendData(
-                                    item['url'], item['data'], item['verb'] # pyrefly: ignore
+                                    item['url'], item['data'], item['verb']
                                 )
                                 r.raise_for_status()
                                 aw = config.app_window
@@ -140,19 +147,19 @@ class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues] # pyrefly: ig
                                     aw.sendmessage(
                                         QApplication.translate(
                                             'Plus',
-                                            'Roast successfully uploaded to {}'
-                                        ).format(config.app_name)
+                                            'Roast successfully uploaded to the artisan platform'
+                                        )
                                     )  # @UndefinedVariable
                                 # successfully transmitted, we add/update the
                                 # roasts UUID sync-cache
-                                self.addSyncItem(item) # pyrefly: ignore
+                                self.addSyncItem(item)
                                 # if current roast was just successfully uploaded,
                                 # we set the syncRecordHash to the full sync record
                                 # to track further edits. Note we take
                                 # a fresh (full) SyncRecord here as the uploaded
                                 # record might contain only changed attributes
                                 sr, h = roast.getSyncRecord()
-                                if item['data']['roast_id'] == sr['roast_id']: # pyrefly: ignore
+                                if item['data']['roast_id'] == sr['roast_id']:
                                     sync.setSyncRecordHash(sync_record=sr, h=h)
                                 try:
                                     if r.status_code != 204 and r.headers['content-type'].strip().startswith('application/json'):
@@ -170,13 +177,13 @@ class Worker(QObject): # pyright: ignore [reportGeneralTypeIssues] # pyrefly: ig
                                     _log.error('Response content is not valid JSON')
                                 except Exception as e:  # pylint: disable=broad-except
                                     _log.exception(e)
-                            elif 'url' in item and item['url'].startswith(config.lock_schedule_url): # pyrefly: ignore
+                            elif 'url' in item and item['url'].startswith(config.lock_schedule_url):
                                 # this is not be a roast record, but a lock schedule message to be send to the server
                                 controller.connect(
                                     clear_on_failure=False, interactive=False
                                 )
                                 r = connection.sendData(
-                                    item['url'], item['data'], item['verb'] # pyrefly: ignore
+                                    item['url'], item['data'], item['verb']
                                 )
                                 r.raise_for_status()
 # maybe to much noise:
@@ -452,8 +459,8 @@ def addRoast(roast_record:dict[str, Any]|None = None, unsynced:bool=False) -> No
                 aw.sendmessage(
                     QApplication.translate(
                         'Plus',
-                        'Queuing roast for upload to {}'
-                    ).format(config.app_name)
+                        'Queuing roast for upload to the artisan platform'
+                    )
                 )  # @UndefinedVariable
                 rr: dict[str, Any]
                 if roast_record is not None:
@@ -463,7 +470,7 @@ def addRoast(roast_record:dict[str, Any]|None = None, unsynced:bool=False) -> No
                 else:
                     rr = r
                 # send zero values like 0 and '' for corresponding attributes as None to allow the server to clean those up
-                rr = sync.surpress_zero_values(rr)
+                rr = sync.suppress_zero_values(rr)
                 queued:bool = queue_roast_item(rr)
                 if queued:
                     _log.debug('-> roast queued up')

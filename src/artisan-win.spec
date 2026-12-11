@@ -1,16 +1,25 @@
 # ABOUT
-# Artisan pyinstaller specification file
-
+# artisan scope pyinstaller specification file
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
 # AUTHOR
 # Marko Luther, Dave Baxter 2023
 
@@ -95,7 +104,6 @@ if os.environ.get('APPVEYOR'):
     PYTHON = os.environ.get('PYTHON_PATH')
     PYQT = os.environ.get('PYQT')
     QT_TRANSL = os.environ.get('QT_TRANSL')
-    ARTISAN_LEGACY = os.environ.get('ARTISAN_LEGACY')
 else:
     msg =f'artisan-win.spec is intended only to run on Appveyor CI.'
     logging.error(msg)
@@ -108,7 +116,6 @@ PYQT_QT = PYTHON_PACKAGES + r'\PyQt' + PYQT + r'\Qt'
 PYQT_QT_BIN = PYQT_QT + r'\bin'
 PYQT_QT_TRANSLATIONS = QT_TRANSL
 YOCTO_BIN = PYTHON_PACKAGES + r'\yoctopuce\cdll'
-SNAP7_BIN = PYTHON_PACKAGES + r'\snap7\lib'
 PHIDGET22_BIN = PYTHON_PACKAGES + r'\Phidget22\.libs'
 
 from PyInstaller.utils.hooks import is_module_satisfies
@@ -117,13 +124,12 @@ if is_module_satisfies('scipy >= 1.3.2'):
 else:
     SCIPY_BIN = PYTHON_PACKAGES + r'\scipy\extra-dll'
 
-logging.info("** ARTISAN_LEGACY: %s", ARTISAN_LEGACY)
 logging.info("** QT_TRANSL: %s",QT_TRANSL)
 
 ###################################
 # Pyinstaller core
 ###################################
-hiddenimports_list=['charset_normalizer.md__mypyc', # part of requests 2.28.2 # see https://github.com/pyinstaller/pyinstaller-hooks-contrib/issues/534
+hiddenimports_list=[#'charset_normalizer.md__mypyc', # part of requests 2.28.2 # see https://github.com/pyinstaller/pyinstaller-hooks-contrib/issues/534
                             'matplotlib.backends.backend_pdf',
                             'matplotlib.backends.backend_svg',
                             'scipy.spatial.transform._rotation_groups',
@@ -132,13 +138,9 @@ hiddenimports_list=['charset_normalizer.md__mypyc', # part of requests 2.28.2 # 
                             'pywintypes',
                             'win32cred',
                             'win32timezone',
-                            'babel.numbers'  # should not be needed as it got fixed in pyinstaller 6.11
-                            ]
-# Add the hidden imports not required by legacy Windows.
-if not ARTISAN_LEGACY=='True':
-    hiddenimports_list[len(hiddenimports_list):] = [
-                            'PyQt6.QtWebChannel',
-                            'PyQt6.QtWebEngineCore',
+                            'babel.numbers',  # should not be needed as it got fixed in pyinstaller 6.11
+#                            'PyQt6.QtWebChannel',
+#                            'PyQt6.QtWebEngineCore',
                             'importlib_resources',
                             'winrt.windows.foundation.collections'
                             ]
@@ -146,6 +148,17 @@ if not ARTISAN_LEGACY=='True':
 datas = collect_data_files('bleak', subdir=r'backends\winrt')
 
 binaries = collect_dynamic_libs('bleak')
+
+# explicit path to python3t.dll needed for pyinstaller 6.22.3 on Python 3.15
+if sys.version_info >= (3, 15):
+    binaries.append(
+        (os.path.join(sys.base_prefix, 'abi3t-compat', 'python3t.dll'), '.')
+    )
+
+# eliminate the no backend warning by letting pyinstaller find libusb_package's copy of libusb-1.0dll
+import libusb_package
+os.environ['PATH'] = os.path.dirname(libusb_package.__file__) + os.pathsep + os.environ['PATH']
+
 block_cipher = None
 
 a = Analysis(['artisan.py'],
@@ -154,10 +167,25 @@ a = Analysis(['artisan.py'],
              datas=datas, # + copy_metadata('tzdata')
              hookspath=[],
              runtime_hooks=[r'pyinstaller_hooks\rthooks\pyi_rth_mplconfig.py'], # overwrites default MPL runtime hook which keeps loading font cache from (new) temp directory
-             excludes=[],
+             additional_hooks_dir=[],
+             excludes=[
+                # unneeded
+                'tkinter', 'mypy', 'hypothesis', 'tornado', 'pkg_resources', 'setuptools', 'curses', 'yaml', 'pytest', '_pytest',
+                # tests
+                'matplotlib.tests', 'numpy.tests', 'scipy.tests', 'numpy.lib.tests', 'numpy.ma.tests', 'numpy.matrixlib.tests',
+                'numpy.polynomial.tests', 'numpy.random.tests', 'numpy.testing.tests', 'numpy.typing.tests', 'scipy._lib.tests',
+                'scipy.constants.tests', 'scipy.datasets.tests', 'scipy.fft.tests', 'scipy.fftpack.tests', 'scipy.integrate._ivp.tests',
+                'scipy.interpolate.tests', 'scipy.io._harwell_boeing.tests', 'scipy.io.arff.tests', 'scipy.io.matlab.tests',
+                'scipy.io.tests', 'scipy.linalg.tests', 'scipy.ndimage.tests', 'scipy.odr.tests', 'scipy.optimize.tests',
+                'scipy.signal.tests', 'scipy.sparse.linalg._isolve.tests', 'scipy.sparse.linalg.tests', 'scipy.sparse.tests',
+                'scipy.spatial.tests', 'scipy.spatial.transform.tests', 'scipy.special.tests', 'scipy.stats.tests',
+                # suppress warnings about unused and excess from hooks
+                'scipy.special._cdflib', 'pycparser.lextab', 'pycparser.yacctab', 'serial.tools.list_ports_osx', 'importlib_resources.trees'
+                ],
              hiddenimports=hiddenimports_list,
              win_no_prefer_redirects=False,
              win_private_assemblies=False,
+             optimize=2,
              cipher=block_cipher)
 
 pyz = PYZ(a.pure, a.zipped_data,cipher=block_cipher)
@@ -204,6 +232,7 @@ make_dir(TARGET + 'translations')
 copy_file(r'translations\*.qm', TARGET + 'translations')
 for tr in [
     'qtbase_ar.qm',
+    'qtbase_bg.qm',
     'qtbase_de.qm',
     'qtbase_en.qm',
     'qtbase_es.qm',
@@ -224,37 +253,29 @@ for tr in [
 #    'qtconnectivity_hu.qm',
 #    'qtconnectivity_ko.qm',
 #    'qtconnectivity_tr.qm',
+    'qtbase_cs.qm',
+    'qtbase_da.qm',
+    'qtbase_fa.qm',
+    'qtbase_gd.qm',
+    'qtbase_lv.qm',
+    'qtbase_nl.qm',
+    'qtbase_pt_BR.qm',
+    'qtbase_ru.qm',
+    'qtbase_sk.qm',
+    'qtbase_zh_CN.qm',
+#    'qtconnectivity_da.qm',
+#    'qtconnectivity_ko.qm',
+#    'qtconnectivity_nl.qm',
+#    'qtconnectivity_pt_BR.qm',
+#    'qtconnectivity_zh_CN.qm',
     ]:
     copy_file(QT_TRANSL + '\\' + tr, TARGET + 'translations',False)
-# Add the translations not available in PyQt5 for legacy Windows.
-if not ARTISAN_LEGACY=='True':
-    for tr in [
-        'qtbase_cs.qm',
-        'qtbase_da.qm',
-        'qtbase_fa.qm',
-        'qtbase_gd.qm',
-        'qtbase_lv.qm',
-        'qtbase_nl.qm',
-        'qtbase_pt_BR.qm',
-        'qtbase_ru.qm',
-        'qtbase_sk.qm',
-        'qtbase_zh_CN.qm',
-#        'qtconnectivity_da.qm',
-#        'qtconnectivity_ko.qm',
-#        'qtconnectivity_nl.qm',
-#        'qtconnectivity_pt_BR.qm',
-#        'qtconnectivity_zh_CN.qm',
-        ]:
-        copy_file(QT_TRANSL + '\\' + tr, TARGET + 'translations',False)
 
 
 # YOCTO HACK BEGIN: manually copy over the dlls
 make_dir(TARGET + r'_internal\yoctopuce\cdll')
 copy_file(YOCTO_BIN + r'\yapi64.dll', TARGET + r'_internal\yoctopuce\cdll')
 # YOCTO HACK END
-
-# copy Snap7 lib
-copy_file(SNAP7_BIN + r'\snap7.dll', TARGET + r'_internal')
 
 for fn in [
     'artisan.png',
@@ -268,6 +289,10 @@ for fn in [
     r'includes\dijkstra.ttf',
     r'includes\ComicNeue-Regular.ttf',
     r'includes\xkcd-script.ttf',
+    r'includes\Nunito-Regular.ttf',
+    r'includes\Nunito-SemiBold.ttf',
+    r'includes\Nunito-ExtraBold.ttf',
+    r'includes\NotoSansMono-Regular.ttf',
     r'includes\WenQuanYiZenHei-01.ttf',
     r'includes\WenQuanYiZenHeiMonoMedium.ttf',
     r'includes\SourceHanSansCN-Regular.otf',
@@ -283,25 +308,50 @@ for fn in [
     r'includes\roboto-600.woff2',
     r'includes\roboto-regular.woff2',
     r'includes\artisan.tpl',
-    r'includes\scale_widget.tpl',
+    r'includes\green_scale_widget.tpl',
+    r'includes\green-android-chrome-192x192.png',
+    r'includes\green-android-chrome-512x512.png',
+    r'includes\green-apple-touch-icon.png',
+    r'includes\green-favicon-16x16.png',
+    r'includes\green-favicon-32x32.png',
+    r'includes\green-favicon-48x48.png',
+    r'includes\green-favicon.ico',
+    r'includes\green-site.webmanifest',
+    r'includes\roasted_scale_widget.tpl',
+    r'includes\roasted-android-chrome-192x192.png',
+    r'includes\roasted-android-chrome-512x512.png',
+    r'includes\roasted-apple-touch-icon.png',
+    r'includes\roasted-favicon-16x16.png',
+    r'includes\roasted-favicon-32x32.png',
+    r'includes\roasted-favicon-48x48.png',
+    r'includes\roasted-favicon.ico',
+    r'includes\roasted-site.webmanifest',
+    r'includes\artisan-combo-mark-white.svg',
     r'includes\fitty_patched.js',
     r'includes\bigtext.js',
     r'includes\sorttable.js',
     r'includes\report-template.htm',
+    r'includes\report-template-pdf.htm',
     r'includes\roast-template.htm',
+    r'includes\roast-template-pdf.htm',
     r'includes\ranking-template.htm',
+    r'includes\ranking-template-pdf.htm',
     r'includes\jquery-1.11.1.min.js',
     r'includes\android-chrome-192x192.png',
     r'includes\android-chrome-512x512.png',
     r'includes\apple-touch-icon.png',
     r'includes\browserconfig.xml',
     r'includes\favicon-16x16.png',
+    r'includes\favicon-48x48.png',
     r'includes\favicon-32x32.png',
     r'includes\favicon.ico',
     r'includes\mstile-150x150.png',
     r'includes\safari-pinned-tab.svg',
     r'includes\site.webmanifest',
-    r'includes\logging.yaml',
+    r'includes\logging.json',
+    r'includes\artisan_public_key.pem',
+    r'includes\release-sponsor-logo.svg',
+    r'includes\release-sponsor-logo-dark.svg',
     ]:
     copy_file(fn, TARGET)
 
@@ -320,7 +370,7 @@ xcopy_files(r'includes\Icons', TARGET + 'Icons')
 ###################################
 # remove unused translations of unused Qt modules
 rootdir = f'{TARGET}_internal'
-SUPPORTED_LANGUAGES = ['ar', 'cs', 'da', 'de','el','en','es','fa','fi','fr','gd', 'he','hu','id','it','ja','ko','lv', 'nl','no','pl','pt_BR','pt','sk', 'sv','th','tr','uk','vi','zh_CN','zh_TW']
+SUPPORTED_LANGUAGES = ['ar', 'bg', 'cs', 'da', 'de','el','en','es','fa','fi','fr','gd', 'he','hu','id','it','ja','ko','lv', 'nl','no','pl','pt_BR','pt','sk', 'sv','th','tr','uk','vi','zh_CN','zh_TW']
 
 qt_trans_prefix_keep = {
     'qtbase',
@@ -356,89 +406,40 @@ for root, _, files in os.walk(rootdir + r'\babel\locale-data'):
             del_file(file_path, True)
             #logging.info(file_path)
 
-# remove unneeded files and folders from Windows (not implemented for legacy)
-if not ARTISAN_LEGACY=='True':
-    logging.info(">>>>> Removing unneeded files")
-    for fn in [
-        r'_internal\PyQt6\Qt6\bin\Qt6Multimedia.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6MultimediaQuick.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6PdfQuick.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6PositioningQuick.dll',
-#        r'_internal\PyQt6\Qt6\bin\Qt6QmlWorkerScript.dll',  # required for pyqt6 v6.8
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3D.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DAssetImport.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DAssetUtils.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DEffects.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DHelpers.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DHelpersImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DParticles.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DPhysics.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DPhysicsHelpers.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DRuntimeRender.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DSpatialAudio.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Quick3DUtils.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Basic.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2BasicStyleImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Fusion.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2FusionStyleImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Imagine.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2ImagineStyleImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Impl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Material.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2MaterialStyleImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2Universal.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickControls2UniversalStyleImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickDialogs2.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickDialogs2QuickImpl.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickDialogs2Utils.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickLayouts.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickParticles.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickShapes.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickTemplates2.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickTest.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickTimeline.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6QuickTimelineBlendTrees.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6RemoteObjects.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6RemoteObjectsQml.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Sensors.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6SensorsQuick.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6SerialPort.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6ShaderTools.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6SpatialAudio.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6Test.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6TextToSpeech.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6WebChannelQuick.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6WebEngineQuick.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6WebEngineQuickDelegatesQml.dll',
-        r'_internal\PyQt6\Qt6\bin\Qt6WebSockets.dll',
-        r'_internal\PyQt6\Qt6\plugins\platforms\qminimal.dll',
-        r'_internal\PyQt6\Qt6\plugins\platforms\qoffscreen.dll',
-        r'_internal\PyQt6\Qt6\plugins\imageformats\qicns.dll',
-        r'_internal\PyQt6\Qt6\plugins\imageformats\qtga.dll',
-        r'_internal\PyQt6\Qt6\plugins\imageformats\qtiff.dll',
-        r'_internal\PyQt6\Qt6\plugins\imageformats\qwebp.dll',
+# remove unneeded files and folders from Windows
+logging.info(">>>>> Removing unneeded files")
+for fn in [
+    r'_internal\PyQt6\Qt6\plugins\platforms\qminimal.dll',
+    r'_internal\PyQt6\Qt6\plugins\platforms\qoffscreen.dll',
+    r'_internal\PyQt6\Qt6\plugins\imageformats\qicns.dll',
+    r'_internal\PyQt6\Qt6\plugins\imageformats\qtga.dll',
+    r'_internal\PyQt6\Qt6\plugins\imageformats\qtiff.dll',
+    r'_internal\PyQt6\Qt6\plugins\imageformats\qwebp.dll',
+    ]:
+    del_file(f'{TARGET}{fn}', True)
+
+# The api-ms-win*.dll files are generated on Appveyer CI and are not required
+for root, _, files in os.walk(TARGET):
+    for file in files:
+        if (file.startswith('api-ms-win')):
+            file_path = os.path.join(root, file)
+            del_file(file_path, True)
+
+logging.info(">>>>> Removing unneeded folders")
+for dp in [
+    r'_internal\PyQt6\Qt6\plugins\generic',
+    r'_internal\PyQt6\Qt6\plugins\networkinformation',
+    r'_internal\PyQt6\Qt6\plugins\tls',
+    r'_internal\matplotlib\mpl-data\sample_data',
+    ]:
+    remove_dir(f'{TARGET}{dp}', True)
+
+if sys.version_info >= (3, 15):  # for future versions of Python review the installed version of these dlls
+    for dll in [
+        r'_internal\libcrypto-3-x64.dll',
+        r'_internal\libssl-3-x64.dll',
         ]:
-        del_file(f'{TARGET}{fn}', True)
-
-    # The api-ms-win*.dll files are generated on Appveyer CI and are not required
-    for root, _, files in os.walk(TARGET):
-        for file in files:
-            if (file.startswith('api-ms-win')):
-                file_path = os.path.join(root, file)
-                del_file(file_path, True)
-
-    logging.info(">>>>> Removing unneeded folders")
-    for dp in [
-        r'_internal\PyQt6\Qt6\plugins\generic',
-        r'_internal\PyQt6\Qt6\plugins\networkinformation',
-        r'_internal\PyQt6\Qt6\plugins\position',
-        r'_internal\PyQt6\Qt6\plugins\tls',
-        r'_internal\PyQt6\Qt6\qml',
-        r'_internal\matplotlib\mpl-data\sample_data',
-        ]:
-        remove_dir(f'{TARGET}{dp}', True)
-
+        del_file(f'{TARGET}{dll}', False)
 
 
 ###################################

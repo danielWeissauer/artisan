@@ -1,52 +1,58 @@
 # ABOUT
 # This program shows how to plot the temperature and its rate of change from a
-# Fuji PID or a thermocouple meter.
-
-# LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
+# roasting machine, PID or a thermocouple meter.
 #
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
 # MAINTAINER
-# Marko Luther, 2025
+# Marko Luther, 2026
+
+__lazy_modules__ = { 're', 'pydantic', 'getpass', 'json', 'threading', 'arabic_reshaper', 'bidi',
+    'plus.notifications', 'plus.sync', 'plus.blend', 'plus.stock',
+    'cryptography.hazmat.primitives.asymmetric', 'cryptography.hazmat.primitives', 'cryptography.exceptions' }
 
 import time as libtime
 startup_time = libtime.process_time()
 
-from artisanlib import __version__
-from artisanlib import __revision__
-from artisanlib import __build__
-
-from artisanlib import __release_sponsor_name__
+from artisanlib import __version__, __revision__, __build__, __signature__
 
 import os
 import sys  # @UnusedImport
 import getpass
-import ast
 import platform
 import math
 import datetime
 import warnings
 import numpy
 import threading
-import multiprocessing
 import re
-import io
 import functools
 import dateutil.parser
 import copy as copyd
 import arabic_reshaper # type:ignore[import-untyped]
+import io
+from io import StringIO
+from bidi import get_display # type:ignore[import-untyped] # newer rust based implementation of the original Python implementation
 from enum import IntEnum
 from pathlib import Path
-from bidi import get_display # type:ignore[import-untyped] # newer rust based implementation of the above Python implementation
+from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives import serialization
+from cryptography.exceptions import InvalidSignature
 
 # links CTR-C signals to the system default (ignore)
 import signal
@@ -54,15 +60,16 @@ signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 import zlib
 import logging.config
-from yaml import safe_load as yaml_load
+import json
 from collections.abc import Callable
+from pydantic import TypeAdapter, ValidationError
 from typing import Final, cast, Any, override, Literal, TYPE_CHECKING
 
 from functools import reduce as freduce
 
 
 
-##### BEGIN Profiling: use @profile annotations and check results using '# snakeviz *.profile'
+##### BEGIN Profiling: use @profile annotations and check results using '# snakeviz /users/luther/*.profile'
 #import cProfile
 #import pstats
 #from functools import wraps
@@ -82,18 +89,18 @@ from functools import reduce as freduce
 #        ps.dump_stats(f'/Users/luther/{datafn}')
 #        return retval
 #    return wrapper
-##### END Profiling
+#### END Profiling
 
 
 
 try: # activate support for hiDPI screens on Windows
-    if str(platform.system()).startswith('Windows'):
+    if platform.system().startswith('Windows'):
         os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '1'
         os.environ['QT_ENABLE_HIGHDPI_SCALING'] = '1'
 except Exception: # pylint: disable=broad-except
     pass
 
-# write logtrace to Console on OS X:
+# write logtrace to Console on macOS:
 #try:
 #..
 #except Exception as e: # pylint: disable=broad-except
@@ -102,34 +109,23 @@ except Exception: # pylint: disable=broad-except
 #    syslog.syslog(syslog.LOG_ALERT, str(e))
 #    syslog.syslog(syslog.LOG_ALERT, str(traceback.format_exc()))
 
-QtWebEngineSupport:bool = False # set to True if the QtWebEngine was successfully imported
 
 
 from PyQt6.QtWidgets import (QApplication, QWidget, QMessageBox, QLabel, QMainWindow, QFileDialog, QGraphicsDropShadowEffect,
-                         QInputDialog, QGroupBox, QLineEdit,
+                         QGroupBox, QLineEdit, QStatusBar,
                          QSizePolicy, QVBoxLayout, QHBoxLayout, QPushButton,
                          QLCDNumber, QSpinBox, QComboBox,
-                         QSlider,
+                         QSlider, QToolButton, QStackedWidget,
                          QColorDialog, QFrame, QScrollArea, QProgressDialog,
                          QStyleFactory, QMenuBar, QMenu, QLayout, QDockWidget)
-from PyQt6.QtGui import (QScreen, QPageLayout, QAction, QImageReader, QWindow,
-                            QKeySequence, QShortcut,
-                            QPixmap,QColor,QDesktopServices,QIcon,
+from PyQt6.QtGui import (QScreen, QPageLayout, QAction, QWindow,
+                            QKeySequence, QShortcut, QPalette,
+                            QPixmap, QColor, qGray, QDesktopServices, QIcon, QFontDatabase,
                             QRegularExpressionValidator, QDoubleValidator, QPainter, QCursor)
-from PyQt6.QtPrintSupport import (QPrinter,QPrintDialog)
-from PyQt6.QtCore import (QStandardPaths, QLibraryInfo, QTranslator, QLocale, QFileInfo, PYQT_VERSION_STR, pyqtSignal, pyqtSlot, QtMsgType,
-                          qVersion, QVersionNumber, QTime, QTimer, QFile, QIODevice, QTextStream, QSettings,
+from PyQt6.QtCore import (QStandardPaths, QLibraryInfo, QTranslator, QLocale, QFileInfo, pyqtSignal, pyqtSlot, QtMsgType,
+                          qVersion, QVersionNumber, QTime, QTimer, QFile, QIODevice, QTextStream, QSettings, QSize,
                           QRegularExpression, QDate, QUrl, QUrlQuery, QDir, Qt, QPoint, QEvent, QDateTime, QThread, qInstallMessageHandler)
 from PyQt6.QtNetwork import QLocalSocket
-
-#QtWebEngineWidgets must be imported before a QCoreApplication instance is created
-try:
-    from PyQt6.QtWebEngineWidgets import QWebEngineView
-    from PyQt6.QtWebEngineCore import QWebEngineProfile
-    QtWebEngineSupport = True
-except ImportError:
-    # on the RPi platform there is no native package PyQt-WebEngine nor PyQt6-WebEngine
-    pass
 from PyQt6 import sip
 
 
@@ -147,7 +143,7 @@ with suppress_stdout_stderr():
 
 from matplotlib.backend_bases import _Mode as MPL_Mode # type:ignore[untyped-import,unused-ignore] # pylint: disable=import-private-name,unknown-option-value # @UnresolvedImport
 
-svgsupport = next((x for x in QImageReader.supportedImageFormats() if x == b'svg'),None)
+RESTART_ON_QUIT:bool = False
 
 from matplotlib.figure import Figure # type:ignore[untyped-import,unused-ignore]
 from matplotlib import rcParams, ticker # type:ignore[untyped-import,unused-ignore]
@@ -177,9 +173,19 @@ if TYPE_CHECKING:
     from artisanlib.bluedot import BlueDOT # pylint: disable=unused-import
     from artisanlib.mugma import Mugma # pylint: disable=unused-import
     from artisanlib.kaleido import KaleidoPort # pylint: disable=unused-import
+    from artisanlib.orbiter import Orbiter # pylint: disable=unused-import
     from artisanlib.phases_canvas import tphasescanvas # pylint: disable=unused-import
+    from artisanlib.simulator import Simulator # pylint: disable=unused-import
+    from artisanlib.large_lcds import (LargeMainLCDs, LargeDeltaLCDs, LargePIDLCDs, LargeExtraLCDs, LargePhasesLCDs, LargeScaleLCDs)  # pylint: disable=unused-import
+
+    from artisanlib.logs import serialLogDlg, errorDlg, messageDlg # pylint: disable=unused-import
+    import plus.schedule as plus_schedule # pylint: disable=unused-import
     try:
-        from artisanlib.ikawa import IKAWA_BLE # pylint: disable=unused-import # ty:ignore [possibly-missing-import]
+        from artisanlib.ikawa import IKAWA_BLE # pylint: disable=unused-import
+    except Exception: # pylint: disable=broad-except
+        pass
+    try:
+        from artisanlib.sr900 import SR900_BLE # pylint: disable=unused-import
     except Exception: # pylint: disable=broad-except
         pass
     from matplotlib.text import Annotation # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
@@ -188,7 +194,7 @@ if TYPE_CHECKING:
     from PyQt6.QtWidgets import QTableWidgetItem, QTableWidget, QScrollBar # pylint: disable=unused-import
     from PyQt6.QtGui import QStyleHints, QClipboard, QKeyEvent, QMouseEvent, QDropEvent, QDragEnterEvent, QCloseEvent, QResizeEvent, QValidator # pylint: disable=unused-import
     from PyQt6.QtCore import QFile, QObject, QPermission, QMessageLogContext  # noqa: F401 # pylint: disable=unused-import,reimported # QFile is reimported for mypy!?
-    from PyQt6.QtWebEngineCore import QWebEnginePage  # noqa: F401 # pylint: disable=unused-import
+    from PyQt6.QtPrintSupport import QPrinter # pylint: disable=unused-import
     from matplotlib.backend_bases import Event as MplEvent, MouseEvent # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
     from matplotlib.artist import Artist # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
     from matplotlib.lines import Line2D # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
@@ -196,12 +202,12 @@ if TYPE_CHECKING:
 
 # fix socket.inet_pton on Windows (used by pymodbus TCP/UDP)
 try:
-    if str(platform.system()).startswith('Windows'):
+    if platform.system().startswith('Windows'):
         import win_inet_pton # type: ignore[import-not-found] # @UnresolvedImport @UnusedImport # pylint: disable=import-error,unused-import # noqa: F401
 except Exception: # pylint: disable=broad-except
     pass
 
-
+from artisanlib.pid_control import PIDcontrol, FujiPID, DtaPID
 from artisanlib.atypes import (ProfileData, ComputedProfileInformation, RecentRoast, CurveSimilarity, ProductionData, ProductionDataStr, Wheel)
 from artisanlib.util import (appFrozen, uchr, decodeLocal, decodeLocalStrict, encodeLocal, encodeLocalStrict, s2a, fill_gaps,
         deltaLabelPrefix, deltaLabelUTF8, deltaLabelBigPrefix, stringfromseconds, stringtoseconds,
@@ -210,33 +216,21 @@ from artisanlib.util import (appFrozen, uchr, decodeLocal, decodeLocalStrict, en
         toBool, toStringList, removeAll, application_name, application_viewer_name, application_organization_name,
         application_organization_domain, application_desktop_file_name, getDataDirectory, getDocumentsDirectory, getAppPath, getResourcePath, debugLogLevelToggle,
         debugLogLevelActive, setDebugLogLevel, createGradient, natsort, setDeviceDebugLogLevel,
-        comma2dot, is_proper_temp, weight_units, volume_units, float2float, float2str,
+        comma2dot, is_proper_temp, weight_units, weight_units_lower, volume_units, float2float, float2str,
         convertWeight, convertVolume, rgba_colorname2argb_colorname, render_weight, serialize, deserialize, csv_load, exportProfile2CSV, findTPint,
-        eventtime2string, toDim)
-
+        eventtime2string, toDim, signature_message, rec_int_to_float, smooth_list, getStyleIconPath, color_delta_e)
+from artisanlib.device_registry import DEVICE_ID_MIN, DEVICE_ID_MAX, DEVICE_ID_NONE, DEVICE_ID_VIRTUAL, get_device_name
 from artisanlib.qtsingleapplication import QtSingleApplication
+from artisanlib.styles import toolbar_style, tool_button_icon_style, combobox_style
 
-
-
-try:
-    # spanning a second multiprocessing instance (Hottop server) on macOS falils to import the YAPI interface
-    from yoctopuce.yocto_api import YAPI # type: ignore[import-untyped]
-except ImportError:
-    pass
-
-# platform dependent imports:
-if sys.platform.startswith('darwin'):
-    # control app napping on OS X >= 10.9
-    import appnope # type: ignore[import-untyped] # @UnresolvedImport # type: ignore # pylint: disable=import-error
-    appnope.nope()
 
 
 #######################################################################################
 #################### Main Application  ################################################
 #######################################################################################
 
-light_blue: Final[str] = '#4c97c3' # buttons CONTROL & RESET (was #2298c7)
-dark_blue: Final[str] = '#3979ae' # buttons ON & START (was #147bb3)
+#light_blue: Final[str] = '#4c97c3' # buttons CONTROL & RESET (was #2298c7)
+#dark_blue: Final[str] = '#3979ae' # buttons ON & START (was #147bb3)
 
 appGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e92'
 viewerAppGuid:Final[str] = '9068bd2fa8e54945a6be1f1a0a589e93'
@@ -252,16 +246,16 @@ class Artisan(QtSingleApplication):
         super().__init__(appGuid, viewerAppGuid, args)
 
         # with Qt.ConnectionType.QueuedConnection the signal is queued even if called from the same thread
-        self.sendmessage2ArtisanInstanceSignal.connect(self._sendMessage2ArtisanInstanceSlot, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.sendmessage2ArtisanViewerSignal.connect(self._sendMessage2ArtisanViewerSlot, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
+        self.sendmessage2ArtisanInstanceSignal.connect(self._sendMessage2ArtisanInstanceSlot, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.sendmessage2ArtisanViewerSignal.connect(self._sendMessage2ArtisanViewerSlot, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
 
         self.sentToBackground:float|None = None # set to timestamp on putting app to background without any open dialog
         self.plus_sync_cache_expiration = 1*40 # how long a plus sync is valid in seconds
 
         self.artisanviewerMode: bool = False # true if this is the ArtianViewer running
-        if multiprocessing.current_process().name == 'MainProcess' and self.isRunning():
+        if self.isRunning():
             self.artisanviewerMode = True
-            if str(platform.system()) != 'Windows' and self.isRunningViewer():
+            if platform.system() != 'Windows' and self.isRunningViewer():
                 sys.exit(0) # there is already one ArtisanViewer running, we terminate
 
         self.darkmode:bool = False # holds current darkmode state
@@ -281,9 +275,8 @@ class Artisan(QtSingleApplication):
         @pyqtSlot('Qt::ColorScheme')
         def colorSchemeChanged(self, colorScheme:'Qt.ColorScheme') -> None:
             aw:ApplicationWindow|None = self.activationWindow()
-            if aw is not None and self.darkmode != bool(colorScheme == Qt.ColorScheme.Dark):
-                self.darkmode = bool(colorScheme == Qt.ColorScheme.Dark)
-#                aw.updateCanvasColors()
+            if aw is not None and self.darkmode != (colorScheme == Qt.ColorScheme.Dark):
+                self.darkmode = colorScheme == Qt.ColorScheme.Dark
                 QTimer.singleShot(500, aw.updateScheduleSignal.emit) # only redraw scheduler window # to adjust the colors of its items (QWidgets are updated automatically)
     except Exception: # pylint: disable=broad-except
         pass
@@ -302,8 +295,8 @@ class Artisan(QtSingleApplication):
                               aw.plus_account is not None and aw.qmc.roastUUID is not None and aw.curFile is not None):
                             plus.sync.getUpdate(aw.qmc.roastUUID, aw.curFile) # sync the loaded profile data if any
 
-                        if aw.schedule_window is not None and aw.plus_account is not None and not aw.qmc.flagstart:
-                            # only if not recording, scheduler is active and plus connected we update the stock on app raise which triggers a scheduler redraw implicitly
+                        if aw.plus_account is not None and (aw.dashboard.dashboard_active() or (aw.schedule_window is not None and not aw.qmc.flagstart)):
+                            # only if plus connected and either dashboard is visible or (not recording and scheduler is active) we update the stock on app raise which triggers a scheduler redraw implicitly
                             # NOTE the scheduler redraw is also happening if stock was not updated due to the update request time limit
                             plus.stock.update() # stock update (frequency limited by plus/config.py:stock_cache_expiration)
 
@@ -396,16 +389,20 @@ class Artisan(QtSingleApplication):
                 file_suffix = qfile.suffix()
 
                 if file_suffix == 'alog':
-                    modifiers = QApplication.keyboardModifiers()
+                    if platform.system() == 'Windows':
+                        modifiers = QApplication.queryKeyboardModifiers()
+                    else:
+                        modifiers = QApplication.keyboardModifiers()
                     if aw.comparator is not None:
                         # add Artisan profile to the comparator selection
                         aw.comparatorAddProfileSignal.emit(filename)
                     # load Artisan profile on double-click on *.alog file or as result of a drag-and-drop action to the canvas
                     # in case OPTION/ALT key is hold, load into background, else foreground
                     elif (url_query is not None and url_query == 'template') or modifiers == Qt.KeyboardModifier.AltModifier:
-                        aw.loadBackgroundSignal.emit(filename)
+                        aw.loadBackgroundSignal.emit(filename, True, True)
                     else:
                         aw.loadFileSignal.emit(filename)
+                    aw.dashboard.hide_dashboard()
                 elif file_suffix == 'alrm' and not aw.app.artisanviewerMode:
                     # load Artisan alarms on double-click on *.alrm file
                     aw.loadAlarmsSignal.emit(filename)
@@ -415,18 +412,27 @@ class Artisan(QtSingleApplication):
                 elif file_suffix == 'json' and not aw.app.artisanviewerMode and aw.comparator is None:
                     # import Artisan JSON profile
                     aw.importJSON(filename)
+                    aw.dashboard.hide_dashboard()
                 elif file_suffix == 'xls' and not aw.app.artisanviewerMode and aw.comparator is None:
                     # import Cropster XLS profile
                     from artisanlib.cropster import extractProfileCropsterXLS
-                    aw.importExternal(extractProfileCropsterXLS, QApplication.translate('Message','Import Cropster XLS'),'*.xls',filename)
+                    aw.importExternal(extractProfileCropsterXLS, QApplication.translate('Message','Import {}').format('Cropster XLS'),'*.xls',filename)
+                    aw.dashboard.hide_dashboard()
                 elif file_suffix == 'csv' and not aw.app.artisanviewerMode and aw.comparator is None:
                     # import Giesen CSV profile
                     from artisanlib.giesen import extractProfileGiesenCSV
-                    aw.importExternal(extractProfileGiesenCSV, QApplication.translate('Message','Import Giesen CSV'),'*.csv',filename)
+                    aw.importExternal(extractProfileGiesenCSV, QApplication.translate('Message','Import {}').format('Giesen CSV'),'*.csv',filename)
+                    aw.dashboard.hide_dashboard()
                 elif file_suffix == 'xlsx' and not aw.app.artisanviewerMode and aw.comparator is None:
                     # import Stronghold XLSX profile
                     from artisanlib.stronghold import extractProfileStrongholdXLSX
-                    aw.importExternal(extractProfileStrongholdXLSX, QApplication.translate('Message','Import Stronghold XLSX'),'*.xlsx',filename)
+                    aw.importExternal(extractProfileStrongholdXLSX, QApplication.translate('Message','Import {}').format('Stronghold XLSX'),'*.xlsx',filename)
+                    aw.dashboard.hide_dashboard()
+                if filename.endswith(('.zip', '.rop')) and not aw.app.artisanviewerMode and aw.comparator is None:
+                    # import Orbiter .rop/.zip profile
+                    from artisanlib.orbiter import extractProfileOrbiterROP
+                    aw.importExternal(extractProfileOrbiterROP, QApplication.translate('Message','Import {}').format('Orbiter'),'(*.rop *.zip)',filename)
+                    aw.dashboard.hide_dashboard()
 
 
         elif platform.system() == 'Windows' and not self.artisanviewerMode:
@@ -500,7 +506,7 @@ class Artisan(QtSingleApplication):
                 aw:ApplicationWindow|None = self.activationWindow()
                 if aw is not None:
                     url:QUrl = cast(QUrl, a0.url()) # type: ignore[attr-defined] # "QEvent" has no attribute "url"
-                    # files cannot be opend while
+                    # files cannot be opened while
                     # - sampling
                     # - in Designer mode
                     # - in Wheel graph mode
@@ -553,52 +559,24 @@ app_args = sys.argv
 if sys.platform.startswith('linux'):
     # avoid a GTK bug in Ubuntu Unity
     app_args = app_args + ['-style','Fusion']
+
+
+# set UI scale factor before initializing the QtApplication
+if sys.platform.startswith('darwin'):
+    qsettings = QSettings(application_organization_domain, application_name) # on macOS the organization domain is used to locate the settings file
+else:
+    qsettings = QSettings(application_organization_name, application_name)
+if qsettings.contains('scale_factor'):
+    os.environ['QT_SCALE_FACTOR'] = f"{float(qsettings.value('scale_factor')):.2f}"
+
 app = Artisan(app_args)
-
-
-# On the first run if there are legacy settings under "YourQuest" but no new settings under "artisan-scope" then the legacy settings
-# will be copied to the new settings location. Once settings exist under "artisan-scope" the legacy settings under "YourQuest" will
-# no longer be read or saved.  At start-up, versions of Artisan before to v2.0 will no longer share settings with versions v2.0 and after.
-# Settings can be shared among all versions of Artisan by explicitly saving and loading them using Help>Save/Load Settings.
-
-settingsRelocated:bool = False
-try:
-    app.setApplicationName(application_name)                                #needed by QSettings() to store windows geometry in operating system
-
-    app.setOrganizationName('YourQuest')                                    #needed by QSettings() to store windows geometry in operating system
-    app.setOrganizationDomain('p.code.google.com')                          #needed by QSettings() to store windows geometry in operating system
-    legacysettings = QSettings()
-    app.setOrganizationName(application_organization_name)                  #needed by QSettings() to store windows geometry in operating system
-    app.setOrganizationDomain(application_organization_domain)              #needed by QSettings() to store windows geometry in operating system
-    newsettings = QSettings()
-
-    # copy settings from legacy to new if newsettings do not exist, legacysettings do exist, and were not previously copied
-    if not newsettings.contains('Mode') and legacysettings.contains('Mode') and legacysettings.contains('_settingsCopied') and legacysettings.value('_settingsCopied') != 1:
-        settingsRelocated = True
-        # copy Artisan settings
-        for key in legacysettings.allKeys():
-            newsettings.setValue(key,legacysettings.value(key))
-        legacysettings.setValue('_settingsCopied', 1)  # prevents copying again in the future, this key not cleared by a Factory Reset
-
-        # copy ArtisanViewer settings
-        app.setApplicationName(application_viewer_name)                         #needed by QSettings() to store windows geometry in operating system
-
-        app.setOrganizationName('YourQuest')                                    #needed by QSettings() to store windows geometry in operating system
-        app.setOrganizationDomain('p.code.google.com')                          #needed by QSettings() to store windows geometry in operating system
-        legacysettings = QSettings()
-        app.setOrganizationName(application_organization_name)                  #needed by QSettings() to store windows geometry in operating system
-        app.setOrganizationDomain(application_organization_domain)              #needed by QSettings() to store windows geometry in operating system
-        newsettings = QSettings()
-        for key in legacysettings.allKeys():
-            newsettings.setValue(key,legacysettings.value(key))
-    del legacysettings   #free up memory?
-    del newsettings      #free up memory?
-except Exception: # pylint: disable=broad-except
-    pass
-
 app.setApplicationName(application_name)                                #needed by QSettings() to store windows geometry in operating system
 app.setOrganizationName(application_organization_name)                  #needed by QSettings() to store windows geometry in operating system
 app.setOrganizationDomain(application_organization_domain)              #needed by QSettings() to store windows geometry in operating system
+
+
+#app.setStyleSheet("") # setting any styleSheet on QApplication disables native dialogs on macOS
+
 
 if sys.platform.startswith('linux'):
     app.setDesktopFileName(application_desktop_file_name)
@@ -610,15 +588,15 @@ if not appFrozen() and __revision__ in {'', '0'}:
         uncommittedChanges = subprocessrun(['git','status', '--porcelain=v1'], capture_output=True, check=True).stdout  #number of uncommitted changes
         uc = '+' if len(uncommittedChanges) > 0 else ''
         git_hash = subprocessrun(['git', 'rev-parse', 'HEAD'], capture_output=True, check=True).stdout.decode('ascii').strip()[:7]  #git hash
-        __revision__ = f'{git_hash}{uc}' # ty:ignore[invalid-assignment]
+        __revision__ = f'{git_hash}{uc}'
     except Exception: # pylint: disable=broad-except
         pass
 
 # configure logging
 
 try:
-    with open(os.path.join(getResourcePath(),'logging.yaml'), encoding='utf-8') as logging_conf:
-        conf = yaml_load(logging_conf)
+    with open(os.path.join(getResourcePath(),'logging.json'), encoding='utf-8') as logging_conf:
+        conf = json.load(logging_conf)
         try:
             # set log file to Artisan data directory
             _datadir = getDataDirectory()
@@ -647,7 +625,7 @@ class DuplicateFilter(logging.Filter):
             if logging.getLogger(record.name).isEnabledFor(logging.DEBUG): # don't filter anything in DEBUG mode
                 return True
             log_interval:int = 10
-            message_Id = zlib.crc32(str(record.getMessage()).encode('utf-8'))
+            message_Id = zlib.crc32(record.getMessage().encode('utf-8'))
             if message_Id not in self._message_lockup:
                 self._message_lockup = {} # clear all other "remembered" messages thus remove only directly repeated messages
                 self._message_lockup[message_Id] = 0
@@ -666,65 +644,59 @@ for handler in logging.root.handlers:
 _log: Final[logging.Logger] = logging.getLogger(__name__)
 
 
-
-if multiprocessing.current_process().name == 'MainProcess':
-    _log.info(
-        '%s v%s (%s, %s)',
-        ('ArtisanViewer' if app.artisanviewerMode else 'Artisan'),
-        str(__version__),
-        str(__revision__),
-        str(__build__),
-    )
-    _log.info('date: %s', datetime.datetime.now(datetime.UTC)) # ty:ignore
-    _log.info('platform: %s',platform.platform())
-    _log.info('exec: %s', sys.executable)
-else:
-    _log.info('child process loaded')
-
-if QtWebEngineSupport:
-    _log.info('QtWebEngine found => PDF report rendering enabled')
-else:
-    _log.info('QtWebEngine not found => PDF report rendering disabled')
+_log.info(
+    '%s v%s (%s, %s)',
+    ('artisanViewer' if app.artisanviewerMode else 'artisan'),
+    __version__,
+    __revision__,
+    __build__,
+)
+_log.info('date: %s', datetime.datetime.now(datetime.UTC))
+_log.info('platform: %s',platform.platform())
+_log.info('exec: %s', sys.executable)
 
 if platform.system().startswith('Windows'):
     # on Windows we use the Fusion style per default which supports the dark mode
     app.setStyle('Fusion')
     app.setWindowIcon(QIcon(os.path.join(getAppPath(),'artisan.png')))
+    # set artisan accent color
+    app_style_palette = app.palette()
+    app_style_palette.setColor(QPalette.ColorRole.Accent,  QColor('#3979ae'))
+    app.setPalette(app_style_palette)
+    del app_style_palette
 
 from artisanlib.s7port import s7port
 from artisanlib.wsport import wsport
+from artisanlib.mqttport import mqttport
 from artisanlib.modbusport import modbusport
-from artisanlib.slider_style import artisan_slider_style
-from artisanlib.event_button_style import artisan_event_button_style
-from artisanlib.simulator import Simulator
-from artisanlib.dialogs import HelpDlg, ArtisanInputDialog, ArtisanComboBoxDialog, ArtisanPortsDialog, ArtisanSliderLCDinputDlg
-from artisanlib.large_lcds import (LargeMainLCDs, LargeDeltaLCDs, LargePIDLCDs, LargeExtraLCDs, LargePhasesLCDs, LargeScaleLCDs)
-from artisanlib.logs import (serialLogDlg, errorDlg, messageDlg)
+from artisanlib.styles import (artisan_slider_style, artisan_slider_frame_style, artisan_event_button_style, qlcd_style,
+    push_button_style, artisan_sv_plus_push_button_style, artisan_sv_minus_push_button_style, events_editor_style,
+    scroller_style)
+from artisanlib.dialogs import (HelpDlg, ArtisanInputDialog, ArtisanComboBoxDialog, ArtisanPortsDialog, ArtisanSliderLCDinputDlg,
+    ArtisanIntegerDialog, ArtisanFloatDialog, artisan_confirmation_dialog, about_dialog, artisan_information,
+    artisan_warning, artisan_question, artisan_yes_no_cancel_dialog)
 from artisanlib.comm import serialport
-from artisanlib.pid_dialogs import (PXRpidDlgControl, PXG4pidDlgControl,
-    PID_DlgControl, DTApidDlgControl)
-from artisanlib.pid_control import FujiPID, PIDcontrol, DtaPID
 from artisanlib.widgets import (MyQLCDNumber, EventPushButton, MajorEventPushButton,
     AnimatedMajorEventPushButton, MinorEventPushButton, AuxEventPushButton, ClickableLCDFrame, Splitter, SliderUnclickable)
 
 from artisanlib.notifications import Notification, NotificationManager, NotificationType
 from artisanlib.canvas import tgraphcanvas
-from artisanlib.phases_canvas import tphasescanvas
+#from artisanlib.phases_canvas import tphasescanvas
 from artisanlib.scale import ScaleManager
+from artisanlib.dashboard import Dashboard
 
 
 # import artisan.plus module
 import plus.config
-import plus.util
+import plus.util as plus_util
 import plus.sync
-import plus.queue
-import plus.controller
+import plus.controller as plus_controller
 import plus.connection
 import plus.register
 import plus.notifications
 import plus.blend
 import plus.stock
-import plus.schedule
+
 
 
 
@@ -736,10 +708,13 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
     def __init__(self, plotCanvas:tgraphcanvas, parent:QWidget, white_icons:bool = False) -> None:
 
         # toolitem entries of the form (text, tooltip_text, image_file, callback)
-        self.toolitems: list[tuple[str, ...] | tuple[None, ...]] = [ # pyrefly:ignore[bad-override]
-                ('Plus', QApplication.translate('Tooltip', 'Connect to plus service'), 'plus', 'plus'),
+        self.toolitems: list[tuple[str, ...] | tuple[None, ...]] = [ # zuban:ignore[assignment] # pyrefly:ignore[bad-override] # ty:ignore[incompatible-attribute-override]
+                ('Plus', QApplication.translate('Tooltip', 'Connect to plus service'), 'plus-off', 'plus'),
                 ('', QApplication.translate('Tooltip', 'Subscription'), 'plus-pro', 'subscription'),
-                (QApplication.translate('Toolbar', 'Home'), QApplication.translate('Tooltip', 'Reset original view'), 'home', 'home'),
+                (None, None, None, None),
+                ('Dashboard', QApplication.translate('Tooltip', 'View Dashboard'), 'layout-dashboard-stroke-rounded', 'dashboard'),
+                (None, None, None, None),
+                (QApplication.translate('Toolbar', 'Home'), QApplication.translate('Tooltip', 'Reset original view / activate follow mode'), 'home', 'home'),
                 (QApplication.translate('Toolbar', 'Back'), QApplication.translate('Tooltip', 'Back to  previous view'), 'back', 'back'),
                 (QApplication.translate('Toolbar', 'Forward'), QApplication.translate('Tooltip', 'Forward to next view'), 'forward', 'forward'),
                 (None, None, None, None),
@@ -774,31 +749,19 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
 ##        f.setBold(True)
         self.locLabel.setFont(f)
 
-# WORK:
 
 # add green flag menu on matplotlib v2.0 and later
-        self.edit_curve_parameters_action = None
+        self.edit_curve_parameters_action:QAction|None = None
 
-        # adjust for dark or light canvas and set hover/selection style
-        for a in self.actions():
-            if self.qmc.palette['canvas'] == 'None':
-                canvas_color = QColor('#ECECEC')
-            else:
-                canvas_color = QColor(self.qmc.palette['canvas'])
-            if canvas_color.name() == '#000000': # on black we start with (1,1,1) for lighter
-                canvas_color = QColor('#222222')
+        self.dashboard_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == 'Dashboard')
 
-            if self.white_icons:
-                selected_canvas_color = canvas_color.lighter(250)
-                border_color = '#ffffff'
-            else:
-                selected_canvas_color = canvas_color.darker(120)
-                border_color = '#000000'
-            self.widgetForAction(a).setStyleSheet(' \
-                    QToolButton:checked {border:1px solid transparent; margin: 1px; padding: 2px; background-color:' + selected_canvas_color.name() + ';border-radius: 3px;} \
-                    QToolButton:hover {border:1px solid ' + border_color + '; margin: 2px; padding: 2px; background-color:transparent;border-radius: 3px;} \
-                    QToolButton:checked:hover {border:1px solid ' + border_color + '; margin: 2px; padding: 2px; background-color:' + selected_canvas_color.name() + ';border-radius: 3px;} \
-                    QToolButton {border:1px solid transparent; margin: 2px; padding: 2px; background-color: transparent;border-radius: 3px;}')
+        self.home_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == QApplication.translate('Toolbar', 'Home'))
+        self.back_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == QApplication.translate('Toolbar', 'Back'))
+        self.forward_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == QApplication.translate('Toolbar', 'Forward'))
+        self.pan_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == QApplication.translate('Toolbar', 'Pan'))
+        self.zoom_tool:QAction|None = next(tool for tool in cast(list[QAction], self.findChildren(QAction)) if tool.text() == QApplication.translate('Toolbar', 'Zoom'))
+
+        self.setIconSize(QSize(38,38)) # max: 40x40, default:32x32
 
         self.aw.updatePlusStatus(self)
 
@@ -806,9 +769,9 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         self._update_view = self.update_view_new # pyright: ignore # Cannot assign to a method  [method-assign]
 
         self.release_pan_org = self.release_pan
-        self.release_pan = self.release_pan_new # type: ignore[method-assign] # Cannot assign to a method  [method-assign]
+        self.release_pan = self.release_pan_new # type:ignore[method-assign,misc,unused-ignore]  # Cannot assign to a method  [method-assign]
         self.release_zoom_org = self.release_zoom
-        self.release_zoom = self.release_zoom_new # type: ignore[method-assign] # Cannot assign to a method  [method-assign]
+        self.release_zoom = self.release_zoom_new # type:ignore[method-assign,misc,unused-ignore] # Cannot assign to a method  [method-assign]
 
 #        # monkey patch matplotlib figureoptions that links to svg icon by default (crashes Windows Qt4 builds!)
 #        if not svgsupport:
@@ -819,21 +782,18 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         except Exception: # pylint: disable=broad-except
             # not yet monkey patched
             formlayout.fedit_org = formlayout.fedit # type: ignore[attr-defined]
-            formlayout.fedit = self.my_fedit  # pyright:ignore[reportPrivateImportUsage] # ty:ignore[invalid-assignment]
-#        # monkey patch _formlayout to work around a MPL3.5.1 issue on Qt6
-#        # (see https://github.com/matplotlib/matplotlib/issues/22471)
-#        if mpl_version in [[3,5,0], [3,5,1]]:
-#            formlayout.ColorButton = MPLColorButtonPatched
+            formlayout.fedit = self.my_fedit  # pyright:ignore[reportPrivateImportUsage]
 
+        toolbar_ext_button = self.findChild(QToolButton, 'qt_toolbar_ext_button')
+        if toolbar_ext_button:
+            toolbar_ext_button.setIcon(self._icon('ext_button'))
 
-#######################################################################################
-#####   temporary hack for windows till better solution found about toolbar icon problem with py2exe and svg
-#######################################################################################
+        self.setContentsMargins(0,0,2,0) # left, top, right, bottom # make space for the toolbar ext. icon
 
     def add_toolbar_lines_configuration(self) -> None:
         if len(self.actions()) > 0 and self.edit_curve_parameters_action is None: # pyright:ignore[reportUnknownArgumentType]
             # insert the "Green Flag" menu item before the last one (which is the x/y coordinate display)
-            self.edit_curve_parameters_action = QAction(self._icon('qt4_editor_options.png'),QApplication.translate('Toolbar', 'Lines'), self) # pyrefly: ignore[bad-assignment]
+            self.edit_curve_parameters_action = QAction(self._icon('line-style-stroke-rounded.svg'),QApplication.translate('Toolbar', 'Lines'), self)
             self.edit_curve_parameters_action.triggered.connect(self.my_edit_parameters)
             self.edit_curve_parameters_action.setToolTip(QApplication.translate('Tooltip', 'Line styles'))
             self.insertAction(self.actions()[-1], self.edit_curve_parameters_action)
@@ -843,6 +803,14 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
             self.removeAction(self.edit_curve_parameters_action)
             self.edit_curve_parameters_action = None
 
+    def update_tools(self) -> None:
+        if self.dashboard_tool is not None:
+            if self.aw.dashboard.dashboard_active():
+                self.dashboard_tool.setToolTip(QApplication.translate('Tooltip', 'View graph'))
+                self.dashboard_tool.setIcon(self._icon('graph.svg'))
+            else:
+                self.dashboard_tool.setToolTip(QApplication.translate('Tooltip', 'View dashboard'))
+                self.dashboard_tool.setIcon(self._icon('layout-dashboard-stroke-rounded.svg'))
 
 
     def my_fedit(self, data:Any, title:str='', comment:str='', icon:QIcon|None = None,
@@ -937,6 +905,8 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                                 tb.push_current()
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
+                #icon = None
+                icon = QIcon(getStyleIconPath('list-ordered-stroke-rounded-white.svg' if self.aw.app.darkmode else 'line-style-stroke-rounded.svg'))
                 dialog = formlayout.FormDialog(data, QApplication.translate('Toolbar', 'Lines'), comment, icon, parent, my_apply) # type: ignore[no-untyped-call]
                 dialog.exec()
 
@@ -946,40 +916,42 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
 
 
     def enable_edit_curve_parameters(self) -> None:
-        if self.edit_curve_parameters_action is not None:
-            self.edit_curve_parameters_action.setEnabled(True)
+        if self.edit_curve_parameters_action is not None and not self.aw.dashboard.dashboard_active():
+#            self.edit_curve_parameters_action.setEnabled(True)
+            self.edit_curve_parameters_action.setVisible(True)
 
     def disable_edit_curve_parameters(self) -> None:
         if self.edit_curve_parameters_action is not None:
-            self.edit_curve_parameters_action.setEnabled(False)
+#            self.edit_curve_parameters_action.setEnabled(False)
+            self.edit_curve_parameters_action.setVisible(False)
 
     # monkey patch matplotlib navigationbar zoom and pan to update background cache
     def release_pan_new(self, event:'MplEvent') -> None:
-        self.release_pan_org(event)
-        if self.qmc.ai is not None and [round(r) for r in self.axis_ranges] != [round(r) for r in self.getAxisRanges()]:
-            # only hide the background image if the axis ratio changed
-            self.qmc.ai.set_visible(False)
         # as since MPL 3.5 release_pan calls self.canvas.draw_idle() instead of _draw() we just invalidate the background here instead of
         # updating it
         #self.qmc.updateBackground()
         self.qmc.ax_background = None
+        self.release_pan_org(event)
+        if self.qmc.ai is not None and [round(r) for r in self.axis_ranges] != [round(r) for r in self.getAxisRanges()]:
+            # only hide the background image if the axis ratio changed
+            self.qmc.ai.set_visible(False)
 
     # monkey patch matplotlib navigationbar zoom rectangle to update background cache
     def release_zoom_new(self, event:'MplEvent') -> None:
-        self.release_zoom_org(event)
-        if self.qmc.ai is not None:
-            self.qmc.ai.set_visible(False)
         # as since MPL 3.5 release_zoom calls self.canvas.draw_idle() instead of _draw() we just invalidate the background here instead of
         # updating it
         #self.qmc.updateBackground()
         self.qmc.ax_background = None
+        self.release_zoom_org(event)
+        if self.qmc.ai is not None:
+            self.qmc.ai.set_visible(False)
 
     # monkey patch matplotlib navigationbar home/left/right history navigation to update background cache
     def update_view_new(self) -> None:
-        self.update_view_org()
         # as since MPL 3.5 _update_view calls self.canvas.draw_idle() instead of _draw() we just invalidate the background here instead of
         #self.qmc.updateBackground()
         self.qmc.ax_background = None
+        self.update_view_org()
 
     def getAxisRanges(self) -> list[float]:
         res = []
@@ -991,7 +963,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         return res
 
     @override
-    def press_pan(self, event:'MplEvent') -> None: # pyrefly:ignore[bad-override]
+    def press_pan(self, event:'MplEvent') -> None:
         try:
             if self.qmc.ai is not None:
                 # we remember the axis ranges before the pan-zoom to detect if it was zoomed
@@ -1001,7 +973,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         super().press_pan(event)
 
     @override
-    def forward(self, *args:Any) -> None: # pyrefly:ignore[bad-override]
+    def forward(self, *args:Any) -> None:
         try:
             if self.qmc.ai is not None:
                 self.qmc.ai.set_visible(False)  # whenever forward is pressed the image will be hidden
@@ -1010,7 +982,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         super().forward(*args)
 
     @override
-    def back(self, *args:Any) -> None: # pyrefly:ignore[bad-override]
+    def back(self, *args:Any) -> None:
         try:
             if self.qmc.ai is not None and self._nav_stack._pos == 1: # pylint: disable=protected-access
                 self.qmc.ai.set_visible(True)
@@ -1019,7 +991,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         super().back(*args)
 
     @override
-    def home(self, *args:Any) -> None: # pyrefly:ignore[bad-override]
+    def home(self, *args:Any) -> None:
         """Restore the original view"""
         # show the background image again that was hidden on zoom-in
         try:
@@ -1030,7 +1002,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         super().home(*args)
 
         # toggle zoom_follow if recording
-        if self.qmc.flagstart:
+        if self.qmc.flagstart and self.qmc.device != 18: # disable zoom follow for NONE / Manual device
             self.qmc.zoom_follow = not self.qmc.zoom_follow
             if self.qmc.zoom_follow:
                 self.aw.sendmessage(QApplication.translate('Message','follow on'))
@@ -1040,42 +1012,16 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
             self.qmc.zoom_follow = False
         if self.qmc.zoom_follow:
             self.push_current()
+        self.aw.dashboard.hide_dashboard()
 
     @override
-    def _icon(self, name:str) -> QIcon: # pyrefly:ignore[bad-override]
-        if name.startswith('plus'):
-            basedir = os.path.join(getResourcePath(),'Icons')
-        else:
-            basedir = os.path.join(mpl.get_data_path(), 'images')
-        if name.startswith('plus') and not self.white_icons:
+    def _icon(self, name:str) -> QIcon:
+        basedir = os.path.join(getResourcePath(),'Icons')
+        if (self.white_icons and not name.startswith('plus')) or not self.white_icons and name.startswith('plus'):
             name = 'white_' + name
-        #dirty hack to prefer .svg over .png Toolbar icons
-        if not svgsupport:
-            name = name.replace('.svg','.png')
-        else:
-            name = name.replace('.png','.svg')
-        # large png icons introduced in MPL 2.1
-        name = name.replace('.png', '_large.png')
+        name = name.replace('.png','.svg')
         p = os.path.join(basedir, name)
-        pm = QPixmap(p)
-        if not name.startswith('plus') and not name.startswith('white_plus'):
-            if self.white_icons:
-                pm = self.recolorIcon(pm, QColor('#dfdfdf'))
-            else:
-                pm = self.recolorIcon(pm, QColor('#424242'))
-        if hasattr(pm, 'setDevicePixelRatio'):
-            pm.setDevicePixelRatio(self.devicePixelRatioF() or 1) # pyright:ignore[reportUnknownArgumentType]
-
-        return QIcon(pm)
-
-    @staticmethod
-    def recolorIcon(pixmap:QPixmap, color:QColor) -> QPixmap:
-        tmp = pixmap.toImage()
-        for y in range(tmp.height()):
-            for x in range(tmp.width()):
-                color.setAlpha(tmp.pixelColor(x,y).alpha())
-                tmp.setPixelColor(x,y,color)
-        return QPixmap.fromImage(tmp)
+        return QIcon(p)
 
     def update_message(self) -> None:
         if not self.qmc.twoAxisMode():
@@ -1102,14 +1048,14 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                     else:
                         try:
                             if self.qmc.fmt_data_curve == 1 and self._last_event.xdata is not None: # BT
-                                timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False)  # pyrefly: ignore[bad-argument-type]
+                                timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False)
                                 if self.qmc.fmt_data_RoR:
                                     ys = self.qmc.delta2[timeindex]
                                 else:
                                     ys = self.qmc.temp2[timeindex]
                                 channel = self.aw.BTname
                             elif self.qmc.fmt_data_curve == 2 and self._last_event.xdata is not None: # ET
-                                timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False)  # pyrefly: ignore[bad-argument-type]
+                                timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False)
                                 if self.qmc.fmt_data_RoR:
                                     ys = self.qmc.delta1[timeindex]
                                 else:
@@ -1117,7 +1063,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                                 channel = self.aw.ETname
                             elif (self.qmc.fmt_data_curve == 3 and self.qmc.backgroundprofile is not None and
                                      self._last_event.xdata is not None): # BTB
-                                backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False) # pyrefly: ignore[bad-argument-type]
+                                backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False)
                                 if self.qmc.fmt_data_RoR:
                                     ys = self.qmc.delta2B[backgroundtimeindex]
                                 else:
@@ -1125,7 +1071,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                                 channel = 'BTB'
                             elif (self.qmc.fmt_data_curve == 4 and self.qmc.backgroundprofile is not None and
                                     self._last_event.xdata is not None): # ETB
-                                backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False)  # pyrefly: ignore[bad-argument-type]
+                                backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False)
                                 if self.qmc.fmt_data_RoR:
                                     ys = self.qmc.delta1B[backgroundtimeindex]
                                 else:
@@ -1137,7 +1083,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                                 if self.qmc.LCDdecimalplaces:
                                     ys = float2float(ys)
                                 else:
-                                    ys = int(round(ys))
+                                    ys = round(ys)
                         except Exception: # pylint: disable=broad-except
                             if inaxes is not None and self._last_event.ydata is not None:
                                 ys = float(inaxes.format_ydata(self._last_event.ydata))
@@ -1155,7 +1101,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
             if not self.qmc.flagon and self.aw.comparator is None and self._last_event.xdata is not None:
                 if self.qmc.running_LCDs == 1: # show foreground profile readings at cursor position in LCDs
                     if timeindex is None:
-                        timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False) # pyrefly: ignore[bad-argument-type]
+                        timeindex = self.qmc.time2index(float(self._last_event.xdata), nearest=False)
                     time:float|None = self._last_event.xdata
                     if time is not None: # pyright:ignore[reportUnnecessaryComparison]
                         if self.qmc.timeindex[0] != -1 and self.qmc.timeindex[0] < len(self.qmc.timex):
@@ -1172,8 +1118,8 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                 elif self.qmc.running_LCDs == 2:  # show background profile readings at cursor position in LCDs
                     try:
                         if backgroundtimeindex is None:
-                            backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False) # pyrefly: ignore[bad-argument-type]
-                        time = float(self._last_event.xdata) # pyrefly: ignore[bad-argument-type]
+                            backgroundtimeindex = self.qmc.backgroundtime2index(float(self._last_event.xdata), nearest=False)
+                        time = float(self._last_event.xdata)
                         if self.qmc.timeindexB[0] != -1 and self.qmc.timeindexB[0] < len(self.qmc.timeB):
                             time -= self.qmc.timeB[self.qmc.timeindexB[0]]
                         self.qmc.updateLCDs(
@@ -1190,7 +1136,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
 
     # overwritten from MPL v3.2.2 to get rid of that extra data printed
     @override
-    def mouse_move(self, event:'MplEvent|None') -> None: # pyrefly: ignore[bad-override]
+    def mouse_move(self, event:'MplEvent|None') -> None:
         try:
             self._update_cursor(event) # not available in MPL v3.0.3 on Python3.5 for the RPi Stretch builds
         except Exception: # pylint: disable=broad-except
@@ -1202,6 +1148,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
         self.update_message()
 
 #PLUS
+    @pyqtSlot()
     def plus(self) -> None:
         modifiers = QApplication.keyboardModifiers()
         if modifiers in [(Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ControlModifier), (Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier)]:
@@ -1216,8 +1163,9 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
             # ALT-click (OPTION on macOS) sends the log file by email
             self.aw.sendLog()
         else:
-            plus.controller.toggle(self.aw)
+            plus_controller.toggle(self.aw)
 
+    @pyqtSlot()
     def subscription(self) -> None:
         if self.aw.plus_paidUntil is not None: # after reset and authentication, it might still take a moment until the paidUntil is set via its signal
             try:
@@ -1237,7 +1185,8 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                         unit = 2
                     rlimit = plus.stock.renderAmount(self.aw.plus_rlimit, target_unit_idx=unit)
                     used = plus.stock.renderAmount(self.aw.plus_used, target_unit_idx=unit)
-                    percent_used_formatted = f"{percent_used:.0f}% {QApplication.translate('Label','roasted')} ({used} / {rlimit})"
+#                    percent_used_formatted = f"{percent_used:.0f}% {QApplication.translate('Label','roasted')} ({used} / {rlimit})"
+                    percent_used_formatted = f"{used} / {rlimit} ({percent_used:.0f}%)"
                     # if 90% of quota is used, render usage in red
                     if percent_used >= 90:
                         style = 'background-color:#cc0f50;color:white;'
@@ -1260,28 +1209,38 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
                 # n days left <= red if <=3
                 #  3 days, 2 days, 1 day, 0 days left
                 #
-# no links in macOS style boxes
-#                subscription_message_box = ArtisanMessageBox(self.aw, QApplication.translate('Message', 'Subscription'), message)
-                subscription_message_box = QMessageBox() # only without super this one shows the native dialog on macOS under Qt 6.6.2
-#                subscription_message_box.setTextFormat(Qt.TextFormat.RichText)
-                plus.util.setPlusIcon(subscription_message_box)
                 if percent_used_formatted != '':
                     percent_used_formatted = '\n' + percent_used_formatted
-                subscription_message_box.setText(QApplication.translate('Plus','Do you want to extend your subscription?'))
-                subscription_message_box.setInformativeText((QApplication.translate('Plus','Your subscription ends on') if remaining_days>0 else QApplication.translate('Plus','Your subscription ended on')) + f' {QDate(pu.year,pu.month,pu.day).toString(QLocale().dateFormat(QLocale.FormatType.ShortFormat))}\n{days}{percent_used_formatted}')
-                subscription_message_box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-                res = subscription_message_box.exec()
+
+#                subscription_message_box = QMessageBox() # only without super this one shows the native dialog on macOS under Qt 6.6.2
+#                plus_util.setPlusIcon(subscription_message_box, self.aw.app.darkmode)
+#                subscription_message_box.setText(QApplication.translate('Plus','Do you want to extend your subscription?'))
+#                subscription_message_box.setInformativeText((QApplication.translate('Plus','Your subscription ends on') if remaining_days>0 else QApplication.translate('Plus','Your subscription ended on')) + f'\n{QDate(pu.year,pu.month,pu.day).toString(QLocale().dateFormat(QLocale.FormatType.LongFormat))}. {days}. {percent_used_formatted}')
+#                subscription_message_box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+#                res = subscription_message_box.exec()
+
+                res = artisan_confirmation_dialog(self, self.aw,
+                    QApplication.translate('Plus','Do you want to extend your subscription?'),
+                    ((QApplication.translate('Plus','Your subscription ends on') if remaining_days>0 else QApplication.translate('Plus','Your subscription ended on')) + f'\n{QDate(pu.year,pu.month,pu.day).toString(QLocale().dateFormat(QLocale.FormatType.LongFormat))}. {days}. {percent_used_formatted}'))
+
+
                 plus_link = plus.config.shop_base_url
-                if self.aw.plus_subscription == 'PRO':
+                if self.aw.plus_subscription in {'PRO', 'MAX'}:
                     plus_link += '/professional-roasters'
                 elif self.aw.plus_subscription == 'HOME':
                     plus_link += '/home-roasters'
-                if res == QMessageBox.StandardButton.Yes:
-                    QDesktopServices.openUrl(QUrl(plus_link, QUrl.ParsingMode.TolerantMode))
-#                box = QMessageBox(self)
-#                box.about(self.aw, QApplication.translate('Message', 'Subscription'),message)
+#                if res == QMessageBox.StandardButton.Yes:
+                if res:
+                    QDesktopServices.openUrl(QUrl(plus_link, QUrl.ParsingMode.TolerantMode)) # zuban:ignore[unreachable]
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
+
+    @pyqtSlot()
+    def dashboard(self) -> None:
+        try:
+            self.aw.dashboard.toggle_dashboard()
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
 
 
     @pyqtSlot()
@@ -1328,7 +1287,7 @@ class VMToolbar(NavigationToolbar): # pylint: disable=abstract-method
 ###     Event Action Thread
 #########################################################################################################
 
-class EventActionThread(QThread): # pyrefly:ignore[invalid-inheritance] # pylint: disable=too-few-public-methods # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class EventActionThread(QThread):
 
     def __init__(self, aw:'ApplicationWindow', action:int, command:str, eventtype:int|None) -> None:
         super().__init__()
@@ -1347,10 +1306,10 @@ class EventActionThread(QThread): # pyrefly:ignore[invalid-inheritance] # pylint
 #########################################################################################################
 
 # applies comma2dot as fixup to automatically turn numbers like "1,2" into valid numbers like "1.0" and the empty entry into "0.0"
-class MyQDoubleValidator(QDoubleValidator): # pyrefly:ignore[invalid-inheritance] # pylint: disable=too-few-public-methods  # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class MyQDoubleValidator(QDoubleValidator):
 
     def __init__(self, bottom:float, top:float, decimals:int, lineedit:QLineEdit, empty_default:str = '0') -> None:
-        super().__init__(bottom, top, decimals, lineedit) # pyrefly: ignore[bad-argument-count]
+        super().__init__(bottom, top, decimals, lineedit)
         self.lineedit = lineedit
         self.empty_default = empty_default
 
@@ -1397,10 +1356,16 @@ class UI_MODE(IntEnum):
     DEFAULT = 2
     PRODUCTION = 3
 
+
+class InvalidProfileHash(Exception):
+    pass
+
 # NOTE: to have pylint to verify proper __slot__ definitions with pylint one has to remove the super class QMainWindow here temporarily
 #   as this class does not has __slot__ definitions and thus __dict__ is contained which suppresses the warnings
-#class ApplicationWindow():
-class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+#class ApplicationWindow:
+class ApplicationWindow(QMainWindow):
+
+    NUMBER_OF_EXTRABUTTON_ROWS:Final[int] = 10 # max number of extra button rows
 
     singleShotPhidgetsPulseOFF = pyqtSignal(int,int,str) # signal to be called from the eventaction thread to realise Phidgets pulse via QTimer in the main thread
     singleShotPhidgetsPulseOFFSerial = pyqtSignal(int,int,str,str)
@@ -1413,7 +1378,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     resetCanvasColorSignal = pyqtSignal()
     setbuttonsfromSignal = pyqtSignal(int)
     setExtraEventButtonStyleSignal = pyqtSignal(int,str)
-    loadBackgroundSignal = pyqtSignal(str)
+    loadBackgroundSignal = pyqtSignal(str, bool, bool)
     clearBackgroundSignal = pyqtSignal()
     setTareSignal = pyqtSignal(int)
     adjustSVSignal = pyqtSignal(float)
@@ -1432,6 +1397,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     santokerSendMessageSignal = pyqtSignal(bytes,int)
     kaleidoSendMessageSignal = pyqtSignal(str,str)
     kaleidoSendMessageAwaitSignal = pyqtSignal(str,str,int,int)
+    orbiterSendMessageSignal = pyqtSignal(bytes,bytes,bytes,int)
+    sr900SendMessageSignal = pyqtSignal(str,int)
+    lebrewSendMessageSignal = pyqtSignal(str)
     addEventSignal = pyqtSignal(int,int,bool,bool,bool)
     addRawEventSignal = pyqtSignal(int,float,int,bool,bool,bool)
     updateMessageLogSignal = pyqtSignal()
@@ -1447,19 +1415,26 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     comparatorAddProfileURLSignal = pyqtSignal(QUrl)
     comparatorAddProfileSignal = pyqtSignal(str)
     updateScheduleSignal = pyqtSignal()
-    disconnectPlusSignal = pyqtSignal()
+    disconnectPlusSignal = pyqtSignal() # connected/disconnected in plus/scheduler.py
+    setTimerColorSignal = pyqtSignal(str)
+    loadThemeSignal = pyqtSignal(str,str)
+    toggleDashboardSignal = pyqtSignal()
+    showDashboardSignal = pyqtSignal()
+    hideDashboardSignal = pyqtSignal()
+    loadAndRedrawBackgroundUUIDSignal = pyqtSignal(str,str)
 
     __slots__ = [ 'locale_str', 'app', 'superusermode', 'sample_loop_running', 'time_stopped', 'plus_account', 'plus_account_id', 'plus_remember_credentials', 'plus_email', 'plus_language', 'plus_subscription', 'percent_decimals',
-        'plus_paidUntil', 'plus_rlimit', 'plus_used', 'plus_readonly', 'plus_user_id', 'appearance', 'mpl_fontproperties', 'full_screen_mode_active', 'processingKeyEvent', 'quickEventShortCut',
+        'plus_paidUntil', 'plus_rlimit', 'plus_used', 'plus_readonly', 'plus_user_id', 'plus_automatic_profile_upload', 'appearance',
+        'mpl_fontproperties', 'full_screen_mode_active', 'processingKeyEvent', 'quickEventShortCut',
         'eventaction_running_threads', 'curFile', 'MaxRecentFiles', 'recentFileActs', 'recentSettingActs',
         'recentThemeActs', 'applicationDirectory', 'helpdialog', 'redrawTimer', 'lastLoadedProfile', 'lastLoadedBackground', 'LargeScaleLCDsFlag', 'largeScaleLCDs_dialog',
         'analysisresultsanno', 'segmentresultsanno', 'schedule_window', 'scheduleFlag', 'scheduled_items_uuids', 'largeLCDs_dialog', 'LargeLCDsFlag', 'largeDeltaLCDs_dialog', 'LargeDeltaLCDsFlag', 'largePIDLCDs_dialog',
         'LargePIDLCDsFlag', 'largeExtraLCDs_dialog', 'LargeExtraLCDsFlag', 'largePhasesLCDs_dialog', 'LargePhasesLCDsFlag', 'WebLCDs', 'WebLCDsPort', 'weblcds_server',
         'weblcds_index_path', 'weblcds_websocket_path',
         'taskWebDisplayGreenActive', 'taskWebDisplayGreenPort', 'taskWebDisplayRoastedActive', 'taskWebDisplayRoastedPort',
-        'taskWebDisplayRoastedIndexPath', 'taskWebDisplayRoastedWebSocketPath', 'taskWebDisplayGreen_server', 'taskWebDisplayRoasted_server',
+        'taskWebDisplayGreen_server', 'taskWebDisplayRoasted_server',
         'custom_scale_ids', 'custom_scale_names',
-        'scale_manager', 'scale1_model', 'scale1_name', 'scale1_id', 'container1_idx', 'two_bucket_mode', 'green_task_precision', 'scale2_model', 'scale2_name', 'scale2_id', 'container2_idx',
+        'scale_manager', 'scale1_model', 'scale1_name', 'scale1_id', 'container1_idx', 'two_bucket_mode', 'green_task_precision', 'scale2_model', 'scale2_name', 'scale2_id', 'container2_idx', 'scale1_dedicated_for_green_only', 'scale2_dedicated_for_roasted_only',
         'WebLCDsAlerts', 'EventsDlg_activeTab', 'graphColorDlg_activeTab', 'PID_DlgControl_activeTab', 'CurveDlg_activeTab', 'editGraphDlg_activeTab',
         'backgroundDlg_activeTab', 'DeviceAssignmentDlg_activeTab', 'AlarmDlg_activeTab', 'schedule_activeTab', 'StatisticsDlg_activeTab', 'resetqsettings', 'settingspath', 'wheelpath', 'profilepath',
         'userprofilepath', 'printer', 'main_widget', 'defaultdpi', 'dpi', 'qmc', 'HottopControlActive', 'AsyncSamplingTimer', 'wheeldialog',
@@ -1467,7 +1442,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         'seriallog', 'ser', 'modbus', 'extraMODBUStemps', 'extraMODBUStx', 's7', 'extraS7tx', 'ws', 'extraser', 'extracomport', 'extrabaudrate',
         'extrabytesize', 'extraparity', 'extrastopbits', 'extratimeout', 'hottop', 'santokerHost', 'santokerPort', 'santokerSerial', 'santokerBLE', 'santokerEventFlags', 'santoker', 'santokerR', 'lebrew_roastseeNEXT', 'thermoworksBlueDOT', 'fujipid', 'dtapid', 'pidcontrol', 'soundflag', 'recentRoasts', 'maxRecentRoasts',
         'mugmaHost','mugmaPort', 'mugma', 'mugma_default_host', 'shelly_3EMPro_host', 'shelly_PlusPlug_host',
-        'kaleido_default_host', 'kaleidoHost', 'kaleidoPort', 'kaleidoSerial', 'kaleidoPID', 'kaleido', 'kaleidoEventFlags', 'colorTrack_mean_window_size', 'colorTrack_median_window_size', 'ikawa',
+        'kaleido_default_host', 'kaleidoHost', 'kaleidoPort', 'kaleidoSerial', 'kaleidoPID', 'kaleido', 'kaleidoEventFlags', 'colorTrack_mean_window_size', 'colorTrack_median_window_size', 'ikawa', 'sr900',
         'lcdpaletteB', 'lcdpaletteF', 'extraeventsbuttonsflags', 'extraeventslabels', 'extraeventbuttoncolor', 'extraeventsactionstrings',
         'extraeventbuttonround', 'block_quantification_sampling_ticks', 'sampling_seconds_to_block_quantifiction', 'sampling_ticks_to_block_quantifiction', 'extraeventsactionslastvalue',
         'org_extradevicesettings', 'eventslidervalues', 'eventslidervisibilities', 'eventsliderKeyboardControl', 'eventsliderAlternativeLayout_default',
@@ -1488,33 +1463,32 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         'designerAction', 'simulatorAction', 'wheeleditorAction', 'transformAction', 'temperatureMenu', 'ConvertToFahrenheitAction',
         'ConvertToCelsiusAction', 'controlsAction', 'readingsAction', 'eventsEditorAction', 'buttonsAction', 'slidersAction', 'scheduleAction', 'lcdsAction', 'deltalcdsAction',
         'pidlcdsAction', 'scalelcdsAction', 'extralcdsAction', 'phaseslcdsAction', 'fullscreenAction', 'newRoastAction', 'loadSettingsAction', 'openRecentSettingMenu',
-        'saveAsSettingsAction', 'resetAction', 'messagelabel', 'button_font_size_pt', 'button_font_size', 'button_font_size_small', 'button_font_size_small_selected',
+        'saveAsSettingsAction', 'resetAction', 'messagelabel', 'button_font_size_pt', 'button_font_size', 'button_font_size_small',
         'button_font_size_tiny', 'button_font_size_micro',
-        'pushbuttonstyles_simulator', 'pushbuttonstyles', 'standard_button_tiny_height', 'standard_button_small_height', 'standard_button_height',
+        'standard_button_tiny_height', 'standard_button_small_height', 'standard_button_height',
         'buttonONOFF', 'buttonSTARTSTOP', 'buttonFCs', 'buttonFCe', 'buttonSCs', 'buttonSCe', 'buttonRESET', 'buttonCHARGE', 'buttonDROP',
         'buttonCONTROL', 'buttonEVENT', 'buttonSVp5', 'buttonSVp10', 'buttonSVp20', 'buttonSVm20', 'buttonSVm10', 'buttonSVm5', 'buttonDRY',
         'buttonCOOL', 'lcd1', 'lcd2', 'lcd3', 'lcd4', 'lcd5',
         'lcd6', 'lcd7', 'label2', 'label3', 'label4', 'label5', 'label6', 'label7', 'extraLCD1', 'extraLCD2', 'extraLCDlabel1', 'extraLCDlabel2',
         'extraLCDframe1', 'extraLCDframe2', 'extraLCDvisibility1', 'extraLCDvisibility2', 'extraCurveVisibility1', 'extraCurveVisibility2',
         'extraDelta1', 'extraDelta2', 'extraFill1', 'extraFill2', 'channel_tare_values', 'messagehist', 'eventlabel', 'eNumberSpinBox',
+        'extraDelta1b', 'extraDelta2b',
         'lineEvent', 'etypeComboBox', 'valueEdit', 'etimeline', 'buttonminiEvent', 'buttonlist', 'buttonStates', 'lastbuttonpressed', 'buttonlistmaxlen',
         'buttonpalette_default_label', 'buttonpalette_label', 'buttonpalettemaxlen_min', 'buttonpalettemaxlen_max',
         'buttonpalettemaxlen_default', 'buttonpalettemaxlen', 'buttonpalette_shortcuts', 'buttonsize_default', 'buttonsize',
         'mark_last_button_pressed_default', 'mark_last_button_pressed', 'show_extrabutton_tooltips_default', 'show_extrabutton_tooltips',
         'buttonpalette_buttonsize', 'buttonpalette_mark_last_button_pressed', 'buttonpalette_tooltips', 'buttonpalette_slider_alternative_layout', 'eventbuttontablecolumnwidths',
-        'lowerbuttondialogLayout', 'lowerbuttondialog', 'lowerbuttondialogLayout', 'e1buttonbarLayout', 'e1buttondialog', 'e2buttonbarLayout', 'e2buttondialog',
-        'e3buttonbarLayout', 'e3buttondialog', 'e4buttonbarLayout', 'e4buttondialog','e5buttonbarLayout', 'e5buttondialog', 'e6buttonbarLayout', 'e6buttondialog',
-        'e7buttonbarLayout', 'e7buttondialog', 'e8buttonbarLayout', 'e8buttondialog', 'e9buttonbarLayout', 'e9buttondialog', 'e10buttonbarLayout', 'e10buttondialog',
+        'lowerbuttondialogLayout', 'lowerbuttondialog', 'lowerbuttondialogLayout', 'extrabuttonbars',
         'keyboardmove', 'keyboardButtonList', 'keyboardmoveindex',
         'keyboardmoveflag', 'lastkeyboardcmd', 'error_dlg', 'serial_dlg', 'message_dlg', 'ETname', 'BTname', 'level1frame', 'level1layout', 'qpc', 'splitter', 'scroller', 'EventsGroupLayout',
         'LCD2frame', 'LCD3frame', 'LCD4frame', 'LCD5frame', 'LCD6frame', 'LCD7frame', 'TPlabel', 'TPlcd', 'TPlcdFrame', 'TP2DRYlabel', 'TP2DRYframe',
         'DRYlabel', 'DRYlcd', 'DRYlcdFrame', 'DRY2FCslabel', 'DRY2FCsframe', 'FCslabel', 'FCslcd', 'FCslcdFrame', 'AUClabel', 'AUClcd', 'AUClcdFrame',
         'AUCLCD', 'phasesLCDs', 'extrabuttonsLayout', 'extrabuttondialogs', 'slider1', 'slider2', 'slider3', 'slider4', 'sliderLCD1', 'sliderLCD2', 'sliderLCD3',
         'sliderLCD4', 'sliderGrpBox1', 'sliderGrpBox2', 'sliderGrpBox3', 'sliderGrpBox4', 'sliderSV', 'sliderLCDSV', 'sliderGrpBoxSV', 'leftlayout',
-        'sliderFrame', 'sliderDock', 'lcdFrame', 'midlayout', 'editgraphdialog', 'html_loader', 'QtWebEngineSupport', 'artisanviewerFirstStart',
+        'sliderFrame', 'sliderDock', 'lcdFrame', 'midlayout', 'editgraphdialog', 'artisanviewerFirstStart',
         'buttonpalette', 'extraeventbuttontextcolor', 'extraeventsactions', 'extraeventsdescriptions', 'extraeventstypes', 'extraeventsvalues',
-        'extraeventsvisibility', 'fileSaveAsAction', 'keyboardButtonStyles', 'language_menu_actions', 'loadThemeAction', 'main_button_min_width_str',
-        'minieventleft', 'minieventright', 'notificationManager', 'notificationsflag', 'ntb', 'pdf_page_layout', 'pdf_rendering', 'productionPDFAction',
+        'extraeventsvisibility', 'fileSaveAsAction', 'keyboardButtonStyles', 'language_menu_actions', 'loadThemeAction',
+        'minieventleft', 'minieventright', 'notificationManager', 'notificationsflag', 'ntb', 'productionPDFAction',
         'rankingPDFAction', 'roastReportMenu', 'roastReportPDFAction', 'saveAsThemeAction', 'sliderGrp12', 'sliderGrp34', 'sliderGrpBox1x', 'sliderGrpBox2x', 'sliderGrpBox3x', 'sliderGrpBox4x',
         'small_button_min_width_str', 'standard_button_min_width_px', 'tiny_button_min_width_str', 'recording_version', 'recording_revision', 'recording_build',
         'lastIOResult', 'lastArtisanResult', 'max_palettes', 'palette_entries', 'eventsliders', 'defaultSettings', 'zoomInShortcut', 'zoomOutShortcut',
@@ -1524,11 +1498,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         'schedule_visible_filter', 'scheduler_tasks_visible', 'scheduler_completed_details_visible', 'scheduler_filters_visible', 'scheduler_auto_open',
         'main_menu_actions_with_shortcuts', 'ui_mode', 'UIModeMenu',  'productionModeAction', 'defaultModeAction', 'expertModeAction', 'calculatorAction',
         'helpAboutAction', 'checkUpdateAction', 'errorAction', 'messageAction', 'serialAction', 'platformAction', 'aboutQtAction',
-        'helpDocumentationAction', 'KshortCAction' ]
+        'helpDocumentationAction', 'KshortCAction', 'profile_data_type_adapter', 'official_build',
+        'qt_scale_factor', 'automatic_registration_period', 'mqtt', 'orbiter', 'machineNameAction', 'main_button_min_height', 'main_button_min_width',
+        'pidbuttonFrame', 'phasesLCDsFrame', 'machineNameAction', 'automatic_registration_period', 'label_fmt', 'lcd_label_fmt', 'button_border_radius',
+        'dashboard', 'stack', 'line_bottom', 'dashboard_background_image', 'dashboardImageToolButton', 'lcd1widget', 'buttonCONTROLwidget', 'extra_lcd_label_fmt',
+        'exitToolButton', 'status_bar', 'dark_canvas'
+         ]
 
     nLCDS: Final[int] = 10 # maximum number of LCDs and extra devices (2x10 => 20 in total!)
 
-    def __init__(self, parent:QWidget|None = None, *, locale:str, WebEngineSupport:bool, artisanviewerFirstStart:bool) -> None:
+    def __init__(self, parent:QWidget|None = None, *, locale:str, artisanviewerFirstStart:bool) -> None:
 
         self.defaultSettings: dict[str, Any] = {}
                 # holds default values of all app QSettings
@@ -1536,34 +1515,45 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.locale_str:str = locale
         self.app:Artisan = app
+        self.official_build:bool = appFrozen() and __signature__ != '' and self.app_signature_valid() # type:ignore[reportUnnecessaryComparison,unused-ignore]
         self.superusermode:bool = False
         self.ui_mode:UI_MODE = UI_MODE.DEFAULT
+
+        self.qt_scale_factor:float = 1.0
 
         self.sample_loop_running:bool = True
         self.time_stopped:float = 0
 
-        self.QtWebEngineSupport:bool = WebEngineSupport
         self.artisanviewerFirstStart:bool = artisanviewerFirstStart
+
+        self.profile_data_type_adapter:TypeAdapter[ProfileData]|None = None
+
+        self.dark_canvas:bool = False
 
 #PLUS
         self.plus_account:str|None = None # if set to a login string, Artisan plus features are enabled
         self.plus_account_id:str|None = None # holds last used account_id; not reset on loggout
         self.plus_user_id:str|None = None # holds the UUID of the last logged in user; preserved over restart
         self.plus_remember_credentials:bool = True # store plus account credentials in systems keychain
+        self.plus_automatic_profile_upload:bool = False
         self.plus_email:str|None = None # if self.plus_remember_credentials is ticked, we remember here the login to be pre-set as plus_account in the dialog
         self.plus_language:str = 'en' # one of ["en", "de", "it", ..] indicates the language setting of the plus_account used on the artisan.plus platform,
                 # used in links back to objects on the platform (see plus/util.py#storeLink() and similars)
-        self.plus_subscription:str|None = None # one of [None, "HOME", "PRO"]
+        self.plus_subscription:str|None = None # one of [None, "HOME", "PRO", "MAX"]
         self.plus_paidUntil:datetime.datetime|None = None # either None if unknown or otherwise a datetime.datetime object with indicating the expiration date of the account
         self.plus_rlimit:float = 0 # account amount limit (kg); if 0 then considered as not valid
         self.plus_used:float = 0   # account amount greens roasted within rlimit (kg); if 0 then considered as not valid
         self.plus_readonly:bool = False # True if the plus user has only read rights to the plus account (account might be deactivated, or user might be a read-only user)
 
+
+#OTHERS
+
         self.percent_decimals:int = 1 # number of decimals to render percentage values like weight loss (set to 0, 1 or 2)
 
         self.appearance:str = ''
-        # on Windows we use the Fusion style per default which supports the dark mode
-        if platform.system().startswith('Windows'):
+        # on Windows and Linux we use the Fusion style per default which supports the dark mode and
+        # prevents those ultra bold labels on Linux
+        if platform.system() != 'Darwin':
             self.appearance = 'fusion'
 
         # matplotlib font properties:
@@ -1576,11 +1566,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         # this is None if inactive, or holds a tuple (n,s) with n a number {-1,..,4} indicating the custom event number (0-3), 4 for SV, or -1 for custom event buttons to be addressed
         # and s a string of length 0 (no digit yet), length 1 (if first digit is typed) or 2 (both digits are typed) indicating the value (00-99)
 
-        # html2pdf() state:
-        self.html_loader:QWebEngineView|None = None # pyright:ignore[reportPossiblyUnboundVariable] # holds the QWebEngineView during HTML2PDF generation in self.html2pdf()
-        self.pdf_page_layout:QPageLayout|None = None # holds the QPageLayout used during HTML2PDF generation in self.html2pdf()
-        self.pdf_rendering:bool = False # True while PDF is rendered by QWebEngineView
-
         self.eventaction_running_threads:list[EventActionThread] = []
 
         #############################  Define variables that need to exist before calling settingsload()
@@ -1591,7 +1576,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.recentThemeActs:list[QAction] = []
         self.applicationDirectory =  QDir().current().absolutePath()
 
-        super().__init__(parent) # pyrefly: ignore[bad-argument-count]
+        super().__init__(parent)
         self.helpdialog:HelpDlg|None = None
 
         self.setAcceptDrops(True) # enable drag-and-drop
@@ -1610,7 +1595,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.segmentresultsanno:Annotation|None = None
 
         # Schedule
-        self.schedule_window:plus.schedule.ScheduleWindow|None = None # None if scheduler is not active
+        self.schedule_window:plus_schedule.ScheduleWindow|None = None # None if scheduler is not active
         # the uuids of the scheduled items in local custom order on last closing the scheduler
         # persistet along the app settings
         self.scheduled_items_uuids:list[str] = []
@@ -1618,15 +1603,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.scheduleFlag:bool = False
         self.schedule_day_filter:bool = True
         self.schedule_user_filter:bool = True
-        self.schedule_machine_filter:bool = True
+        self.schedule_machine_filter:bool = False
         self.schedule_visible_filter:bool = True
         self.scheduler_tasks_visible:bool = False # scheduler tasks pane visible?
         self.scheduler_completed_details_visible:bool = False # scheduler completed items details pane visible?
         self.scheduler_filters_visible:bool = False # scheduler filter pane visible?
         self.scheduler_auto_open:bool = True # if set the scheduler is activated (window opened) automatically if there are scheduled items
-
-        # initialize the BBP metrics
-        self.resetBBPMetrics()
 
         # large LCDs
         self.largeLCDs_dialog:LargeMainLCDs|None = None
@@ -1651,8 +1633,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.taskWebDisplayGreen_server:WebGreen|None = None # holds the Task Green Web display instance
         self.taskWebDisplayRoastedActive:bool = False
         self.taskWebDisplayRoastedPort:int = 8082
-        self.taskWebDisplayRoastedIndexPath:Final[str] = 'roasted'
-        self.taskWebDisplayRoastedWebSocketPath:Final[str] = 'roasted_ws'
         self.taskWebDisplayRoasted_server:WebRoasted|None = None # holds the Roasted Web display instance
 
         # Scales
@@ -1666,12 +1646,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.scale1_id:str|None = None    # the id, eg. the BT address (like "24:71:89:cc:09:05")
         self.container1_idx:int = -1 # -1: no container set; otherwise index into selected qmc.container_names/qmc.container_weights
         self.two_bucket_mode:bool = False # if True, the TaskManager allows to split green task weight into two buckets
-        self.green_task_precision:float = 10 # precision in percent (range [0.1 - 10%]; if set to 0 all "non-overlapping" weights are accepted)
+        self.scale1_dedicated_for_green_only:bool = False
+        self.scale2_dedicated_for_roasted_only:bool = False
+        self.green_task_precision:float = 5 # precision in percent (range [0.1 - 10%]; if set to 0 all "non-overlapping" weights are accepted)
         # scale2: just for green
         self.scale2_model:int|None = None
         self.scale2_name:str|None = None  # the display/local name of the device (like "ACAIA162FC")
         self.scale2_id:str|None = None    # the device id, eg. the BT address (like "24:71:89:cc:09:05")
         self.container2_idx:int = -1 # -1: no container set; otherwise index into selected qmc.container_names/qmc.container_weights
+
+        # perdod after which roasted batches are automatically registered in seconds
+        self.automatic_registration_period:int = 0
 
         # active tab
         self.EventsDlg_activeTab:int = 0
@@ -1714,10 +1699,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.printer:QPrinter|None = None
 
-        self.main_widget:QWidget = QWidget(self)
+        self.main_widget = QWidget(self)
         #set a minimum size (main window can be bigger but never smaller)
-        self.main_widget.setMinimumWidth(800)
-        self.main_widget.setMinimumHeight(400)
+        self.main_widget.setMinimumWidth(730)
+        self.main_widget.setMinimumHeight(480)
 
         ####      create Matplotlib canvas widget
         #resolution
@@ -1740,6 +1725,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.qmc.canvas.setMinimumHeight(150)
         #self.qmc.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
 
+        self.dashboard = Dashboard(self)
+
         # PID control for Arduino, Hottop and generic MODBUS devices
         self.pidcontrol:PIDcontrol = PIDcontrol(self)
 
@@ -1758,7 +1745,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.qmc.canvas.setContentsMargins(0,0,0,0)
         #events config
-        self.eventsbuttonflag:int = 0
+        self.eventsbuttonflag:int = 1 # default ON with standard NONE (manuel) device
         self.minieventsflags:list[int] = [0,0,0] # minieditor visibility per state OFF, ON, START
 
         # Last IO Command result
@@ -1781,8 +1768,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         #create an s7 port object (main s7 device)
         self.s7:s7port = s7port(self)
         self.extraS7tx:float = 0.
-        #create an WebSocket port object (main device eg Probat Sample)
+        #create an WebSocket port object
         self.ws:wsport = wsport(self)
+        #create an MQTT port object
+        self.mqtt:mqttport = mqttport(self)
         #list with extra serial ports (extra devices)
         self.extraser:list[serialport] = []
         #extra comm port settings
@@ -1843,8 +1832,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.kaleido:KaleidoPort|None = None # holds the Kaleido instance created on connect; reset to None on disconnect
         self.kaleidoEventFlags:list[bool] = [False, False, False, False, False, False, False ] # CHARGE, DRY, FCs, FCe, SCs, SCe, DROP
 
+        # Orbiter
+        self.orbiter:Orbiter|None = None # holds the Orbiter instance created on connect; reset to None on disconnect
+
         # Ikawa BLE
         self.ikawa:'IKAWA_BLE|None' = None # noqa: UP037
+
+        # SR900 BLE
+        self.sr900:'SR900_BLE|None' = None # noqa: UP037
 
         # create a ET control objects
         self.fujipid: FujiPID = FujiPID(self)
@@ -1866,8 +1861,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             'deltaet':'#EBEBEB',
             'deltabt':'#EBEBEB',
             'sv':'#F8F8F8',
-            'rstimer':'#F8F8F8',
+            'rstimer':'#F8F8F8', # regular cooling timer lcd
             'slowcoolingtimer':'#F8F8F8',
+            'scale':'#F8F8F8',
+            'phases':'#E6E6E6',
             }
         self.lcdpaletteF:dict[str,str] = {
             'timer':'#262626',
@@ -1876,8 +1873,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             'deltaet':'#cc0f50',
             'deltabt':'#0A5C90',
             'sv':'#4C4C4C',
-            'rstimer':'#187AB3',
+            'rstimer':'#187AB3', # regular cooling timer lcd
             'slowcoolingtimer':'#CC0D50',
+            'scale':'#187AB3',
+            'phases':'#000000',
             }
 
         #user defined event buttons
@@ -1885,12 +1884,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         #
         self.extraeventslabels: list[str] = []
         self.extraeventsdescriptions: list[str] = []
-        self.extraeventstypes: list[int] = []
         self.extraeventsvalues: list[float] = [] # internal eventvalues (see canvas.py:self.qmc.eventsExternal2InternalValue()/eventsInternal2ExternalValue()
-        # extraeventtypes:
+        self.extraeventstypes: list[int] = []
+        # extraeventstypes:
         #  0-3: custom event types (absolute value assignments)
-        #  4: no event type assigned
+        #  4: no event type assigned (does not add any event)
         #  5-8: custom event types (relative value assignments; +/- steps)
+        #  9: -- (untyped event)
+        #  10-13: custom event types (relative percent value assignments; +/- % steps)
         self.extraeventbuttoncolor:list[str] = []
         self.extraeventbuttontextcolor:list[str] = []
         self.extraeventsactionstrings:list[str] = []
@@ -1985,6 +1986,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.logoimgflag: bool = False # display during OnMonitor?
         self.logofilename: str = ''
 
+        #dashboard background image
+        self.dashboard_background_image:str|None = None
+
         self.redrawOnResize: bool = True # if a logofilename is set and redrawOnResize is True a redraw is triggered; usually set to True!
 
         self.updateWindowTitle()
@@ -2036,13 +2040,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         #FILE menu
         self.newRoastMenu:QMenu = QMenu(QApplication.translate('Menu', 'New'))
+        if QIcon.hasThemeIcon('document-new'):
+            self.newRoastMenu.setIcon(QIcon.fromTheme('document-new')) # pyright:ignore[reportUnknownArgumentType]
 
         self.fileLoadAction = QAction(QApplication.translate('Menu', 'Open...'),self)
         self.fileLoadAction.setMenuRole(QAction.MenuRole.NoRole)
         self.fileLoadAction.setShortcut(QKeySequence.StandardKey.Open)
+        if QIcon.hasThemeIcon('document-open'):
+            self.fileLoadAction.setIcon(QIcon.fromTheme('document-open')) # pyright:ignore[reportUnknownArgumentType]
         self.fileLoadAction.triggered.connect(self.fileLoad)
 
         self.openRecentMenu = QMenu(QApplication.translate('Menu', 'Open Recent'))
+        if QIcon.hasThemeIcon('document-open-recent'):
+            self.openRecentMenu.setIcon(QIcon.fromTheme('document-open-recent')) # pyright:ignore[reportUnknownArgumentType]
         orm_action = self.openRecentMenu.menuAction()
         if orm_action is not None:
             orm_action.setMenuRole(QAction.MenuRole.NoRole)
@@ -2051,29 +2061,23 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.updateRecentFileActions()
 
         self.importMenu:QMenu = QMenu(QApplication.translate('Menu', 'Import'))
-        urlImportAction = QAction('Artisan URL...', self)
+        urlImportAction = QAction('artisan URL...', self)
         urlImportAction.triggered.connect(self.urlImport)
         self.importMenu.addAction(urlImportAction)
 
-        fileImportCSVAction = QAction('Artisan CSV...', self)
+        fileImportCSVAction = QAction('artisan CSV...', self)
         fileImportCSVAction.triggered.connect(self.fileImportCSV)
         self.importMenu.addAction(fileImportCSVAction)
 
-        fileImportJSONAction = QAction('Artisan JSON...', self)
+        fileImportJSONAction = QAction('artisan JSON...', self)
         fileImportJSONAction.triggered.connect(self.fileImportJSON)
         self.importMenu.addAction(fileImportJSONAction)
 
         self.importMenu.addSeparator()
 
-        importBulletAction = QAction('Aillio RoasTime...', self)
-        #importBulletAction.triggered.connect(self.importBullet)
-        self.importMenu.addAction(importBulletAction)
-        importBulletAction.setEnabled(False)
-
-        importBulletAction = QAction('Aillio Roast.World URL...', self)
-        #importBulletAction.triggered.connect(self.importBulletURL)
-        self.importMenu.addAction(importBulletAction)
-        importBulletAction.setEnabled(False)
+        importAillioAction = QAction('Aillio CSV...', self)
+        importAillioAction.triggered.connect(self.importAillio)
+        self.importMenu.addAction(importAillioAction)
 
         importCropsterAction = QAction('Cropster XLS...', self)
         importCropsterAction.triggered.connect(self.importCropster)
@@ -2099,6 +2103,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         importIkawaAction.triggered.connect(self.importIkawa)
         self.importMenu.addAction(importIkawaAction)
 
+        importKaleidoAction = QAction('Kaleido CSV...', self)
+        importKaleidoAction.triggered.connect(self.importKaleido)
+        self.importMenu.addAction(importKaleidoAction)
+
         importK202Action = QAction('K202...', self)
         importK202Action.triggered.connect(self.importK202)
         self.importMenu.addAction(importK202Action)
@@ -2110,6 +2118,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         importLoringAction = QAction('Loring CSV...', self)
         importLoringAction.triggered.connect(self.importLoring)
         self.importMenu.addAction(importLoringAction)
+
+        imporOrbiterAction = QAction('Orbiter...', self)
+        imporOrbiterAction.triggered.connect(self.importOrbiter)
+        self.importMenu.addAction(imporOrbiterAction)
 
         importPetronciniAction = QAction('Petroncini CSV...', self)
         importPetronciniAction.triggered.connect(self.importPetroncini)
@@ -2123,69 +2135,81 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         importRubasseAction.triggered.connect(self.importRubasse)
         self.importMenu.addAction(importRubasseAction)
 
-        importPilotAction = QAction('Probat Pilot...', self)
-        importPilotAction.triggered.connect(self.importPilot)
-        self.importMenu.addAction(importPilotAction)
-
-        fileImportRoastLoggerAction = QAction('RoastLogger...', self)
-        fileImportRoastLoggerAction.triggered.connect(self.fileImportRoastLogger)
-        self.importMenu.addAction(fileImportRoastLoggerAction)
-
         importRoastLogAction = QAction('RoastLog URL...',self)
         importRoastLogAction.triggered.connect(self.importRoastLog)
         self.importMenu.addAction(importRoastLogAction)
 
-        importRoastPathAction = QAction('RoastPATH URL...',self)
-        #importRoastPathAction.triggered.connect(self.importRoastPATH)
+        importRoastPathAction = QAction('RoastPATH rpath...',self)
+        importRoastPathAction.triggered.connect(self.importRoastPATH)
         self.importMenu.addAction(importRoastPathAction)
-        importRoastPathAction.setEnabled(False)
 
         importStrongholdAction = QAction('Stronghold XLSX...', self)
         importStrongholdAction.triggered.connect(self.importStronghold)
         self.importMenu.addAction(importStrongholdAction)
 
         self.convFromMenu:QMenu = QMenu(QApplication.translate('Menu', 'Convert From'))
-        fileConvertFromCropsterAction = QAction(QApplication.translate('Menu', 'Cropster XLS...'), self)
+
+        fileConvertFromAillioAction = QAction('Aillio CSV...', self)
+        fileConvertFromAillioAction.triggered.connect(self.convertFromAillio)
+        self.convFromMenu.addAction(fileConvertFromAillioAction)
+
+        fileConvertFromCropsterAction = QAction('Cropster XLS...', self)
         fileConvertFromCropsterAction.triggered.connect(self.convertFromCropster)
         self.convFromMenu.addAction(fileConvertFromCropsterAction)
 
-        fileConvertFromGiesenAction = QAction(QApplication.translate('Menu', 'Giesen CSV...'), self)
+        fileConvertFromGiesenAction = QAction('Giesen CSV...', self)
         fileConvertFromGiesenAction.triggered.connect(self.convertFromGiesen)
         self.convFromMenu.addAction(fileConvertFromGiesenAction)
 
-        fileConvertFromHiBeanAction = QAction(QApplication.translate('Menu', 'HiBean JSON...'), self)
+        fileConvertFromHiBeanAction = QAction('HiBean JSON...', self)
         fileConvertFromHiBeanAction.triggered.connect(self.convertFromHiBean)
         self.convFromMenu.addAction(fileConvertFromHiBeanAction)
 
-        fileConvertFromIKAWAAction = QAction(QApplication.translate('Menu', 'IKAWA CSV...'), self)
+        fileConvertFromIKAWAAction = QAction('IKAWA CSV...', self)
         fileConvertFromIKAWAAction.triggered.connect(self.convertFromIKAWA)
         self.convFromMenu.addAction(fileConvertFromIKAWAAction)
 
-        fileConvertFromLoringAction = QAction(QApplication.translate('Menu', 'Loring CSV...'), self)
+        fileConvertFromKaleidoAction = QAction('Kaleido CSV...', self)
+        fileConvertFromKaleidoAction.triggered.connect(self.convertFromKaleido)
+        self.convFromMenu.addAction(fileConvertFromKaleidoAction)
+
+        fileConvertFromLoringAction = QAction('Loring CSV...', self)
         fileConvertFromLoringAction.triggered.connect(self.convertFromLoring)
         self.convFromMenu.addAction(fileConvertFromLoringAction)
 
-        fileConvertFromPetronciniAction = QAction(QApplication.translate('Menu', 'Petroncini CSV...'), self)
+        fileConvertFromOrbiterAction = QAction('Orbiter...', self)
+        fileConvertFromOrbiterAction.triggered.connect(self.convertFromOrbiter)
+        self.convFromMenu.addAction(fileConvertFromOrbiterAction)
+
+        fileConvertFromPetronciniAction = QAction('Petroncini CSV...', self)
         fileConvertFromPetronciniAction.triggered.connect(self.convertFromPetroncini)
         self.convFromMenu.addAction(fileConvertFromPetronciniAction)
 
-        fileConvertFromROESTAction = QAction(QApplication.translate('Menu', 'ROEST CSV...'), self)
+        fileConvertFromROESTAction = QAction('ROEST CSV...', self)
         fileConvertFromROESTAction.triggered.connect(self.convertFromROEST)
         self.convFromMenu.addAction(fileConvertFromROESTAction)
 
-        fileConvertFromRubaseAction = QAction(QApplication.translate('Menu', 'Rubase CSV...'), self)
+        fileConvertFromRubaseAction = QAction('Rubase CSV...', self)
         fileConvertFromRubaseAction.triggered.connect(self.convertFromRubase)
         self.convFromMenu.addAction(fileConvertFromRubaseAction)
 
-        fileConvertFromStrongholdAction = QAction(QApplication.translate('Menu', 'Stronghold XLSX...'), self)
+        fileConvertFromRoastPathAction = QAction('RoastPATH rpath...', self)
+        fileConvertFromRoastPathAction.triggered.connect(self.convertFromRoastPath)
+        self.convFromMenu.addAction(fileConvertFromRoastPathAction)
+
+        fileConvertFromStrongholdAction = QAction('Stronghold XLSX...', self)
         fileConvertFromStrongholdAction.triggered.connect(self.convertFromStronghold)
         self.convFromMenu.addAction(fileConvertFromStrongholdAction)
 
         self.fileSaveAction = QAction(QApplication.translate('Menu', 'Save'), self)
         self.fileSaveAction.setShortcut(QKeySequence.StandardKey.Save)
+        if QIcon.hasThemeIcon('document-save'):
+            self.fileSaveAction.setIcon(QIcon.fromTheme('document-save')) # pyright:ignore[reportUnknownArgumentType]
         self.fileSaveAction.triggered.connect(self.fileSave_current_action)
 
         self.fileSaveAsAction = QAction(QApplication.translate('Menu', 'Save As...'), self)
+        if QIcon.hasThemeIcon('document-save-as'):
+            self.fileSaveAsAction.setIcon(QIcon.fromTheme('document-save-as')) # pyright:ignore[reportUnknownArgumentType]
         self.fileSaveAsAction.setShortcut(QKeySequence.StandardKey.SaveAs)
         self.fileSaveAsAction.triggered.connect(self.fileSave_new_action)
 
@@ -2194,11 +2218,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.fileSaveCopyAsAction.triggered.connect(self.fileSave_copy_action)
 
         self.exportMenu:QMenu = QMenu(QApplication.translate('Menu', 'Export'))
-        fileExportCSVAction = QAction(QApplication.translate('Menu', 'Artisan CSV...'), self)
+        if QIcon.hasThemeIcon('document-export'):
+            self.exportMenu.setIcon(QIcon.fromTheme('document-export')) # pyright:ignore[reportUnknownArgumentType]
+        fileExportCSVAction = QAction(QApplication.translate('Menu', 'artisan CSV...'), self)
         fileExportCSVAction.triggered.connect(self.fileExportCSV)
         self.exportMenu.addAction(fileExportCSVAction)
 
-        fileExportJSONAction = QAction(QApplication.translate('Menu', 'Artisan JSON...'), self)
+        fileExportJSONAction = QAction(QApplication.translate('Menu', 'artisan JSON...'), self)
         fileExportJSONAction.triggered.connect(self.fileExportJSON)
         self.exportMenu.addAction(fileExportJSONAction)
 
@@ -2210,15 +2236,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.exportMenu.addSeparator()
 
-        fileExportPilotAction = QAction(QApplication.translate('Menu', 'Probat Pilot...'), self)
-        fileExportPilotAction.triggered.connect(self.fileExportPilot)
-        self.exportMenu.addAction(fileExportPilotAction)
+        fileExportOrbiterAction = QAction('Orbiter...', self)
+        fileExportOrbiterAction.triggered.connect(self.fileExportOrbiter)
+        self.exportMenu.addAction(fileExportOrbiterAction)
 
-        fileExportRoastLoggerAction = QAction(QApplication.translate('Menu', 'RoastLogger...'), self)
-        fileExportRoastLoggerAction.triggered.connect(self.fileExportRoastLogger)
-        self.exportMenu.addAction(fileExportRoastLoggerAction)
+#        fileExportPilotAction = QAction(QApplication.translate('Menu', 'Probat Pilot...'), self)
+#        fileExportPilotAction.triggered.connect(self.fileExportPilot)
+#        self.exportMenu.addAction(fileExportPilotAction)
+#
+#        fileExportRoastLoggerAction = QAction(QApplication.translate('Menu', 'RoastLogger...'), self)
+#        fileExportRoastLoggerAction.triggered.connect(self.fileExportRoastLogger)
+#        self.exportMenu.addAction(fileExportRoastLoggerAction)
 
         self.convMenu:QMenu = QMenu(QApplication.translate('Menu', 'Convert To'))
+
         fileConvertFahrenheitAction = QAction(QApplication.translate('Menu', 'Fahrenheit...'), self)
         fileConvertFahrenheitAction.triggered.connect(self.fileConvertToFahrenheit)
         self.convMenu.addAction(fileConvertFahrenheitAction)
@@ -2229,29 +2260,33 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.convMenu.addSeparator()
 
-        fileConvertExcelAction = QAction(QApplication.translate('Menu', 'Excel...'), self)
-        fileConvertExcelAction.triggered.connect(self.fileConvertExcel)
-        self.convMenu.addAction(fileConvertExcelAction)
-
-        self.convMenu.addSeparator()
-
-        fileConvertCSVAction = QAction(QApplication.translate('Menu', 'Artisan CSV...'), self)
+        fileConvertCSVAction = QAction(QApplication.translate('Menu', 'artisan CSV...'), self)
         fileConvertCSVAction.triggered.connect(self.fileConvertCSV)
         self.convMenu.addAction(fileConvertCSVAction)
 
-        fileConvertJSONAction = QAction(QApplication.translate('Menu', 'Artisan JSON...'), self)
+        fileConvertJSONAction = QAction(QApplication.translate('Menu', 'artisan JSON...'), self)
         fileConvertJSONAction.triggered.connect(self.fileConvertJSON)
         self.convMenu.addAction(fileConvertJSONAction)
 
         self.convMenu.addSeparator()
 
-        fileConvertProbatAction = QAction(QApplication.translate('Menu', 'Probat Pilot...'), self)
-        fileConvertProbatAction.triggered.connect(self.fileConvertPilot)
-        self.convMenu.addAction(fileConvertProbatAction)
+        fileConvertOrbiterAction = QAction('Orbiter...', self)
+        fileConvertOrbiterAction.triggered.connect(self.fileConvertOrbiter)
+        self.convMenu.addAction(fileConvertOrbiterAction)
 
-        fileConvertRoastLoggerAction = QAction(QApplication.translate('Menu', 'RoastLogger...'), self)
-        fileConvertRoastLoggerAction.triggered.connect(self.fileConvertRoastLogger)
-        self.convMenu.addAction(fileConvertRoastLoggerAction)
+#        fileConvertProbatAction = QAction(QApplication.translate('Menu', 'Probat Pilot...'), self)
+#        fileConvertProbatAction.triggered.connect(self.fileConvertPilot)
+#        self.convMenu.addAction(fileConvertProbatAction)
+#
+#        fileConvertRoastLoggerAction = QAction(QApplication.translate('Menu', 'RoastLogger...'), self)
+#        fileConvertRoastLoggerAction.triggered.connect(self.fileConvertRoastLogger)
+#        self.convMenu.addAction(fileConvertRoastLoggerAction)
+
+        self.convMenu.addSeparator()
+
+        fileConvertExcelAction = QAction(QApplication.translate('Menu', 'Excel...'), self)
+        fileConvertExcelAction.triggered.connect(self.fileConvertExcel)
+        self.convMenu.addAction(fileConvertExcelAction)
 
         self.convMenu.addSeparator()
 
@@ -2274,8 +2309,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         fileConvertReportPDFAction = QAction(QApplication.translate('Menu', 'Roast Report PDF...'), self)
         fileConvertReportPDFAction.triggered.connect(self.fileConvertReportPDF)
         self.convMenu.addAction(fileConvertReportPDFAction)
-        if not self.QtWebEngineSupport:
-            fileConvertReportPDFAction.setEnabled(False)
 
         self.saveGraphMenu:QMenu = QMenu(QApplication.translate('Menu', 'Save Graph'))
         PDFAction = QAction('PDF...', self)
@@ -2294,46 +2327,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         JPEGAction.triggered.connect(self.resizeImg_0_1_JPEG)
         self.saveGraphMenu.addAction(JPEGAction)
 
-        self.saveGraphMenu.addSeparator()
-
-        HomeBaristaAction = QAction('Home-Barista.com (1200x?)...', self)
-        HomeBaristaAction.triggered.connect(self.resizeImg_1200_1)
-        self.saveGraphMenu.addAction(HomeBaristaAction)
-
-        KaffeeNetzAction = QAction('Kaffee-Netz.de (800x?)...', self)
-        KaffeeNetzAction.triggered.connect(self.resizeImg_800_1)
-        self.saveGraphMenu.addAction(KaffeeNetzAction)
-
-        RiktigtKaffeAction = QAction('RiktigtKaffe.se (620x?)...', self)
-        RiktigtKaffeAction.triggered.connect(self.resizeImg_620_1)
-        self.saveGraphMenu.addAction(RiktigtKaffeAction)
-
-        PlanetCafeAction = QAction('PlanetCafe.fr (600x?)...', self)
-        PlanetCafeAction.triggered.connect(self.resizeImg_600_1)
-        self.saveGraphMenu.addAction(PlanetCafeAction)
-
-        CoffeeGeekAction = QAction('CoffeeGeek.com (500x?)...', self)
-        CoffeeGeekAction.triggered.connect(self.resizeImg_500_1)
-        self.saveGraphMenu.addAction(CoffeeGeekAction)
-
-        self.saveGraphMenu.addSeparator()
-
-        facebookSizeAction = QAction('Facebook (1200x628)...',self)
-        facebookSizeAction.triggered.connect(self.resizeImgSize_1200_628)
-        self.saveGraphMenu.addAction(facebookSizeAction)
-
-        instagramSizeAction = QAction('Instagram (1080x608)...', self)
-        instagramSizeAction.triggered.connect(self.resizeImgSize_1080_608)
-        self.saveGraphMenu.addAction(instagramSizeAction)
-
         self.reportMenu:QMenu = QMenu(QApplication.translate('Menu', 'Report'))
         self.roastReportMenu: QMenu = QMenu(QApplication.translate('Menu', 'Roast'))
         self.reportMenu.addMenu(self.roastReportMenu)
         self.roastReportPDFAction = QAction(QApplication.translate('Menu', 'PDF...'), self)
         self.roastReportPDFAction.triggered.connect(self.pdfReport)
         self.roastReportMenu.addAction(self.roastReportPDFAction)
-        if not self.QtWebEngineSupport:
-            self.roastReportPDFAction.setEnabled(False)
 
         self.htmlAction = QAction(QApplication.translate('Menu', 'Web...'), self)
         self.htmlAction.triggered.connect(self.htmlReport)
@@ -2345,8 +2344,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.productionPDFAction = QAction(QApplication.translate('Menu', 'PDF...'), self)
         self.productionPDFAction.triggered.connect(self.productionPDFReport)
         self.productionMenu.addAction(self.productionPDFAction)
-        if not self.QtWebEngineSupport:
-            self.productionPDFAction.setEnabled(False)
         self.productionWebAction = QAction(QApplication.translate('Menu', 'Web...'), self)
         self.productionWebAction.triggered.connect(self.productionHTMLReport)
         self.productionMenu.addAction(self.productionWebAction)
@@ -2362,8 +2359,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.rankingPDFAction = QAction(QApplication.translate('Menu', 'PDF...'), self)
         self.rankingPDFAction.triggered.connect(self.rankingPDFReport)
         self.rankingMenu.addAction(self.rankingPDFAction)
-        if not self.QtWebEngineSupport:
-            self.rankingPDFAction.setEnabled(False)
         self.rankingWebAction = QAction(QApplication.translate('Menu', 'Web...'), self)
         self.rankingWebAction.triggered.connect(self.rankingHTMLReport)
         self.rankingMenu.addAction(self.rankingWebAction)
@@ -2383,6 +2378,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.saveStatisticsMenu.addAction(savestatisticsTXTAction)
 
         self.printAction:QAction = QAction(QApplication.translate('Menu', 'Print...'), self)
+        if QIcon.hasThemeIcon('document-print'):
+            self.printAction.setIcon(QIcon.fromTheme('document-print')) # pyright:ignore[reportUnknownArgumentType]
         self.printAction.setShortcut(QKeySequence.StandardKey.Print)
         self.printAction.triggered.connect(self.filePrint)
 
@@ -2412,7 +2409,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.editGraphAction.triggered.connect(self.editgraph)
         self.editGraphAction.setShortcut('Ctrl+T')
 
-        self.backgroundAction:QAction = QAction(QApplication.translate('Menu', 'Background...'), self)
+        self.backgroundAction:QAction = QAction(QApplication.translate('Menu', 'Template...'), self)
         self.backgroundAction.triggered.connect(self.background)
         self.backgroundAction.setShortcut('Ctrl+B')
 
@@ -2433,6 +2430,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         # populated in populateMachineMenu/populateListMenu if not empty
         # using a QTimer to speed up startup a bit
         QTimer.singleShot(500,self.populateMachineMenu)
+
+        self.machineNameAction:QAction = QAction(QApplication.translate('Menu', 'Machine Display Name') + '...', self)
+        self.machineNameAction.triggered.connect(self.set_machine_name)
 
         self.deviceAction:QAction = QAction(QApplication.translate('Menu', 'Device...'), self)
         self.deviceAction.triggered.connect(self.deviceassigment)
@@ -2504,6 +2504,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         # use s.encode("ascii", 'backslashreplace').decode("utf-8") and remove the duplicate \\
         for iso, name in [
                 ('ar', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629'),
+                ('bg', '\u0431\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438'),
                 ('cs', '\u010d\u0065\u0161\u0074\u0069\u006e\u0061'),
                 ('da', 'Dansk'),
                 ('de', 'Deutsch'),
@@ -2545,7 +2546,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.productionModeAction.setChecked(False)
         self.UIModeMenu.addAction(self.productionModeAction)
         #
-        self.defaultModeAction:QAction = QAction(QApplication.translate('Menu', 'Default'), self)
+        self.defaultModeAction:QAction = QAction(QApplication.translate('Menu', 'Standard'), self)
         self.defaultModeAction.triggered.connect(self.setDefaultMode)
         self.defaultModeAction.setCheckable(True)
         self.defaultModeAction.setChecked(True)
@@ -2641,7 +2642,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.readingsAction.setChecked(False)
 
         self.eventsEditorAction = QAction(QApplication.translate('Menu', 'Events Editor'), self)
-        self.readingsAction.setShortcut('Y')
+        self.eventsEditorAction.setShortcut('Y')
         self.eventsEditorAction.triggered.connect(self.toggle_minieventline)
         self.eventsEditorAction.setCheckable(True)
         self.eventsEditorAction.setChecked(False)
@@ -2712,6 +2713,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.helpAboutAction = QAction(QApplication.translate('MAC_APPLICATION_MENU', 'About {0}').format(application_name), self)
         self.helpAboutAction.setMenuRole(QAction.MenuRole.AboutRole)
         self.helpAboutAction.triggered.connect(self.helpAbout)
+        if QIcon.hasThemeIcon('help-about'):
+            self.helpAboutAction.setIcon(QIcon.fromTheme('help-about')) # pyright:ignore[reportUnknownArgumentType]
 
         self.aboutQtAction = QAction(QApplication.translate('Menu', 'About Qt'), self)
         self.aboutQtAction.setMenuRole(QAction.MenuRole.AboutQtRole)
@@ -2719,6 +2722,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.helpDocumentationAction = QAction(QApplication.translate('Menu', 'Documentation'), self)
         self.helpDocumentationAction.triggered.connect(self.helpHelp)
+        if QIcon.hasThemeIcon('help-faq'):
+            self.helpDocumentationAction.setIcon(QIcon.fromTheme('help-faq')) # pyright:ignore[reportUnknownArgumentType]
         self.helpDocumentationAction.setShortcut(QKeySequence.StandardKey.HelpContents)
 
         self.KshortCAction = QAction(QApplication.translate('Menu', 'Keyboard Shortcuts'), self)
@@ -2761,6 +2766,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.resetAction.setMenuRole(QAction.MenuRole.NoRole)
         self.resetAction.triggered.connect(self.resetApplication)
 
+        # this one does not include the edit menu cut/copy/paste shortcuts which should never be disabled
         self.main_menu_actions_with_shortcuts:list[QAction|None] = [
             # file menu
             self.newRoastAction,
@@ -2770,10 +2776,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.htmlAction,
             self.printAction,
             self.quitAction,
-            # edit menu
-            self.cutAction,
-            self.copyAction,
-            self.pasteAction,
+#            # edit menu (not disabled to have same working in file dialogs)
+#            self.cutAction,
+#            self.copyAction,
+#            self.pasteAction,
             # roast menu
             self.editGraphAction,
             self.backgroundAction,
@@ -2797,516 +2803,222 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         ]
 
 
+        # register Nunito ExtraBold to be used for main control buttons
+        QFontDatabase.addApplicationFont(os.path.join(getResourcePath(),'Nunito-ExtraBold.ttf'))
+
         ############################## WIDGETS SECTION ########################################
 
         #create a Label object to display program status information
-        self.messagelabel: QLabel = QLabel()
-        f = self.messagelabel.font()
-        f.setPointSize(self.messagelabel.font().pointSize()+1)
-        self.messagelabel.setFont(f)
-
+        self.messagelabel = QLabel()
+        self.messagelabel.setContentsMargins(15,0,5,5) # left, top, right, bottom
+        if platform.system() != 'Linux':
+            f = self.messagelabel.font()
+            f.setPointSize(self.messagelabel.font().pointSize()-1)
+            self.messagelabel.setFont(f)
         self.messagelabel.setIndent(6)
+
         # set a few broad style parameters
-        if platform.system() == 'Linux':
-            self.button_font_size_pt = 11
-        else:
-            self.button_font_size_pt = 13
 
-        #TODO: delete # pylint: disable=fixme
+        self.main_button_min_height:int = (34 if platform.system() == 'Linux' else (48 if platform.system() == 'Windows' else 42))
+        self.button_border_radius:int = (17 if platform.system() == 'Linux' else (24 if platform.system() == 'Windows' else 21))
+        self.button_font_size_pt:int = 13
+
+
         if platform.system() == 'Windows':
-            self.button_font_size = f'{self.button_font_size_pt - 2}pt'
+            self.button_font_size = self.button_font_size_pt + 1
+            self.button_font_size_small = self.button_font_size_pt
+            self.button_font_size_tiny = self.button_font_size_pt - 1
+            self.button_font_size_micro = self.button_font_size_pt - 2
         else:
-            self.button_font_size = f'{self.button_font_size_pt}pt'
-        self.button_font_size_small = f'{self.button_font_size_pt - 3}pt'
-        self.button_font_size_small_selected = f'{self.button_font_size_pt - 2}pt'
-        self.button_font_size_tiny = f'{self.button_font_size_pt - 4}pt'
-        self.button_font_size_micro = f'{self.button_font_size_pt - 5}pt'
+            self.button_font_size = self.button_font_size_pt
+            self.button_font_size_small = self.button_font_size_pt - 3
+            self.button_font_size_tiny = self.button_font_size_pt - 4
+            self.button_font_size_micro = self.button_font_size_pt - 5
 
-        #TODO: keep # pylint: disable=fixme
-        button_font_size_small_pt = self.button_font_size_pt - 3
-        button_font_size_small_selected_pt = self.button_font_size_pt - 2
-#        button_font_size_tiny_pt = self.button_font_size_pt - 4
-#        button_font_size_micro_pt = self.button_font_size_pt - 5
-        if platform.system() == 'Windows':
-            self.button_font_size_pt = self.button_font_size_pt - 2
-
-        self.main_button_min_width_str: str
+        self.main_button_min_width:int
+        self.standard_button_min_width_px: int
         self.small_button_min_width_str: str
         self.tiny_button_min_width_str: str
-        self.standard_button_min_width_px: int
 
         # button width in px
         if platform.system() == 'Windows':
-            # TODO: remove # pylint: disable=fixme
-            self.main_button_min_width_str = '110px'
+            self.main_button_min_width = 110
+            self.standard_button_min_width_px = 90
             self.small_button_min_width_str = '75px'
             self.tiny_button_min_width_str = '60px'
-            # TODO: keep # pylint: disable=fixme
-#            self.main_button_min_width_px = 110
-            self.standard_button_min_width_px = 90
-#            self.small_button_min_width_px = 75
-            #self.tiny_button_min_width_px = 60
         else:
-            # TODO: remove # pylint: disable=fixme
-            self.main_button_min_width_str = '100px'
+            self.main_button_min_width = 100
+            self.standard_button_min_width_px = 75
             self.small_button_min_width_str = '60px'
             self.tiny_button_min_width_str = '50px'
-            # TODO: keep # pylint: disable=fixme
-#            self.main_button_min_width_px = 100
-            self.standard_button_min_width_px = 75
-#            self.small_button_min_width_px = 60
-#            self.tiny_button_min_width_px = 50
 
-        border_modern = 'border-style:solid; border-radius:4;border-color:grey; border-width:0;' # modernize
-
-        self.pushbuttonstyles_simulator: dict[str, str] = {
-            'OFF':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: #147bb3;
-                    background-color: white;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #116D98;
-                    background-color: #EEEEEE;
-                }
-                QPushButton:hover:!pressed {
-                    color: #1985ba;
-                    background-color: #F5F5F5;
-                }
-            """,
-            'ON':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: #cc0f50;
-                    background-color: white;
-
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #c70d49;
-                    background-color: #EEEEEE;
-                }
-                QPushButton:hover:!pressed {
-                    color: #d4336a;
-                    background-color: #F5F5F5;
-                }
-            """,
-            'STOP':     """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: #147bb3;
-                    background-color: white;
-                }
-                QPushButton:!enabled {
-                    color: #EFEFEF;
-                    background-color: darkgrey;
-                }
-                QPushButton:pressed {
-                    color: #116999;
-                    background-color: #EEEEEE;
-                }
-                QPushButton:hover:!pressed {
-                    color: #1985ba;
-                    background-color: #F5F5F5;
-                }
-            """,
-            'START':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: yellow;
-                    background-color: #ff3d00;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #116999;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: red;
-                }
-            """,
-        }
-
-        self.pushbuttonstyles: dict[str, str] = {
-            'RESET':     """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #4c97c3;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: lightgrey;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #1985ba;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #43a7cf;
-                }
-            """,
-            'OFF':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #3979ae;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #116D98;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #1985ba;
-                }
-            """,
-            'ON':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #cc0f50;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #c70d49;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #d4336a;
-                }
-            """,
-            'STOP':     """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #3979ae;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #116999;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #1985ba;
-                }
-            """,
-            'START':    """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: yellow;
-                    background-color: #ff3d00;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: #E0E0E0;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #116999;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: red;
-                }
-            """,
-            'PID':     """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #4c97c3;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: lightgrey;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #1985ba;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #43a7cf;
-                }
-            """,
-            'PIDactive':     """
-                QPushButton {
-                    min-width: """ + self.main_button_min_width_str + """;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color: #cc0f50;
-                }
-                QPushButton:!enabled {
-                    color: darkgrey;
-                    background-color: lightgrey;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color: #c70d49;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color: #d4336a;
-                }
-            """,
-            'SV +':     """
-                QPushButton {
-                    min-width: """ + str(self.standard_button_min_width_px) + """px;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size_small + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color:""" + createGradient('#db5785') + """ ;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color:""" + createGradient('#d4336a') + """ ;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color:""" + createGradient('#e480a2') + """ ;
-                                     }
-            """,
-            'SV -':     """
-                QPushButton {
-                    min-width: """ + str(self.standard_button_min_width_px) + """px;
-                    """ + border_modern + """
-                    font-size: """ + self.button_font_size_small + """;
-                    font-weight: bold;
-                    color: white;
-                    background-color:""" + createGradient('#64b7d8') + """ ;
-                }
-                QPushButton:pressed {
-                    color: #EEEEEE;
-                    background-color:""" + createGradient('#43a7cf') + """ ;
-                }
-                QPushButton:hover:!pressed {
-                    color: white;
-                    background-color:""" + createGradient('#85cae1') + """ ;
-                }
-            """
-            }
         # we use this high to dynamically adjust the button size to different font sizes (important for high-dpi displays on Windows)
         self.standard_button_tiny_height:int
         self.standard_button_small_height:int
         self.standard_button_height:int
         if platform.system() == 'Windows':
             default_button_height = QPushButton('Test').sizeHint().height()
-            self.standard_button_tiny_height = int(round(default_button_height * 1.1))
-            self.standard_button_small_height = int(round(default_button_height * 1.5))
-            self.standard_button_height = int(round(default_button_height * 2))
+            self.standard_button_tiny_height = round(default_button_height * 1.1)
+            self.standard_button_small_height = round(default_button_height * 1.5)
+            self.standard_button_height = round(default_button_height * 2)
         else:
             self.standard_button_small_height = QPushButton('Test').sizeHint().height()
-            self.standard_button_tiny_height = int(round(self.standard_button_small_height * 0.8))
-            self.standard_button_height = int(round(self.standard_button_small_height * 1.3))
+            self.standard_button_tiny_height = round(self.standard_button_small_height * 0.8)
+            self.standard_button_height = round(self.standard_button_small_height * 1.3)
 
         #create ON/OFF buttons
 
-        self.buttonONOFF: QPushButton = QPushButton(QApplication.translate('Button', 'ON'))
-        self.buttonONOFF.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.buttonONOFF = QPushButton(QApplication.translate('Button', 'ON'))
         self.buttonONOFF.setToolTip(QApplication.translate('Tooltip', 'Start monitoring'))
-        self.buttonONOFF.setStyleSheet(self.pushbuttonstyles['OFF'])
-        self.buttonONOFF.setGraphicsEffect(self.makeShadow())
-#        self.buttonONOFF.pressed.connect(self.mainButtonPressed)
-#        self.buttonONOFF.released.connect(self.mainButtonReleased)
-        self.buttonONOFF.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.buttonONOFF.setMinimumHeight(self.standard_button_height)
+        self.buttonONOFF.setStyleSheet(push_button_style(bool(self.simulator), 'OFF',
+            min_height=self.main_button_min_height,
+            min_width=self.main_button_min_width,
+            font_size=self.button_font_size,
+            border_radius=self.button_border_radius))
         self.buttonONOFF.clicked.connect(self.qmc.ToggleMonitor)
         if self.app.artisanviewerMode:
             self.buttonONOFF.setVisible(False)
 
         #create START/STOP buttons
-        self.buttonSTARTSTOP: QPushButton = QPushButton(QApplication.translate('Button', 'START'))
-        self.buttonSTARTSTOP.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.buttonSTARTSTOP = QPushButton(QApplication.translate('Button', 'START'))
         self.buttonSTARTSTOP.setToolTip(QApplication.translate('Tooltip', 'Start recording'))
-        self.buttonSTARTSTOP.setStyleSheet(self.pushbuttonstyles['STOP'])
-        self.buttonSTARTSTOP.setGraphicsEffect(self.makeShadow())
-#        self.buttonSTARTSTOP.pressed.connect(self.mainButtonPressed)
-#        self.buttonSTARTSTOP.released.connect(self.mainButtonReleased)
-        self.buttonSTARTSTOP.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-
-        self.buttonSTARTSTOP.setMinimumHeight(self.standard_button_height)
+        self.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.simulator), 'STOP',
+            min_height=self.main_button_min_height,
+            min_width=self.main_button_min_width,
+            font_size=self.button_font_size,
+            border_radius=self.button_border_radius))
         self.buttonSTARTSTOP.clicked.connect(self.qmc.ToggleRecorder)
         if self.app.artisanviewerMode:
             self.buttonSTARTSTOP.setVisible(False)
 
-        #create 1C START, 1C END, 2C START and 2C END buttons
-        self.buttonFCs: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'FC\nSTART'))
-        self.buttonFCs.setToolTip(QApplication.translate('Tooltip', 'First Crack Start'))
-        self.buttonFCs.clicked.connect(self.qmc.mark1Cstart)
-
-        self.buttonFCe: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'FC\nEND'))
-        self.buttonFCe.setToolTip(QApplication.translate('Tooltip', 'First Crack End'))
-        self.buttonFCe.clicked.connect(self.qmc.mark1Cend)
-
-        self.buttonSCs: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'SC\nSTART'))
-        self.buttonSCs.setToolTip(QApplication.translate('Tooltip', 'Second Crack Start'))
-        self.buttonSCs.clicked.connect(self.qmc.mark2Cstart)
-
-        self.buttonSCe: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'SC\nEND'))
-        self.buttonSCe.setToolTip(QApplication.translate('Tooltip', 'Second Crack End'))
-        self.buttonSCe.clicked.connect(self.qmc.mark2Cend)
-
         #create RESET button
-        self.buttonRESET: QPushButton = QPushButton(QApplication.translate('Button', 'RESET'))
-        self.buttonRESET.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonRESET.setStyleSheet(self.pushbuttonstyles['RESET'])
-        self.buttonRESET.setGraphicsEffect(self.makeShadow())
-#        self.buttonRESET.pressed.connect(self.mainButtonPressed)
-#        self.buttonRESET.released.connect(self.mainButtonReleased)
-        self.buttonRESET.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.buttonRESET.setMinimumHeight(self.standard_button_height)
+        self.buttonRESET = QPushButton(QApplication.translate('Button', 'RESET'))
         self.buttonRESET.setToolTip(QApplication.translate('Tooltip', 'Reset'))
+        self.buttonRESET.setStyleSheet(push_button_style(bool(self.simulator), 'RESET',
+            min_height=self.main_button_min_height,
+            min_width=self.main_button_min_width,
+            font_size=self.button_font_size,
+            border_radius=self.button_border_radius))
         self.buttonRESET.clicked.connect(self.qmc.resetButtonAction)
 
+        #create PID control button
+        self.buttonCONTROL = QPushButton(QApplication.translate('Button', 'CONTROL'))
+        self.buttonCONTROL.setStyleSheet(push_button_style(bool(self.simulator), 'PID',
+            min_height=self.main_button_min_height,
+            min_width=self.main_button_min_width,
+            font_size=self.button_font_size,
+            border_radius=self.button_border_radius))
+        self.buttonCONTROL.clicked.connect(self.PIDcontrol)
+
+        buttonCONTROLwidgetLayout = QHBoxLayout()
+        buttonCONTROLwidgetLayout.setSpacing(0)
+        buttonCONTROLwidgetLayout.setContentsMargins(2,0,8,0) # left, top, right, bottom
+        buttonCONTROLwidgetLayout.addWidget(self.buttonCONTROL)
+        self.buttonCONTROLwidget = QWidget()
+        self.buttonCONTROLwidget.setLayout(buttonCONTROLwidgetLayout)
+
+        if self.app.artisanviewerMode:
+            self.buttonCONTROLwidget.setVisible(False)
+
+
+        for button in [self.buttonONOFF, self.buttonSTARTSTOP, self.buttonRESET, self.buttonCONTROL]:
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setGraphicsEffect(self.makeShadow())
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+            button.setMinimumHeight(self.standard_button_height)
+
+
         #create CHARGE button
-        self.buttonCHARGE: AnimatedMajorEventPushButton = AnimatedMajorEventPushButton(QApplication.translate('Button', 'CHARGE'))
+        self.buttonCHARGE = AnimatedMajorEventPushButton(QApplication.translate('Button', 'CHARGE'))
         self.buttonCHARGE.setToolTip(QApplication.translate('Tooltip', 'Charge'))
         self.buttonCHARGE.clicked.connect(self.qmc.markCharge)
 
+        #create 1C START, 1C END, 2C START and 2C END buttons
+        self.buttonFCs = MinorEventPushButton(QApplication.translate('Button', 'FC\nSTART'))
+        self.buttonFCs.setToolTip(QApplication.translate('Tooltip', 'First Crack Start'))
+        self.buttonFCs.clicked.connect(self.qmc.mark1Cstart)
+
+        self.buttonFCe = MinorEventPushButton(QApplication.translate('Button', 'FC\nEND'))
+        self.buttonFCe.setToolTip(QApplication.translate('Tooltip', 'First Crack End'))
+        self.buttonFCe.clicked.connect(self.qmc.mark1Cend)
+
+        self.buttonSCs = MinorEventPushButton(QApplication.translate('Button', 'SC\nSTART'))
+        self.buttonSCs.setToolTip(QApplication.translate('Tooltip', 'Second Crack Start'))
+        self.buttonSCs.clicked.connect(self.qmc.mark2Cstart)
+
+        self.buttonSCe = MinorEventPushButton(QApplication.translate('Button', 'SC\nEND'))
+        self.buttonSCe.setToolTip(QApplication.translate('Tooltip', 'Second Crack End'))
+        self.buttonSCe.clicked.connect(self.qmc.mark2Cend)
+
         #create DROP button
-        self.buttonDROP: MajorEventPushButton = MajorEventPushButton(QApplication.translate('Button', 'DROP'))
+        self.buttonDROP = MajorEventPushButton(QApplication.translate('Button', 'DROP'))
         self.buttonDROP.setToolTip(QApplication.translate('Tooltip', 'Drop'))
         self.buttonDROP.clicked.connect(self.qmc.markDrop)
 
-        #create PID control button
-        self.buttonCONTROL: QPushButton = QPushButton(QApplication.translate('Button', 'CONTROL'))
-        self.buttonCONTROL.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonCONTROL.setStyleSheet(self.pushbuttonstyles['PID'])
-        self.buttonCONTROL.setGraphicsEffect(self.makeShadow())
-#        self.buttonCONTROL.pressed.connect(self.mainButtonPressed)
-#        self.buttonCONTROL.released.connect(self.mainButtonReleased)
-        self.buttonCONTROL.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.buttonCONTROL.setMinimumHeight(self.standard_button_height)
-        self.buttonCONTROL.clicked.connect(self.PIDcontrol)
-        if self.app.artisanviewerMode:
-            self.buttonCONTROL.setVisible(False)
-
         #create EVENT record button
-        self.buttonEVENT: AuxEventPushButton = AuxEventPushButton(QApplication.translate('Button', 'EVENT'))
+        self.buttonEVENT = AuxEventPushButton(QApplication.translate('Button', 'EVENT'))
         self.buttonEVENT.setToolTip(QApplication.translate('Tooltip', 'Event'))
         self.buttonEVENT.clicked.connect(self.qmc.EventRecord_action)
 
+
+
         #create PID+5 button
-        self.buttonSVp5: QPushButton = QPushButton(QApplication.translate('Button', 'SV +5'))
-        self.buttonSVp5.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVp5.setStyleSheet(self.pushbuttonstyles['SV +'])
-        self.buttonSVp5.setMinimumWidth(90)
-        self.buttonSVp5.setMinimumHeight(self.standard_button_height)
+        self.buttonSVp5 = QPushButton(QApplication.translate('Button', 'SV +5'))
         self.buttonSVp5.setToolTip(QApplication.translate('Tooltip', 'Increases the current SV value by 5'))
-        self.buttonSVp5.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #create PID+10 button
-        self.buttonSVp10: QPushButton = QPushButton(QApplication.translate('Button', 'SV +10'))
-        self.buttonSVp10.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVp10.setStyleSheet(self.pushbuttonstyles['SV +'])
-        self.buttonSVp10.setMinimumWidth(90)
-        self.buttonSVp10.setMinimumHeight(self.standard_button_height)
+        self.buttonSVp10 = QPushButton(QApplication.translate('Button', 'SV +10'))
         self.buttonSVp10.setToolTip(QApplication.translate('Tooltip', 'Increases the current SV value by 10'))
-        self.buttonSVp10.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #create PID+20 button
-        self.buttonSVp20: QPushButton = QPushButton(QApplication.translate('Button', 'SV +20'))
-        self.buttonSVp20.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVp20.setStyleSheet(self.pushbuttonstyles['SV +'])
-        self.buttonSVp20.setMinimumWidth(90)
-        self.buttonSVp20.setMinimumHeight(self.standard_button_height)
+        self.buttonSVp20 = QPushButton(QApplication.translate('Button', 'SV +20'))
         self.buttonSVp20.setToolTip(QApplication.translate('Tooltip', 'Increases the current SV value by 20'))
-        self.buttonSVp20.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #create PID-20 button
-        self.buttonSVm20: QPushButton = QPushButton(QApplication.translate('Button', 'SV -20'))
-        self.buttonSVm20.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVm20.setStyleSheet(self.pushbuttonstyles['SV -'])
-        self.buttonSVm20.setMinimumWidth(90)
-        self.buttonSVm20.setMinimumHeight(self.standard_button_height)
+        self.buttonSVm20 = QPushButton(QApplication.translate('Button', 'SV -20'))
         self.buttonSVm20.setToolTip(QApplication.translate('Tooltip', 'Decreases the current SV value by 20'))
-        self.buttonSVm20.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #create PID-10 button
-        self.buttonSVm10: QPushButton = QPushButton(QApplication.translate('Button', 'SV -10'))
-        self.buttonSVm10.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVm10.setStyleSheet(self.pushbuttonstyles['SV -'])
-        self.buttonSVm10.setMinimumWidth(90)
-        self.buttonSVm10.setMinimumHeight(self.standard_button_height)
+        self.buttonSVm10 = QPushButton(QApplication.translate('Button', 'SV -10'))
         self.buttonSVm10.setToolTip(QApplication.translate('Tooltip', 'Decreases the current SV value by 10'))
-        self.buttonSVm10.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #create PID-5 button
-        self.buttonSVm5: QPushButton = QPushButton(QApplication.translate('Button', 'SV -5'))
-        self.buttonSVm5.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.buttonSVm5.setStyleSheet(self.pushbuttonstyles['SV -'])
-        self.buttonSVm5.setMinimumWidth(90)
-        self.buttonSVm5.setMinimumHeight(self.standard_button_height)
+        self.buttonSVm5 = QPushButton(QApplication.translate('Button', 'SV -5'))
         self.buttonSVm5.setToolTip(QApplication.translate('Tooltip', 'Decreases the current SV value by 5'))
-        self.buttonSVm5.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+
+        sv_plus_style = artisan_sv_plus_push_button_style(
+            self.standard_button_min_width_px,
+            self.button_font_size_small,
+            self.button_border_radius)
+        for button in [self.buttonSVp5, self.buttonSVp10, self.buttonSVp20]:
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setStyleSheet(sv_plus_style)
+            button.setMinimumWidth(90)
+#            button.setMinimumHeight(self.standard_button_height)
+            button.setMinimumHeight(self.button_border_radius * 2)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+
+        sv_minus_style = artisan_sv_minus_push_button_style(
+            self.standard_button_min_width_px,
+            self.button_font_size_small,
+            self.button_border_radius)
+        for button in [self.buttonSVm20, self.buttonSVm10, self.buttonSVm5]:
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setStyleSheet(sv_minus_style)
+            button.setMinimumWidth(90)
+#            button.setMinimumHeight(self.standard_button_height)
+            button.setMinimumHeight(self.button_border_radius * 2)
+            button.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
         #HUD button (button_18 was removed)
 
         #create DRY button
-        self.buttonDRY: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'DRY\nEND'))
+        self.buttonDRY = MinorEventPushButton(QApplication.translate('Button', 'DRY\nEND'))
         self.buttonDRY.setToolTip(QApplication.translate('Tooltip', 'Dry End'))
         self.buttonDRY.clicked.connect(self.qmc.markDryEnd)
 
         #create COOLe button
-        self.buttonCOOL: MinorEventPushButton = MinorEventPushButton(QApplication.translate('Button', 'COOL\nEND'))
+        self.buttonCOOL = MinorEventPushButton(QApplication.translate('Button', 'COOL\nEND'))
         self.buttonCOOL.setToolTip(QApplication.translate('Tooltip', 'Cool End'))
         self.buttonCOOL.clicked.connect(self.qmc.markCoolEnd)
 
@@ -3320,18 +3032,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         # NavigationToolbar VMToolbar
         self.ntb: VMToolbar = VMToolbar(self.qmc.canvas, self.main_widget)
-        #self.ntb.setMinimumHeight(50)
 
         #create LCD displays
         #RIGHT COLUMN
         self.lcd1: MyQLCDNumber = MyQLCDNumber() # time
         self.lcd1.setSegmentStyle(QLCDNumber.SegmentStyle.Flat)
         self.lcd1.setMinimumHeight(40)
-        self.lcd1.setMinimumWidth(100)
+        self.lcd1.setMaximumHeight(45)
+        self.lcd1.setMinimumWidth(120)
         self.lcd1.setFrameStyle(QFrame.Shadow.Plain)
+
+        lcd1widgetLayout = QHBoxLayout()
+        lcd1widgetLayout.setSpacing(0)
+        lcd1widgetLayout.setContentsMargins(0,0,0,0) # left, top, right, bottom
+        lcd1widgetLayout.addSpacing(20)
+        lcd1widgetLayout.addWidget(self.lcd1)
+        self.lcd1widget = QWidget()
+        self.lcd1widget.setLayout(lcd1widgetLayout)
+
         # switch superusermode action:
         self.lcd1.clicked.connect(self.superusermodeLeftClicked)
-        self.lcd1.setVisible(False)
+        self.lcd1widget.setVisible(False)
 
         self.lcd2: MyQLCDNumber = self.ArtisanLCD() # Temperature ET
         self.lcd3: MyQLCDNumber = self.ArtisanLCD() # Temperature BT
@@ -3349,14 +3070,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.lcd6.display(zz)
         self.lcd7.display(zz)
 
-        self.lcd1.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['timer'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['timer'])};}}")
-        self.lcd2.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['et'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['et'])};}}")
-        self.lcd3.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['bt'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['bt'])};}}")
-        self.lcd4.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltaet'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltaet'])};}}")
-        self.lcd5.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltabt'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltabt'])};}}")
-        self.lcd6.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-        self.lcd7.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-
         self.lcd1.setToolTip(QApplication.translate('Tooltip', 'Timer'))
         self.lcd2.setToolTip(QApplication.translate('Tooltip', 'ET Temperature'))
         self.lcd3.setToolTip(QApplication.translate('Tooltip', 'BT Temperature'))
@@ -3365,25 +3078,29 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.lcd6.setToolTip(QApplication.translate('Tooltip', 'Value of SV in PID'))
         self.lcd7.setToolTip(QApplication.translate('Tooltip', 'PID power %'))
 
+
+        self.lcd_label_fmt = ('<b>{}</b>' if platform.system() == 'Linux' else '<big><b>{}</b></big>')
+        self.extra_lcd_label_fmt = ('<small><b></small>{}</b>' if platform.system() == 'Linux' else '<b>{}</b>')
+
         #MET
         self.label2:QLabel = QLabel()
         self.label2.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        self.label2.setText(f"<big><b>{QApplication.translate('Label', 'ET')}</b></big>")
+        self.label2.setText(self.lcd_label_fmt.format(QApplication.translate('Label', 'ET')))
         self.setLabelColor(self.label2,self.qmc.palette['et'], self.qmc.ETcurve)
         #BT
         self.label3:QLabel = QLabel()
         self.label3.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        self.label3.setText(f"<big><b>{QApplication.translate('Label', 'BT')}</b></big>")
+        self.label3.setText(self.lcd_label_fmt.format(QApplication.translate('Label', 'BT')))
         self.setLabelColor(self.label3,self.qmc.palette['bt'], self.qmc.BTcurve)
         #DELTA MET
         self.label4:QLabel = QLabel()
         self.label4.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        self.label4.setText(f"{deltaLabelBigPrefix}{QApplication.translate('Label', 'ET')}</b></big>")
+        self.label4.setText(f"{deltaLabelBigPrefix}{self.lcd_label_fmt.format(QApplication.translate('Label', 'ET'))}")
         self.setLabelColor(self.label4,self.qmc.palette['deltaet'], self.qmc.DeltaETflag)
         # DELTA BT
         self.label5:QLabel = QLabel()
         self.label5.setAlignment(Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        self.label5.setText(f"{deltaLabelBigPrefix}{QApplication.translate('Label', 'BT')}</b></big>")
+        self.label5.setText(f"{deltaLabelBigPrefix}{self.lcd_label_fmt.format(QApplication.translate('Label', 'BT'))}")
         self.setLabelColor(self.label5,self.qmc.palette['deltabt'], self.qmc.DeltaBTflag)
         # pid sv
         self.label6:QLabel = QLabel()
@@ -3407,6 +3124,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.extraCurveVisibility2: list[bool] = [True]*self.nLCDS
         self.extraDelta1: list[bool] = [False]*self.nLCDS
         self.extraDelta2: list[bool] = [False]*self.nLCDS
+        self.extraDelta1b: list[bool] = [False]*self.nLCDS # background curves
+        self.extraDelta2b: list[bool] = [False]*self.nLCDS # background curves
         self.extraFill1: list[int] = [0]*self.nLCDS # alpha values 0-100 in % of fill between extra curve and x-axis
         self.extraFill2: list[int] = [0]*self.nLCDS # alpha values 0-100 in % of fill between extra curve and x-axis
         for i in range(self.nLCDS):
@@ -3438,8 +3157,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.extraLCDframe2[i].customContextMenuRequested.connect(self.setTare_slot)
             self.extraLCDframe2[i].left_clicked.connect(self.toggleExtraCurve2)
             self.extraLCDframe2[i].setVisible(False)
-            self.extraLCD1[i].setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-            self.extraLCD2[i].setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
+            self.updateLCDcolor(self.extraLCD1[i], 'sv')
+            self.updateLCDcolor(self.extraLCD2[i], 'sv')
             #configure Labels
             self.extraLCDlabel1[i].setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Preferred)
             self.extraLCDlabel2[i].setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Preferred)
@@ -3455,17 +3174,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         #only leave operational the control button if the device is Fuji PID
         #the SV buttons are activated from the PID control panel
-        self.buttonCONTROL.setVisible(False)
-
-        self.buttonSVp5.setVisible(False)
-        self.buttonSVp10.setVisible(False)
-        self.buttonSVp20.setVisible(False)
-        self.buttonSVm20.setVisible(False)
-        self.buttonSVm10.setVisible(False)
-        self.buttonSVm5.setVisible(False)
+        self.buttonCONTROLwidget.setVisible(False)
 
         #### EVENT MINI EDITOR: View&Edits events without opening roast properties Dlg.
         self.eventlabel: QLabel = QLabel(f"{QApplication.translate('Form Caption', 'Event')} #<b>0 </b>")
+        self.eventlabel.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.eventlabel.setIndent(5)
 
@@ -3477,14 +3190,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.eNumberSpinBox.setMaximumWidth(60)
 
         self.minieventleft: QPushButton = QPushButton('<')
+        self.minieventleft.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.minieventleft.clicked.connect(self.decrEventNumber)
         self.minieventright = QPushButton('>')
+        self.minieventright.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.minieventright.clicked.connect(self.incrEventNumber)
 
         self.lineEvent: QLineEdit = QLineEdit()
-        self.lineEvent.setMinimumWidth(200)
-
-        self.eventlabel.setStyleSheet("background-color:'#bdbdbd';")
 
         self.etypeComboBox: QComboBox = QComboBox()
         self.etypeComboBox.setToolTip(QApplication.translate('Tooltip', 'Type of event'))
@@ -3493,6 +3205,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         #regexvalue = QRegularExpression(r"^100|\d?\d?$") # allow event values 0-100 (%)
         regexvalue: QRegularExpression = QRegularExpression(r'^[1-9][0-9]{1,3}$|^\d$') # allow event values 0-9999
         self.valueEdit: QLineEdit = QLineEdit()
+        self.valueEdit.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.valueEdit.setValidator(QRegularExpressionValidator(regexvalue,self))
         self.valueEdit.setToolTip(QApplication.translate('Tooltip', 'Value of event'))
         self.valueEdit.setMaximumWidth(50)
@@ -3501,6 +3214,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.etimeline: QLineEdit = QLineEdit()
         self.etimeline.setValidator(QRegularExpressionValidator(regextime,self))
         self.etimeline.setMaximumWidth(50)
+        self.etimeline.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         #create EVENT mini button
         self.buttonminiEvent: QPushButton = QPushButton(QApplication.translate('Button', 'Update'))
@@ -3552,96 +3266,38 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         # We set the styles of event buttons assigned to self.lowerbuttondialog here
         # All stylesheet of its children (the actual event buttons) needs to be non-conflicting.
         # Any conflict will turn off merging of parent styles and just rely on the child stylesheet.
+        if platform.system() == 'Windows':
+            button_font_size_small_pt = self.button_font_size_pt
+            button_font_size_small_selected_pt = self.button_font_size_pt + 1
+        else:
+            button_font_size_small_pt = self.button_font_size_pt - 3
+            button_font_size_small_selected_pt = self.button_font_size_pt - 2
         self.lowerbuttondialog.setStyleSheet(
-            artisan_event_button_style.format(
-                min_width=self.standard_button_min_width_px - 6,
-                min_height=self.standard_button_height - 7,
-                padding=3,
-                default_font_size=button_font_size_small_pt,
-                selected_font_size=button_font_size_small_selected_pt))
+            artisan_event_button_style(
+                self.standard_button_min_width_px - 6,
+                self.standard_button_height - 7,
+                3,
+                button_font_size_small_pt,
+                button_font_size_small_selected_pt))
+
 
         #initiate configuration
         self.lowerbuttondialogLayout.addStretch()
-        self.lowerbuttondialogLayout.addWidget(self.buttonCHARGE)
-        self.lowerbuttondialogLayout.addWidget(self.buttonDRY)
-        self.lowerbuttondialogLayout.addWidget(self.buttonFCs)
-        self.lowerbuttondialogLayout.addWidget(self.buttonFCe)
-        self.lowerbuttondialogLayout.addWidget(self.buttonSCs)
-        self.lowerbuttondialogLayout.addWidget(self.buttonSCe)
-        self.lowerbuttondialogLayout.addWidget(self.buttonDROP)
-        self.lowerbuttondialogLayout.addWidget(self.buttonCOOL)
-        self.lowerbuttondialogLayout.addWidget(self.buttonEVENT)
+        for button_widget in [self.buttonCHARGE, self.buttonDRY, self.buttonFCs, self.buttonFCe,
+                self.buttonSCs, self.buttonSCe, self.buttonDROP, self.buttonCOOL, self.buttonEVENT]:
+            self.lowerbuttondialogLayout.addWidget(button_widget) # pyright:ignore[reportUnknownArgumentType] # pyright fails to infer EventPushButton here
         self.lowerbuttondialogLayout.addStretch()
 
-        self.e1buttonbarLayout = QHBoxLayout()
-        self.e1buttonbarLayout.setSpacing(1)
-        self.e1buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e1buttondialog = QFrame()
-        self.e1buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e1buttondialog.setLayout(self.e1buttonbarLayout)
+        def makeButtonbar() -> QFrame:
+            buttonbarLayout = QHBoxLayout()
+            buttonbarLayout.setSpacing(1)
+            buttonbarLayout.setContentsMargins(0, 0, 0, 0)
+            buttonbar = QFrame()
+            buttonbar.setContentsMargins(0, 0, 0, 0)
+            buttonbar.setLayout(buttonbarLayout)
+            return buttonbar
 
-        self.e2buttonbarLayout = QHBoxLayout()
-        self.e2buttonbarLayout.setSpacing(1)
-        self.e2buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e2buttondialog = QFrame()
-        self.e2buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e2buttondialog.setLayout(self.e2buttonbarLayout)
-
-        self.e3buttonbarLayout = QHBoxLayout()
-        self.e3buttonbarLayout.setSpacing(1)
-        self.e3buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e3buttondialog = QFrame()
-        self.e3buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e3buttondialog.setLayout(self.e3buttonbarLayout)
-
-        self.e4buttonbarLayout = QHBoxLayout()
-        self.e4buttonbarLayout.setSpacing(1)
-        self.e4buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e4buttondialog = QFrame()
-        self.e4buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e4buttondialog.setLayout(self.e4buttonbarLayout)
-
-        self.e5buttonbarLayout = QHBoxLayout()
-        self.e5buttonbarLayout.setSpacing(1)
-        self.e5buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e5buttondialog = QFrame()
-        self.e5buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e5buttondialog.setLayout(self.e5buttonbarLayout)
-
-        self.e6buttonbarLayout = QHBoxLayout()
-        self.e6buttonbarLayout.setSpacing(1)
-        self.e6buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e6buttondialog = QFrame()
-        self.e6buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e6buttondialog.setLayout(self.e6buttonbarLayout)
-
-        self.e7buttonbarLayout = QHBoxLayout()
-        self.e7buttonbarLayout.setSpacing(1)
-        self.e7buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e7buttondialog = QFrame()
-        self.e7buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e7buttondialog.setLayout(self.e7buttonbarLayout)
-
-        self.e8buttonbarLayout = QHBoxLayout()
-        self.e8buttonbarLayout.setSpacing(1)
-        self.e8buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e8buttondialog = QFrame()
-        self.e8buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e8buttondialog.setLayout(self.e8buttonbarLayout)
-
-        self.e9buttonbarLayout = QHBoxLayout()
-        self.e9buttonbarLayout.setSpacing(1)
-        self.e9buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e9buttondialog = QFrame()
-        self.e9buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e9buttondialog.setLayout(self.e9buttonbarLayout)
-
-        self.e10buttonbarLayout = QHBoxLayout()
-        self.e10buttonbarLayout.setSpacing(1)
-        self.e10buttonbarLayout.setContentsMargins(0, 0, 0, 0)
-        self.e10buttondialog = QFrame()
-        self.e10buttondialog.setContentsMargins(0, 0, 0, 0)
-        self.e10buttondialog.setLayout(self.e10buttonbarLayout)
+        self.extrabuttonbars:list[QFrame] = [makeButtonbar() for _ in range(self.NUMBER_OF_EXTRABUTTON_ROWS)]
 
         # set the focus on the main widget
         self.main_widget.setFocus()
@@ -3655,7 +3311,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                              self.qmc.mark2Cstart,self.qmc.mark2Cend,self.qmc.markDrop,self.qmc.markCoolEnd,self.qmc.EventRecord]
         # list of buttons that can be controlled via the keyboard
         # RESET -> ON/OFF -> .. -> EVENT (RESET at index 0 is never used)
-        self.keyboardButtonList = [ # this list corresponds to the self.qmc.buttonvisibility, but has additionally the entry for the EVENT button
+        self.keyboardButtonList:list[EventPushButton] = [ # this list corresponds to the self.qmc.buttonvisibility, but has additionally the entry for the EVENT button
             self.buttonCHARGE,  # 0 CHARGE
             self.buttonDRY, # 1 DRY END
             self.buttonFCs,  # 2 FC START
@@ -3697,10 +3353,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.level1frame = QFrame()
         self.level1layout = QHBoxLayout()   # matplotlib toolbox + RESET button + LCD Timer
         self.level1frame.setLayout(self.level1layout)
+        self.level1frame.setContentsMargins(12,0,0,0) # left, top, right, bottom
+        self.level1frame.setFixedHeight(65)
 
         level3layout = QHBoxLayout()   # PID buttons, graph, temperature LCDs
 
         pidbuttonLayout = QVBoxLayout()
+        pidbuttonLayout.setContentsMargins(15,0,5,0) # left, top, right, bottom
+        self.pidbuttonFrame = QFrame()
+        self.pidbuttonFrame.setLayout(pidbuttonLayout)
+        self.pidbuttonFrame.setVisible(False)
 
         EventsLayout = QHBoxLayout()
         EventsLayout.setContentsMargins(1,1,1,1)
@@ -3708,24 +3370,34 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         #EVENT MINIEDITOR layout
         EventsLayout.addWidget(self.eventlabel)
-        EventsLayout.addSpacing(4)
+        EventsLayout.addSpacing(10)
         EventsLayout.addWidget(self.etimeline)
-        EventsLayout.addSpacing(4)
+        EventsLayout.addSpacing(5)
         EventsLayout.addWidget(self.lineEvent)
-        EventsLayout.addSpacing(4)
+        EventsLayout.addSpacing(5)
         EventsLayout.addWidget(self.etypeComboBox)
-        EventsLayout.addSpacing(4)
+        EventsLayout.addSpacing(5)
         EventsLayout.addWidget(self.valueEdit)
-        EventsLayout.addSpacing(4)
-        EventsLayout.addWidget(self.eNumberSpinBox)
-        EventsLayout.addSpacing(4)
+#        EventsLayout.addSpacing(5)
+#        EventsLayout.addWidget(self.eNumberSpinBox) # we don't show it but use it still internally as reference
+        EventsLayout.addSpacing(25)
         EventsLayout.addWidget(self.minieventleft)
+        EventsLayout.addSpacing(2)
         EventsLayout.addWidget(self.minieventright)
-        EventsLayout.addSpacing(4)
+        EventsLayout.addSpacing(20)
         EventsLayout.addWidget(self.buttonminiEvent)
+        EventsLayout.addSpacing(2)
         self.EventsGroupLayout = QGroupBox()
         self.EventsGroupLayout.setLayout(EventsLayout)
         self.EventsGroupLayout.setVisible(False)
+
+
+        self.eventlabel.setObjectName('eventlabel')
+        self.etimeline.setObjectName('etimeline')
+        self.valueEdit.setObjectName('valueEdit')
+        self.minieventleft.setObjectName('minieventleft')
+        self.minieventright.setObjectName('minieventright')
+        self.buttonminiEvent.setObjectName('buttonminiEvent')
 
         LCDlayout = QVBoxLayout()
         LCDlayout.setSpacing(0)
@@ -3786,18 +3458,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         del w
 
         #PID Buttons
+        pidbuttonLayout.addSpacing(50)
         pidbuttonLayout.addWidget(self.buttonSVp20)
         pidbuttonLayout.addWidget(self.buttonSVp10)
         pidbuttonLayout.addWidget(self.buttonSVp5)
         pidbuttonLayout.addWidget(self.buttonSVm5)
         pidbuttonLayout.addWidget(self.buttonSVm10)
         pidbuttonLayout.addWidget(self.buttonSVm20)
+        pidbuttonLayout.addStretch()
 
         # phases LCDs
 
+        self.label_fmt = ('<sub><b>{}</b></sub>' if platform.system() == 'Linux' else '<small><b>{}</b></small>')
+
         # TP
         self.TPlabel: QLabel = QLabel()
-        self.TPlabel.setText('<small><b>' + QApplication.translate('Label', 'TP') + '&raquo;</b></small>')
+        self.TPlabel.setText(self.label_fmt.format(QApplication.translate('Label', 'TP')))
         self.TPlcd = QLCDNumber()
         self.TPlcd.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.TPlcd.customContextMenuRequested.connect(self.PhaseslcdClicked)
@@ -3815,7 +3491,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         # DRY
         self.DRYlabel: QLabel = QLabel()
-        self.DRYlabel.setText('<small><b>&raquo;' + QApplication.translate('Label', 'DRY') + '</b></small>')
+        self.DRYlabel.setText(self.label_fmt.format(QApplication.translate('Label', 'DRY')))
         self.DRYlcd = QLCDNumber()
         self.DRYlcd.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.DRYlcd.customContextMenuRequested.connect(self.PhaseslcdClicked)
@@ -3833,7 +3509,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         # FCs
         self.FCslabel: QLabel = QLabel()
-        self.FCslabel.setText('<small><b>&raquo;' + QApplication.translate('Label', 'FCs') + '</b></small>')
+        self.FCslabel.setText(self.label_fmt.format(QApplication.translate('Label', 'FCs')))
         self.FCslcd = QLCDNumber()
         self.FCslcd.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.FCslcd.customContextMenuRequested.connect(self.PhaseslcdClicked)
@@ -3842,16 +3518,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         # AUC LCD
         self.AUClabel: QLabel = QLabel()
-        self.AUClabel.setText('<small><b>' + QApplication.translate('Label', 'AUC') + '</b></small>')
-        self.AUClcd: QLCDNumber = QLCDNumber()
+        self.AUClabel.setText(self.label_fmt.format(QApplication.translate('Label', 'AUC')))
+        self.AUClcd = QLCDNumber()
         self.AUClcd.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.AUClcd.customContextMenuRequested.connect(self.AUClcdClicked)
         self.AUClcd.display('--')
-        self.AUClcdFrame: QFrame = self.makePhasesLCDbox(self.AUClabel,self.AUClcd)
-#        self.AUClcdFrame.setFrameStyle(QFrame.Shadow.Plain)
+        self.AUClcdFrame = self.makePhasesLCDbox(self.AUClabel,self.AUClcd)
         self.AUClcd.setNumDigits(3)
-        self.AUClcd.setMinimumWidth(65)
-        self.AUClcdFrame.setStyleSheet('QLCDNumber{border-radius:4; border-width: 0; border-color: black; border-style:solid; color: black; background-color: #e6e6e6;}')
 
         AUCLayout = QHBoxLayout()
         AUCLayout.addSpacing(20)
@@ -3864,9 +3537,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.AUCLCD.setLayout(AUCLayout)
         self.AUCLCD.hide()
 
+        self.updateLCDcolors()
 
-        self.phasesLCDs: QFrame = QFrame()
-        self.phasesLCDs.setContentsMargins(0, 0, 0, 0)
+        self.phasesLCDs = QFrame()
+        self.phasesLCDs.setContentsMargins(10, 0, 0, 0) # left, top, right, bottom
         phasesLCDlayout = QHBoxLayout()
         phasesLCDlayout.addWidget(self.TPlcdFrame)
         phasesLCDlayout.addWidget(self.TP2DRYframe)
@@ -3875,29 +3549,47 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         phasesLCDlayout.addWidget(self.FCslcdFrame)
         phasesLCDlayout.setContentsMargins(0, 0, 0, 0)
         phasesLCDlayout.setSpacing(0)
+        phasesLCDlayoutVBox = QVBoxLayout()
+#        phasesLCDlayoutVBox.addStretch()
+#        phasesLCDlayoutVBox.addLayout(phasesLCDlayout)
+#        phasesLCDlayoutVBox.addStretch()
         self.phasesLCDs.setLayout(phasesLCDlayout)
         self.phasesLCDs.hide()
         self.phasesLCDs.setToolTip(QApplication.translate('Tooltip','Phase LCDs: right-click to cycle through TIME, PERCENTAGE and TEMP MODE'))
 
+
+        fullPhasesLCDlayout = QHBoxLayout()
+        fullPhasesLCDlayout.addWidget(self.phasesLCDs)
+        fullPhasesLCDlayout.addWidget(self.AUCLCD)
+        fullPhasesLCDlayout.setContentsMargins(0, 0, 0, 0)
+        fullPhasesLCDlayout.setSpacing(0)
+
+        self.phasesLCDsFrame: QFrame = QFrame()
+        self.phasesLCDsFrame.setContentsMargins(0, 0, 0, 0)
+        phasesLCDlayoutVBox = QVBoxLayout()
+        phasesLCDlayoutVBox.setContentsMargins(0, 0, 0, 0)
+        phasesLCDlayoutVBox.addStretch()
+        phasesLCDlayoutVBox.addLayout(fullPhasesLCDlayout)
+        phasesLCDlayoutVBox.addStretch()
+        self.phasesLCDsFrame.setLayout(phasesLCDlayoutVBox)
+
         #level 1
         self.level1layout.addStretch()
-        self.level1layout.addWidget(self.phasesLCDs)
-        self.level1layout.addWidget(self.AUCLCD)
-        self.level1layout.addSpacing(20)
+        self.level1layout.addWidget(self.phasesLCDsFrame)
+        self.level1layout.addSpacing(50)
         self.level1layout.addWidget(self.buttonRESET)
         self.level1layout.addSpacing(10)
         self.level1layout.addWidget(self.buttonONOFF)
         self.level1layout.addSpacing(10)
         self.level1layout.addWidget(self.buttonSTARTSTOP)
-        self.level1layout.addSpacing(15)
-        self.level1layout.addWidget(self.buttonCONTROL)
-        self.level1layout.addSpacing(10)
-        self.level1layout.addWidget(self.lcd1)
+        self.level1layout.addSpacing(8)
+        self.level1layout.addWidget(self.buttonCONTROLwidget)
+        self.level1layout.addWidget(self.lcd1widget)
         self.level1layout.setSpacing(0)
-        self.level1layout.setContentsMargins(0,7,7,12) # left, top, right, bottom
+        self.level1layout.setContentsMargins(0,5,10,5) # left, top, right, bottom
 
         #level 3
-        level3layout.addLayout(pidbuttonLayout,0)
+        level3layout.addWidget(self.pidbuttonFrame,0)
 
         self.qpc:tphasescanvas|None = None
 
@@ -3907,6 +3599,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.scroller.setWidgetResizable(True)
         self.scroller.setFrameShape(QFrame.Shape.NoFrame)
         self.scroller.setVisible(False)
+        self.scroller.setStyleSheet(scroller_style(self.app.darkmode))
 
         self.splitter: Splitter = Splitter(Qt.Orientation.Vertical)
         self.splitter.addWidget(self.qmc.canvas)
@@ -3929,45 +3622,35 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         level3layout.setContentsMargins(0,0,0,0)
 
         self.extrabuttonsLayout = QVBoxLayout()
-        self.extrabuttonsLayout.setContentsMargins(0,0,0,7)
+        self.extrabuttonsLayout.setContentsMargins(0,7,0,7) # left, top, right, bottom
         self.extrabuttonsLayout.setSpacing(5)
-        self.extrabuttonsLayout.addWidget(self.e1buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e2buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e3buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e4buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e5buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e6buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e7buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e8buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e9buttondialog)
-        self.extrabuttonsLayout.addWidget(self.e10buttondialog)
-
-        self.e1buttondialog.setVisible(False)
-        self.e2buttondialog.setVisible(False)
-        self.e3buttondialog.setVisible(False)
-        self.e4buttondialog.setVisible(False)
-        self.e5buttondialog.setVisible(False)
-        self.e6buttondialog.setVisible(False)
-        self.e7buttondialog.setVisible(False)
-        self.e8buttondialog.setVisible(False)
-        self.e9buttondialog.setVisible(False)
-        self.e10buttondialog.setVisible(False)
+        for buttonbar in self.extrabuttonbars:
+            buttonbar.setVisible(False)
+            self.extrabuttonsLayout.addWidget(buttonbar)
 
         self.extrabuttondialogs = QFrame()
         self.extrabuttondialogs.setLayout(self.extrabuttonsLayout)
         self.extrabuttondialogs.setVisible(False)
 
+        level3layoutFrame = QFrame()
+        level3layoutFrame.setLayout(level3layout)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(level3layoutFrame)
+        self.stack.addWidget(self.dashboard)
+
+        self.setMinimumWidth(950) # use 1080 to prevent overlapping phases LCDs if CONTROL button is shown and AUC lcd
+        self.setMinimumHeight(620)
+
         midleftlayout = QVBoxLayout()
         midleftlayout.setSpacing(0)
         midleftlayout.setContentsMargins(0,0,0,0)
-        midleftlayout.addWidget(self.messagelabel)
-        midleftlayout.addLayout(level3layout)
+        midleftlayout.addWidget(self.stack)
         midleftlayout.addWidget(self.lowerbuttondialog)
         midleftlayout.addWidget(self.extrabuttondialogs)
-
         midleftlayout.addWidget(self.EventsGroupLayout)
 
-        self.slider1:QSlider = self.slider()
+        self.slider1:SliderUnclickable = self.slider()
         self.sliderLCD1:MyQLCDNumber = self.sliderLCD()
         self.sliderLCD1.setStyleSheet(self.sliderLCDstyle(0))
         self.sliderLCD1.display(self.slider1.value())
@@ -3997,7 +3680,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.sliderLCD1.clicked.connect(self.slider1lcdClicked)
         self.sliderLCD1.double_clicked.connect(self.slider1lcdDoubleClicked)
 
-        self.slider2:QSlider = self.slider()
+        self.slider2:SliderUnclickable = self.slider()
         self.sliderLCD2:MyQLCDNumber = self.sliderLCD()
         self.sliderLCD2.setStyleSheet(self.sliderLCDstyle(1))
         self.sliderLCD2.display(self.slider2.value())
@@ -4027,7 +3710,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.sliderLCD2.clicked.connect(self.slider2lcdClicked)
         self.sliderLCD2.double_clicked.connect(self.slider2lcdDoubleClicked)
 
-        self.slider3:QSlider = self.slider()
+        self.slider3:SliderUnclickable = self.slider()
         self.sliderLCD3:MyQLCDNumber = self.sliderLCD()
         self.sliderLCD3.setStyleSheet(self.sliderLCDstyle(2))
         self.sliderLCD3.display(self.slider3.value())
@@ -4057,7 +3740,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.sliderLCD3.clicked.connect(self.slider3lcdClicked)
         self.sliderLCD3.double_clicked.connect(self.slider3lcdDoubleClicked)
 
-        self.slider4:QSlider = self.slider()
+        self.slider4:SliderUnclickable = self.slider()
         self.sliderLCD4:MyQLCDNumber = self.sliderLCD()
         self.sliderLCD4.setStyleSheet(self.sliderLCDstyle(3))
         self.sliderLCD4.display(self.slider4.value())
@@ -4087,7 +3770,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.sliderLCD4.clicked.connect(self.slider4lcdClicked)
         self.sliderLCD4.double_clicked.connect(self.slider4lcdDoubleClicked)
 
-        self.sliderSV:QSlider = self.slider()
+        self.sliderSV:SliderUnclickable = self.slider()
         self.sliderLCDSV:MyQLCDNumber = self.sliderLCD()
         self.sliderLCDSV.setStyleSheet(self.sliderLCDstyle(4))
         self.sliderLCDSV.setNumDigits(3)
@@ -4132,18 +3815,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         sliderGrpSV.setContentsMargins(0,0,0,0)
         sliderGrpSV.addWidget(self.sliderGrpBoxSV)
 
-        self.leftlayout:QHBoxLayout = QHBoxLayout()
+        self.leftlayout = QHBoxLayout()
         self.leftlayout.setSpacing(0)
         self.leftlayout.setContentsMargins(0,0,0,0)
         self.leftlayout.addLayout(self.sliderGrp12)
         self.leftlayout.addLayout(self.sliderGrp34)
         self.leftlayout.addLayout(sliderGrpSV)
 
-        self.sliderFrame:QFrame = QFrame()
+        self.sliderFrame = QFrame()
         self.sliderFrame.setLayout(self.leftlayout)
         self.sliderFrame.setContentsMargins(0,0,0,0)
 
-        self.sliderDock:QDockWidget = QDockWidget()
+        self.sliderDock = QDockWidget()
         self.sliderDock.setObjectName('sliderDock') # object is needed to have saveState() working
 #        self.sliderDock.setWindowTitle(QApplication.translate('Tab','Sliders'))
         self.sliderDock.setWidget(self.sliderFrame)
@@ -4159,22 +3842,50 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.lcdFrame:QFrame = QFrame()
         self.lcdFrame.setLayout(LCDlayout)
         self.lcdFrame.setVisible(False)
-        self.lcdFrame.setContentsMargins(0,0,0,0)
+        self.lcdFrame.setContentsMargins(5,0,10,0) # left top right bottom
         self.lcdFrame.setSizePolicy(QSizePolicy.Policy.Maximum,QSizePolicy.Policy.Expanding) # prevent horizontal expansion (graph might not maximize otherwise)
 
-        self.midlayout:QHBoxLayout = QHBoxLayout()
-#        self.midlayout.addWidget(self.sliderFrame)
-#        self.midlayout.addWidget(self.sliderDock)
+        self.midlayout = QHBoxLayout()
         self.midlayout.addLayout(midleftlayout)
         self.midlayout.addWidget(self.lcdFrame)
         self.midlayout.setSpacing(0)
         self.midlayout.setContentsMargins(0,0,0,0)
 
-        mainlayout:QVBoxLayout = QVBoxLayout(self.main_widget)
+        self.dashboardImageToolButton = QToolButton()
+        self.dashboardImageToolButton.setText('')
+        self.dashboardImageToolButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.dashboardImageToolButton.clicked.connect(self.update_dashboard_background)
+
+        self.exitToolButton = QToolButton()
+        self.exitToolButton.setText('')
+        self.exitToolButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.exitToolButton.clicked.connect(self.exitTriggered)
+
+        self.status_bar = QStatusBar()
+        self.status_bar.setStyleSheet('QStatusBar::item { border: none; }')
+        self.status_bar.addWidget(self.messagelabel)
+        self.status_bar.addPermanentWidget(self.dashboardImageToolButton)
+        self.status_bar.addPermanentWidget(self.exitToolButton)
+
+#        self.line_top = QFrame()
+#        self.line_top.setFrameShape(QFrame.Shape.HLine)
+#        self.line_top.setFrameShadow(QFrame.Shadow.Plain)
+
+        self.line_bottom = QFrame()
+        self.line_bottom.setFrameShape(QFrame.Shape.HLine)
+        self.line_bottom.setFrameShadow(QFrame.Shadow.Plain)
+
+        mainlayout = QVBoxLayout(self.main_widget)
         mainlayout.addWidget(self.level1frame)
+#        mainlayout.addWidget(self.line_top)
         mainlayout.addLayout(self.midlayout)
-        mainlayout.setContentsMargins(0,0,0,0)
+        mainlayout.addWidget(self.line_bottom)
+        mainlayout.addWidget(self.status_bar)
+        mainlayout.setContentsMargins(0,0,0,0) # left, top, right, bottom
         mainlayout.setSpacing(0)
+
+        # remove space between movable separator between dock widgets and central widget
+        self.setStyleSheet('QMainWindow::separator{ width: 0px; height: 0px; margin: -10px; padding: 0px; }')
 
         self.displayonlymenus() # enable/disable menu items as needed
 
@@ -4191,33 +3902,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.editgraphdialog:editGraphDlg|bool|None = None
 
-#        # provide information message to user about sharing settings at start-up
-        if settingsRelocated:
-            string =  QApplication.translate('Message','Welcome to version {0} of Artisan!').format(__version__) + '\n\n'
-            string += QApplication.translate('Message','This is a one time message to inform you about a change in Artisan.') + '\n\n'
-            string += QApplication.translate('Message','If you never run older versions of Artisan you can skip this message, the change does not affect you.') + '  '
-            string += QApplication.translate('Message','Artisan preserves all your configuration settings when you exit so they will automatically be available the next time you start Artisan.') + '  '
-            string += QApplication.translate('Message','Beginning with release v2.0, settings will no longer be automatically shared at start-up with versions before v2.0.') + '\n\n'
-            string += QApplication.translate('Message','Do not worry. Since this is the first time you opened this new version Artisan has already loaded your last used settings.') + '\n\n'
-            string += QApplication.translate('Message',"To share settings between this version and Artisan versions before v2.0 use 'Help>Save Settings' and 'Help>Load Settings'.") + '\n\n'
-            string += QApplication.translate('Message','Enjoy using Artisan, The Artisan Team')
-            QMessageBox.information(self, QApplication.translate('Message','One time message about loading settings at start-up'),string)
-
-        # provide information message to user about ArtisanViewer the first time it is started
+        # provide information message to user about artisanViewer the first time it is started
         if self.artisanviewerFirstStart:
-            string =  QApplication.translate('Message','Welcome to the ArtisanViewer!').format(__version__) + '\n\n'
-            string += QApplication.translate('Message','This is a one time message to introduce you to the ArtisanViewer.') + '\n\n'
-            string += QApplication.translate('Message','The ArtisanViewer opens whenever a copy of Artisan is already running.') + '\n\n'
-            string += QApplication.translate('Message','ArtisanViewer will preserve all your configuration settings when you exit so they will automatically be available the next time you start ArtisanViewer.') + '\n\n'
-            string += QApplication.translate('Message',"Caution, the only way to share settings between Artisan and ArtisanViewer is to explicitly save and load them using 'Help>Save Settings' and 'Help>Load Settings'.") + '\n\n'
-            string += QApplication.translate('Message','Enjoy using ArtisanViewer,') +'\n'
-            string += QApplication.translate('Message','The Artisan Team')
-            QMessageBox.information(self, QApplication.translate('Message','One time message about ArtisanViewer'),string)
+            string =  QApplication.translate('Message','Welcome to the artisanViewer!').format(__version__) + '\n\n'
+            string += QApplication.translate('Message','This is a one time message to introduce you to the artisanViewer.') + '\n\n'
+            string += QApplication.translate('Message','The artisanViewer opens whenever a copy of artisan is already running.') + '\n\n'
+            string += QApplication.translate('Message','artisanViewer will preserve all your configuration settings when you exit so they will automatically be available the next time you start artisanViewer.') + '\n\n'
+            string += QApplication.translate('Message',"Caution, the only way to share settings between artisan and artisanViewer is to explicitly save and load them using 'Help>Save Settings' and 'Help>Load Settings'.") + '\n\n'
+            string += QApplication.translate('Message','Enjoy using artisanViewer,') +'\n'
+            string += QApplication.translate('Message','The artisan team')
+#            QMessageBox.information(self, QApplication.translate('Message','One time message about artisanViewer'),string)
+            artisan_information(self,self, string, QApplication.translate('Message','One time message about artisanViewer'))
             settings.setValue('Mode',self.qmc.mode)  #prevent this popup in case a second instance is started before this first one is closed.
 
-        self.recording_version:str = str(__version__) # saved to and loaded from profiles, indicating the Artisan version that created this profile, will be set to __version__ on RESET
-        self.recording_revision:str = str(__revision__) # saved to and loaded from profiles, indicating the Artisan revision that created this profile, will be set to __revision__ on RESET
-        self.recording_build:str = str(__build__) # saved to and loaded from profiles, indicating the Artisan build that created this profile, will be set to __build__ on RESET
+        self.recording_version:str = __version__ # saved to and loaded from profiles, indicating the artisan version that created this profile, will be set to __version__ on RESET
+        self.recording_revision:str = __revision__ # saved to and loaded from profiles, indicating the artisan revision that created this profile, will be set to __revision__ on RESET
+        self.recording_build:str = __build__ # saved to and loaded from profiles, indicating the artisan build that created this profile, will be set to __build__ on RESET
 
         # we connect the signals
         self.singleShotPhidgetsPulseOFF.connect(self.processSingleShotPhidgetsPulse)
@@ -4249,37 +3949,46 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.santokerSendMessageSignal.connect(self.santokerSendMessage)
         self.kaleidoSendMessageSignal.connect(self.kaleidoSendMessage)
         self.kaleidoSendMessageAwaitSignal.connect(self.kaleidoSendMessageAwait)
-        self.addEventSignal.connect(self.addEventSlot, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.addRawEventSignal.connect(self.addRawEventSlot, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
+        self.orbiterSendMessageSignal.connect(self.orbiterSendMessage)
+        self.sr900SendMessageSignal.connect(self.sr900SendMessage)
+        self.lebrewSendMessageSignal.connect(self.lebrewSendMessage)
+        self.addEventSignal.connect(self.addEventSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.addRawEventSignal.connect(self.addRawEventSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
            # by default the connection type is AutoConnection (If the emitter & receiver are in the same thread, a DirectConnection is used. Otherwise, a QueuedConnection is used.)
            # if the signal is send/receveid in the same thread a direct connection equals to a direct function call, the event is NOT put on the event loop and this not potentially processed delays
            # explicitly specifying QueuedConnection puts the message on the event loop and delays the processing potentially also if running in the same thread as the sender
         self.updateMessageLogSignal.connect(self.updateMessageLog)
         self.updateSerialLogSignal.connect(self.updateSerialLog)
         self.updateErrorLogSignal.connect(self.updateErrorLog)
-        self.establishQuantifiedEventSignal.connect(self.establishQuantifiedEventSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
+        self.establishQuantifiedEventSignal.connect(self.establishQuantifiedEventSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
         self.updateExtraEventButtonsVisibilitySignal.connect(self.update_extraeventbuttons_visibility)
         self.realignButtonsSignal.connect(self.realignbuttons)
-        self.loadAlarmsSignal.connect(self.loadAlarms, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.loadFileSignal.connect(self.loadFileSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.loadPalettesSignal.connect(self.loadPalettesSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.importArtisanURLSignal.connect(self.importArtisanURLSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.comparatorAddProfileURLSignal.connect(self.comparatorAddProfileURLSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.comparatorAddProfileSignal.connect(self.comparatorAddProfileSlot, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
-        self.updateScheduleSignal.connect(self.updateSchedule, type=Qt.ConnectionType.QueuedConnection)  # type: ignore[call-arg]
+        self.loadAlarmsSignal.connect(self.loadAlarms, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.loadFileSignal.connect(self.loadFileSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.loadPalettesSignal.connect(self.loadPalettesSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.importArtisanURLSignal.connect(self.importArtisanURLSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.comparatorAddProfileURLSignal.connect(self.comparatorAddProfileURLSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.comparatorAddProfileSignal.connect(self.comparatorAddProfileSlot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.updateScheduleSignal.connect(self.updateSchedule, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.setTimerColorSignal.connect(self.setTimerColor, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.loadThemeSignal.connect(self.loadThemeFile, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.toggleDashboardSignal.connect(self.dashboard.toggle_dashboard, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.showDashboardSignal.connect(self.dashboard.show_dashboard, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.hideDashboardSignal.connect(self.dashboard.hide_dashboard, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
+        self.loadAndRedrawBackgroundUUIDSignal.connect(self.loadAndRedrawBackgroundUUIDslot, type=Qt.ConnectionType.QueuedConnection)  # Xtype: ignore[call-arg]
 
         self.notificationManager:NotificationManager|None = None
         if not self.app.artisanviewerMode:
             self.notificationManager = NotificationManager()
 
-        if sys.platform.startswith('darwin') and QVersionNumber.fromString(qVersion())[0] < QVersionNumber(6,5,0):
-            # only on macOS we install the eventFilter to catch the signal on switching between light and dark modes
-            self.installEventFilter(self)
+#        if sys.platform.startswith('darwin') and QVersionNumber.fromString(qVersion())[0] < QVersionNumber(6,5,0):
+#            # only on macOS we install the eventFilter to catch the signal on switching between light and dark modes
+#            self.installEventFilter(self)
 
 #PLUS
         self.updatePlusStatusSignal.connect(self.updatePlusStatusSlot)
 
-        QTimer.singleShot(2000,self.donate)
+#        QTimer.singleShot(2000,self.donate)
 
         QTimer.singleShot(0, self.logStartupTime)
         QTimer.singleShot(500, self.updateBadge)
@@ -4289,7 +3998,39 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.zoomOutShortcut = QShortcut(QKeySequence.StandardKey.ZoomOut, self)
         self.zoomOutShortcut.activated.connect(self.zoomOut)
 
-    #
+        # ensure that we can move via tab key between sliders and main event buttons in keyboard modus
+        cw = self.centralWidget()
+        if cw is not None:
+            cw.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+#        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+
+
+    @pyqtSlot(bool)
+    def update_dashboard_background(self, _:bool = False) -> None:
+        if self.dashboard_background_image is None:
+            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Load background image'), ext='Images (*.png *.jpeg *.jpg *.tiff, *.bmp, *.gif, *.webp)')
+            if len(filename) != 0:
+                self.dashboard_background_image = filename
+                QTimer.singleShot(10, self.dashboard.update_background)
+        else:
+            self.dashboard_background_image = None
+            QTimer.singleShot(50, self.dashboard.update_background)
+
+    # checks a builds signature using the public key
+    def app_signature_valid(self) -> bool:
+        try:
+            with open(getResourcePath() + 'artisan_public_key.pem', 'rb') as f:
+                public_key:ed25519.Ed25519PublicKey = cast(ed25519.Ed25519PublicKey, serialization.load_pem_public_key(f.read()))
+                os_name,_,_ = self.get_os()
+                message:bytes = signature_message(__version__, __revision__, os_name)
+                signature:bytes = bytes.fromhex(__signature__)
+                public_key.verify(signature, message)
+                return True
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
+        _log.error('app signature invalid')
+        return False
 
     def create_file_menu(self, ui_mode:UI_MODE) -> QMenu:
         file_menu = QMenu(f"&{QApplication.translate('Menu', 'File')}")
@@ -4343,6 +4084,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         config_menu = QMenu(f"&{QApplication.translate('Menu', 'Config')}")
         if ui_mode in {UI_MODE.EXPERT, UI_MODE.DEFAULT}:
             config_menu.addMenu(self.machineMenu)
+            config_menu.addAction(self.machineNameAction)
         if ui_mode is UI_MODE.EXPERT:
             config_menu.addAction(self.deviceAction)
             config_menu.addAction(self.commportAction)
@@ -4356,7 +4098,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             config_menu.addAction(self.alarmAction)
             config_menu.addSeparator()
             config_menu.addAction(self.phasesGraphAction)
-            config_menu.addAction(self.StatisticsAction)
+            if ui_mode is UI_MODE.EXPERT:
+                config_menu.addAction(self.StatisticsAction)
             config_menu.addAction(self.WindowconfigAction)
         config_menu.addSeparator()
         if ui_mode is UI_MODE.EXPERT:
@@ -4368,7 +4111,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             config_menu.addAction(self.batchAction)
             config_menu.addSeparator()
             config_menu.addMenu(self.temperatureConfMenu)
-        config_menu.addMenu(self.languageMenu)
+        if ui_mode is not UI_MODE.PRODUCTION:
+            config_menu.addMenu(self.languageMenu)
         # the UI mode selector should always be present
         config_menu.addSeparator()
         config_menu.addMenu(self.UIModeMenu)
@@ -4443,7 +4187,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             help_menu.addAction(self.messageAction)
             help_menu.addAction(self.serialAction)
             help_menu.addAction(self.platformAction)
-        if ui_mode in {UI_MODE.EXPERT, UI_MODE.DEFAULT}:
             help_menu.addSeparator()
             help_menu.addAction(self.loadSettingsAction)
             help_menu.addMenu(self.openRecentSettingMenu)
@@ -4471,8 +4214,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.ConfMenu = self.create_config_menu(ui_mode)
             menuBar.addMenu(self.ConfMenu)
             # Tools menu
-            self.ToolkitMenu = self.create_tools_menu(ui_mode)
-            menuBar.addMenu(self.ToolkitMenu)
+            if ui_mode in {UI_MODE.EXPERT, UI_MODE.DEFAULT}: # no Tools menu in Production mode
+                self.ToolkitMenu = self.create_tools_menu(ui_mode)
+                menuBar.addMenu(self.ToolkitMenu)
             # View menu
             self.viewMenu = self.create_view_menu(ui_mode)
             menuBar.addMenu(self.viewMenu)
@@ -4481,7 +4225,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             menuBar.addMenu(self.helpMenu)
 
     def set_toolbar(self, ui_mode:UI_MODE) -> None:
-        if ui_mode is UI_MODE.EXPERT:
+        if ui_mode is UI_MODE.EXPERT and not self.dashboard.dashboard_active():
             self.ntb.add_toolbar_lines_configuration()
         else:
             self.ntb.remove_toolbar_lines_configuration()
@@ -4492,19 +4236,45 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def setProductionMode(self, _:bool = False) -> None:
         if self.ui_mode is not UI_MODE.PRODUCTION:
             self.set_ui_mode(UI_MODE.PRODUCTION)
+            self.dashboard.update_dashboard()
+        else:
+            self.productionModeAction.setChecked(True)
     @pyqtSlot()
     @pyqtSlot(bool)
     def setDefaultMode(self, _:bool = False) -> None:
         if self.ui_mode is not UI_MODE.DEFAULT:
             self.set_ui_mode(UI_MODE.DEFAULT)
+            self.dashboard.update_dashboard()
+        else:
+            self.defaultModeAction.setChecked(True)
     @pyqtSlot()
     @pyqtSlot(bool)
     def setExpertMode(self, _:bool = False) -> None:
         if self.ui_mode is not UI_MODE.EXPERT:
             self.set_ui_mode(UI_MODE.EXPERT)
+            self.dashboard.update_dashboard()
+        else:
+            self.expertModeAction.setChecked(True)
+
+    def inProductionMode(self) -> bool:
+        return self.ui_mode is UI_MODE.PRODUCTION
+    def inDefaultMode(self) -> bool:
+        return self.ui_mode is UI_MODE.DEFAULT
+    def inExpertMode(self) -> bool:
+        return self.ui_mode is UI_MODE.EXPERT
+
+    def announce_current_ui_mode(self) -> None:
+        if self.ui_mode is UI_MODE.PRODUCTION:
+            mode_name = QApplication.translate('Menu', 'Production')
+        elif self.ui_mode is UI_MODE.EXPERT:
+            mode_name = QApplication.translate('Menu', 'Expert')
+        else:
+            mode_name = QApplication.translate('Menu', 'Standard')
+        self.sendmessageSignal.emit(
+            f"{QApplication.translate('Menu', 'Mode')}: {mode_name}",True,None)
 
     # configures apps UI for different usage scenario by adjusting menus, dialogs, and shortcuts
-    def set_ui_mode(self, ui_mode:UI_MODE) -> None:
+    def set_ui_mode(self, ui_mode:UI_MODE, announce:bool = True) -> None:
         self.ui_mode = ui_mode
         self.productionModeAction.setChecked(ui_mode is UI_MODE.PRODUCTION)
         self.defaultModeAction.setChecked(ui_mode is UI_MODE.DEFAULT)
@@ -4513,8 +4283,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.set_menu(ui_mode)
         # configure toolbar
         self.set_toolbar(ui_mode)
+        if announce:
+            # send message
+            self.announce_current_ui_mode()
 
-    #
 
     def establish_phasescanvas(self) -> None:
         if self.qpc is None:
@@ -4565,13 +4337,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.custom_scale_names.append(name)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
+        # we update the names of scales on the LargeScaleLCDs
+        self.updateScale1name()
+        self.updateScale2name()
 
     def getScaleName(self, scale_device:'ScaleSpec') -> str:
         custom_name = self.get_custom_scale_name(scale_device[1])
         return custom_name or scale_device[0]
 
     # today is expected to be w.r.t. local timezone
-    def scheduledItemsfilter(self, today:datetime.date, item:plus.schedule.ScheduledItem, hidden:bool = False) -> bool:
+    def scheduledItemsfilter(self, today:datetime.date, item:'plus_schedule.ScheduledItem', hidden:bool = False) -> bool:
         # if user filter is active only items not for a specific user or for the current user (if available) are listed
         # if machine filter is active only items not for a specific machine or for the current machine setup are listed in case a current machine is set
         return ((not self.schedule_visible_filter or not hidden) and
@@ -4582,12 +4357,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         item.machine.strip() == self.qmc.roastertype_setup.strip())))
 
     def updateBadge(self, count:int|None = None) -> None:
-        if self.schedule_window is None:
-            item_count = (plus.schedule.ScheduleWindow.openScheduleItemsCount(self) if count is None else count)
-            plus.schedule.ScheduleWindow.setAppBadge(item_count)
+        if self.plus_account is not None and self.schedule_window is None: # if schedule_window is open it will itself update the app badge
+            # only if connected to plus
+            import plus.schedule as plus_schedule
+            item_count = (plus_schedule.ScheduleWindow.openScheduleItemsCount(self) if count is None else count)
+            plus_schedule.ScheduleWindow.setAppBadge(item_count)
 
     def blockTicks(self) -> int:
-        return max(1, int(round(self.sampling_seconds_to_block_quantifiction / (self.qmc.delay / 1000))) + 1)
+        return max(1, round(self.sampling_seconds_to_block_quantifiction / (self.qmc.delay / 1000)) + 1)
 
     def setSamplingRate(self, rate:int) -> None:
         self.qmc.delay = max(self.qmc.min_delay, rate)
@@ -4633,16 +4410,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
 
     # timer_color one of "timer" (black), "slowcoolingtimer" (red), "rstimer" (blue)
+    @pyqtSlot(str)
     def setTimerColor(self, timer_color:str) -> None:
-        self.lcd1.setStyleSheet(f'QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF[timer_color])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB[timer_color])};}}')
+        self.updateLCDcolor(self.lcd1, timer_color)
         self.qmc.setTimerLargeLCDcolorSignal.emit(self.lcdpaletteF[timer_color], self.lcdpaletteB[timer_color])
-        # HACK: PID/CONTROL button changes shape/shadow on setTimerColor() as triggered by RESET
-        # there reason remains unclear
-        # the following prevents this
-        try:
-            self.buttonCONTROL.setStyleSheet(self.buttonCONTROL.styleSheet())
-        except Exception:  # pylint: disable=broad-except
-            pass
 
     @override
     def mousePressEvent(self, a0:'QMouseEvent|None') -> None:
@@ -4692,9 +4463,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def updateSchedule(self) -> None:
         if self.schedule_window is None:
             # schedule window is closed
-            item_count:int = plus.schedule.ScheduleWindow.openScheduleItemsCount(self)
+            import plus.schedule as plus_schedule
+            item_count:int = plus_schedule.ScheduleWindow.openScheduleItemsCount(self)
             if self.scheduler_auto_open:
-                if item_count > 0 and plus.controller.is_connected():
+                if item_count > 0 and plus_controller.is_connected():
                     # if plus is connected and there are open schedule items, we open the scheduler window automatically
                     self.schedule(True)
                 elif item_count == 0:
@@ -4734,15 +4506,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     @pyqtSlot()
     def toggleBTlcdCurve(self) -> None:
+        modifiers = QApplication.keyboardModifiers()
         if self.qmc.swaplcds:
-            self.toggleETCurve()
+            if modifiers == Qt.KeyboardModifier.AltModifier:
+                self.toggleETBackgroundCurve()
+            else:
+                self.toggleETCurve()
+        elif modifiers == Qt.KeyboardModifier.AltModifier:
+            self.toggleBTBackgroundCurve()
         else:
             self.toggleBTCurve()
 
     @pyqtSlot()
     def toggleETlcdCurve(self) -> None:
+        modifiers = QApplication.keyboardModifiers()
         if self.qmc.swaplcds:
-            self.toggleBTCurve()
+            if modifiers == Qt.KeyboardModifier.AltModifier:
+                self.toggleBTBackgroundCurve()
+            else:
+                self.toggleBTCurve()
+        elif modifiers == Qt.KeyboardModifier.AltModifier:
+            self.toggleETBackgroundCurve()
         else:
             self.toggleETCurve()
 
@@ -4767,19 +4551,57 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.redraw_keep_view(recomputeAllDeltas=False)
         self.setLabelColor(self.label2,self.qmc.palette['et'], self.qmc.ETcurve)
 
+    def toggleETBackgroundCurve(self) -> None:
+        if self.qmc.backgroundprofile is not None and self.qmc.background:
+            self.qmc.backgroundETcurve = not self.qmc.backgroundETcurve
+            self.qmc.l_annotations_dict = {}
+            self.qmc.redraw_keep_view(recomputeAllDeltas=False)
+
+    def toggleBTBackgroundCurve(self) -> None:
+        if self.qmc.backgroundprofile is not None and self.qmc.background:
+            self.qmc.backgroundBTcurve = not self.qmc.backgroundBTcurve
+            self.qmc.l_annotations_dict = {}
+            self.qmc.redraw_keep_view(recomputeAllDeltas=False)
+
     @pyqtSlot()
     def toggleDeltaETlcdCurve(self) -> None:
+        modifiers = QApplication.keyboardModifiers()
         if self.qmc.swapdeltalcds:
-            self.toggleDeltaBTCurve()
+            if modifiers == Qt.KeyboardModifier.AltModifier:
+                self.toggleBackgroundDeltaBTCurve()
+            else:
+                self.toggleDeltaBTCurve()
+        elif modifiers == Qt.KeyboardModifier.AltModifier:
+            self.toggleBackgroundDeltaETCurve()
         else:
             self.toggleDeltaETCurve()
 
     @pyqtSlot()
     def toggleDeltaBTlcdCurve(self) -> None:
+        modifiers = QApplication.keyboardModifiers()
         if self.qmc.swapdeltalcds:
-            self.toggleDeltaETCurve()
+            if modifiers == Qt.KeyboardModifier.AltModifier:
+                self.toggleBackgroundDeltaETCurve()
+            else:
+                self.toggleDeltaETCurve()
+        elif modifiers == Qt.KeyboardModifier.AltModifier:
+            self.toggleBackgroundDeltaBTCurve()
         else:
             self.toggleDeltaBTCurve()
+
+    def toggleBackgroundDeltaETCurve(self) -> None:
+        if self.qmc.backgroundprofile is not None and self.qmc.background:
+            twoAxis_before = self.qmc.twoAxisMode()
+            self.qmc.DeltaETBflag = not self.qmc.DeltaETBflag
+            twoAxis_after = self.qmc.twoAxisMode()
+            self.qmc.redraw_keep_view(recomputeAllDeltas=False, forceRenewAxis=twoAxis_before != twoAxis_after)
+
+    def toggleBackgroundDeltaBTCurve(self) -> None:
+        if self.qmc.backgroundprofile is not None and self.qmc.background:
+            twoAxis_before = self.qmc.twoAxisMode()
+            self.qmc.DeltaBTBflag = not self.qmc.DeltaBTBflag
+            twoAxis_after = self.qmc.twoAxisMode()
+            self.qmc.redraw_keep_view(recomputeAllDeltas=False, forceRenewAxis=twoAxis_before != twoAxis_after)
 
     def toggleDeltaETCurve(self) -> None:
         if len(self.qmc.delta1) > 5:
@@ -4864,7 +4686,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         # message["X-Uniform-Type-Identifier"] = "com.apple.mail-draft"
         message.attach(
             MIMEText(
-                f"Please find attached the log files written by Artisan!\nPlease forward this email to {message['To']}\n--\n",
+                f"Please find attached the log files written by artisan!\nPlease forward this email to {message['To']}\n--\n",
                 'plain',
             )
         )
@@ -4925,7 +4747,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     def updateWindowTitle(self) -> None:
         try:
-            appTitle = f'{(application_viewer_name if self.app.artisanviewerMode else application_name)} {str(__version__)}'
+            appTitle = f'{(application_viewer_name.lower() if self.app.artisanviewerMode else application_name.lower())} {__version__}'
             dirtySign = '* ' if self.qmc.safesaveflag else ''
             if self.simulator is not None and self.simulatorpath:
                 # simulator running
@@ -4938,61 +4760,58 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 if self.comparator is None and not self.qmc.designerflag and not self.qmc.wheelflag and self.qmc.ax is not None:
                     self.setWindowFilePath(self.curFile)
             # no profile loaded
-            elif __release_sponsor_name__ != '': # pyright:ignore[reportUnnecessaryComparison]
-                self.setWindowTitle(f"{dirtySign}{appTitle} – {__release_sponsor_name__} ({QApplication.translate('About','Release Sponsor')})")
-                self.setWindowFilePath('')
             else:
                 self.setWindowTitle(f'{dirtySign}{appTitle}')
                 self.setWindowFilePath('')
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
-    @staticmethod
-    def resetDonateCounter() -> None:
-        settings = QSettings()
-        settings.setValue('lastdonationpopup',int(libtime.time()))
-        settings.setValue('starts',0)
-        settings.sync()
-        if settings.status() != QSettings.Status.NoError:
-            _log.error('Failed to save lastdonationpopup settings')
+#    @staticmethod
+#    def resetDonateCounter() -> None:
+#        settings = QSettings()
+#        settings.setValue('lastdonationpopup',int(libtime.time()))
+#        settings.setValue('starts',0)
+#        settings.sync()
+#        if settings.status() != QSettings.Status.NoError:
+#            _log.error('Failed to save lastdonationpopup settings')
 
     @pyqtSlot()
     def logStartupTime(self) -> None: # pylint: disable=no-self-use # used as slot
         _log.info('MODE: startup time: %.2f', libtime.process_time() - startup_time)
 
-    @pyqtSlot()
-    def donate(self) -> None:
-        try:
-            everytime = 4*30*24*60*60 # 4 month in seconds
-            everystarts = 30 # number of recordings
-            starts = None
-            lastdonationpopup = None
-            settings = QSettings()
-            if settings.contains('starts'):
-                starts = toInt(settings.value('starts'))
-            if settings.contains('lastdonationpopup'):
-                lastdonationpopup = toInt(settings.value('lastdonationpopup'))
-            now = int(libtime.time())
-            if not(settings.status() == QSettings.Status.NoError and
-                    lastdonationpopup is not None and
-                    starts is not None and
-                    (now >= lastdonationpopup > now-everytime) and
-                    0 <= starts < everystarts):
-#                message = QApplication.translate('Message', 'Artisan is free to use!<br><br>To keep it free and current please support us<br><br><a href="{0}">{0}</a><br><br>and book<br><br><a href="{1}">{1}</a><br><br>to suppress this dialog')
-#                message = message.format('https://artisan-scope.org/donate/', 'https://artisan.plus')
-                message = QApplication.translate('Message', 'Artisan is free to use!\n\nTo keep it free and current please support us with your donation and subscribe to artisan.plus to suppress this dialog!')
-                donate_message_box = QMessageBox()
-                donate_message_box.setText(message)
-                donate_message_box.setIcon(QMessageBox.Icon.Information)
-                donate_message_box.setModal(True)
-                donate_message_box.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Ok)
-                donate_message_box.setDefaultButton(QMessageBox.StandardButton.Ok)
-                res = donate_message_box.exec()
-                if res == QMessageBox.StandardButton.Ok:
-                    QDesktopServices.openUrl(QUrl('https://artisan-scope.org/donate/', QUrl.ParsingMode.TolerantMode))
-                self.resetDonateCounter()
-        except Exception as e: # pylint: disable=broad-except
-            _log.exception(e)
+#    @pyqtSlot()
+#    def donate(self) -> None:
+#        try:
+#            everytime = 4*30*24*60*60 # 4 month in seconds
+#            everystarts = 30 # number of recordings
+#            starts = None
+#            lastdonationpopup = None
+#            settings = QSettings()
+#            if settings.contains('starts'):
+#                starts = toInt(settings.value('starts'))
+#            if settings.contains('lastdonationpopup'):
+#                lastdonationpopup = toInt(settings.value('lastdonationpopup'))
+#            now = int(libtime.time())
+#            if not(settings.status() == QSettings.Status.NoError and
+#                    lastdonationpopup is not None and
+#                    starts is not None and
+#                    (now >= lastdonationpopup > now-everytime) and
+#                    0 <= starts < everystarts):
+##                message = QApplication.translate('Message', 'artisan is free to use!<br><br>To keep it free and current please support us<br><br><a href="{0}">{0}</a><br><br>and book<br><br><a href="{1}">{1}</a><br><br>to suppress this dialog')
+##                message = message.format('https://artisan-scope.org/donate/', 'https://artisan.plus')
+#                message = QApplication.translate('Message', 'artisan is free to use!\n\nTo keep it free and current please support us with your donation and subscribe to the artisan platform to suppress this dialog!')
+#                donate_message_box = QMessageBox()
+#                donate_message_box.setText(message)
+#                donate_message_box.setIcon(QMessageBox.Icon.Information)
+#                donate_message_box.setModal(True)
+#                donate_message_box.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Ok)
+#                donate_message_box.setDefaultButton(QMessageBox.StandardButton.Ok)
+#                res = donate_message_box.exec()
+#                if res == QMessageBox.StandardButton.Ok:
+#                    QDesktopServices.openUrl(QUrl('https://artisan-scope.org/donate/', QUrl.ParsingMode.TolerantMode)) # zuban:ignore[unreachable]
+#                self.resetDonateCounter()
+#        except Exception as e: # pylint: disable=broad-except
+#            _log.exception(e)
 
     @pyqtSlot(str)
     def setCanvasColor(self, c:str) -> None: # pylint: disable=no-self-use # used as slot
@@ -5046,7 +4865,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 urls = mimeData.urls()
                 try:
                     if urls and len(urls)>0:
-                        self.app.open_url(urls[0])
+                        if self.dashboard.dashboard_active():
+                            filename = urls[0].toLocalFile()
+                            valid_image = False
+                            if self.inExpertMode():
+                                # changing dashboard background images only in Expert mode
+                                try:
+                                    from PIL import Image
+                                    img = Image.open(filename)
+                                    img_format = img.format
+                                    if img_format is not None and img_format.lower() in {'png', 'jpg', 'jpeg', 'tiff', 'bmp', 'gif', 'webp'}:
+                                        valid_image = True
+                                except Exception: # pylint: disable=broad-except
+                                    pass
+                            if valid_image:
+                                self.dashboard_background_image = filename
+                                QTimer.singleShot(10, self.dashboard.update_background)
+                            else:
+                                # allow dragging an .alog file while dashboard is shown
+                                self.app.open_url(urls[0])
+                        else:
+                            self.app.open_url(urls[0])
                     if self.comparator is not None:
                         for url in urls[0:]:
                             self.app.open_url(url)
@@ -5086,8 +4925,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             sign = '+'
             fit = fit[::-1]
             try:
-                for i, fiti in enumerate(fit): # type:ignore[reportArgumentType, unused-ignore] # pyright falsely reports since numpy 2.1: Argument of type "Unknown | None" cannot be assigned to parameter "iterable" of type "Iterable
-                    v = abs(fiti)
+                for i, fiti in enumerate(fit):
+                    v = float(abs(fiti))
                     if round(v,3) != 0.0:
                         if i == 0:
                             s = f'{v:.4f}'
@@ -5100,7 +4939,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 s = f' {sign} {s}'
                             s = f'x^{i}{s}' if v == 1 else f'{v:.4f}*x^{i}{s}'
                         s = s.rstrip('0').rstrip('.')
-                        sign = '-' if fiti < 0 else '+'
+                        sign = '-' if float(fiti) < 0 else '+'
                 if sign == '-':
                     s = sign + s
             except Exception as e: # pylint: disable=broad-except
@@ -5119,9 +4958,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     return r
                 if cellWidget is not None:
                     cellWidgetLayout = cellWidget.layout()
-                if cellWidgetLayout is not None and isinstance(widget, QWidget): # pyrefly: ignore[invalid-argument]
+                if cellWidgetLayout is not None and isinstance(widget, QWidget):
                     cw:QWidget = widget
-                    if cellWidgetLayout.indexOf(cw) > -1: # ty: ignore[no-matching-overload]
+                    if cellWidgetLayout.indexOf(cw) > -1:
                         return r
         return None
 
@@ -5137,16 +4976,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     return c
                 if cellWidget is not None:
                     cellWidgetLayout = cellWidget.layout()
-                if cellWidgetLayout is not None and isinstance(widget, QWidget): # pyrefly: ignore[invalid-argument]
+                if cellWidgetLayout is not None and isinstance(widget, QWidget):
                     cw:QWidget = widget
-                    if cellWidgetLayout.indexOf(cw) > -1: # ty: ignore[no-matching-overload]
+                    if cellWidgetLayout.indexOf(cw) > -1:
                         return c
         return None
 
     @pyqtSlot()
     def redraw_action(self) -> None:
         try:
-            self.qmc.redraw(False,False)
+            if not self.qmc.flagon and self.qmc.statssummary and len(self.qmc.timex) > 3:
+                self.qmc.redraw(False,False)
         except Exception: # pylint: disable=broad-except
             # self.qmc might not be defined yet
             pass
@@ -5156,9 +4996,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @staticmethod
     def QColorBrightness(c:QColor) -> float:
         r,g,b,_ = c.getRgb()
-        if r is not None and g is not None and b is not None:
-            return ((r*299) + (g*587) + (b*114)) / 1000
-        return 127
+        return ((r*299) + (g*587) + (b*114)) / 1000
 
     # this is important to have . as decimal separator independent of the systems locale
     # dec: number of decimals
@@ -5168,14 +5006,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         validator.setLocale(QLocale.c())
         validator.setNotation(QDoubleValidator.Notation.StandardNotation)
         return validator
-
-#    @pyqtSlot()
-#    def mainButtonPressed(self):
-#        self.sender().setGraphicsEffect(self.makeShadow(strong=True))
-#
-#    @pyqtSlot()
-#    def mainButtonReleased(self):
-#        self.sender().setGraphicsEffect(self.makeShadow())
 
     @pyqtSlot(QPoint)
     def setTareET(self,_:QPoint) -> None:
@@ -5241,65 +5071,56 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.updatePlusStatus()
 
     def updatePlusStatus(self,ntb:VMToolbar|None = None) -> None:
+
+        def get_subscription_icon_state(icon_prefix:str, paid_until:datetime.datetime|None, rlimit:float, used:float, default_postfix:str) -> str:
+            icon_postfix = default_postfix
+            if paid_until is not None:
+                remaining_days = (paid_until.date() - datetime.datetime.now(datetime.UTC).date()).days
+                if remaining_days <= 0:
+                    icon_postfix = '-off'
+                elif remaining_days < 31:
+                    icon_postfix = '-low'
+                if rlimit > 0:
+                    percent_used = used/(rlimit/100)
+                    if percent_used >= 100:
+                        icon_postfix = '-off'
+                    elif percent_used >= 90:
+                        icon_postfix = '-low'
+            return f'{icon_prefix}{icon_postfix}'
+
+        def get_subscription_icon(plus_subscription:str|None, paid_until:datetime.datetime|None, rlimit:float, used:float, connected:bool) -> str|None:
+            if plus_subscription in {'HOME', 'PRO', 'MAX'}:
+                return get_subscription_icon_state(f'plus-{plus_subscription.lower()}', paid_until, rlimit, used, ('' if connected else '-on'))
+            return None
+
+
         if ntb is None:
             ntb = self.ntb
         try:
             subscription_icon = None
             if self.plus_account is not None:
-                if plus.controller.is_connected():
+                connected = plus_controller.is_connected()
+                subscription_icon = get_subscription_icon(self.plus_subscription, self.plus_paidUntil, self.plus_rlimit, self.plus_used, connected)
+                if connected:
                     if self.editgraphdialog is False:
                         # syncing from server in progress
                         plus_icon = 'plus-dirty'
-                        tooltip = QApplication.translate('Tooltip', 'Syncing with artisan.plus')
-                    elif plus.controller.is_synced():
+                        tooltip = QApplication.translate('Tooltip', 'Syncing with the artisan platform')
+                    elif plus_controller.is_synced():
                         plus_icon = 'plus-connected'
-                        tooltip = QApplication.translate('Tooltip', 'Disconnect artisan.plus')
+                        tooltip = QApplication.translate('Tooltip', 'Disconnect from the artisan platform')
                     else:
                         plus_icon = 'plus-unsynced'
-                        tooltip = QApplication.translate('Tooltip', 'Upload to artisan.plus')
-                    if self.plus_subscription == 'HOME':
-                        subscription_icon = 'plus-home'
-                        if self.plus_paidUntil is not None:
-                            remaining_days = (self.plus_paidUntil.date() - datetime.datetime.now(datetime.UTC).date()).days # ty:ignore
-                            if remaining_days <= 0:
-                                subscription_icon = 'plus-home-off'
-                            elif remaining_days < 31:
-                                subscription_icon = 'plus-home-low'
-                            if self.plus_rlimit > 0:
-                                percent_used = self.plus_used/(self.plus_rlimit/100)
-                                if percent_used >= 100:
-                                    subscription_icon = 'plus-home-off'
-                                elif percent_used >= 90:
-                                    subscription_icon = 'plus-home-low'
-                    elif self.plus_subscription == 'PRO':
-                        subscription_icon = 'plus-pro'
-                        if self.plus_paidUntil is not None:
-                            remaining_days = (self.plus_paidUntil.date() - datetime.datetime.now(datetime.UTC).date()).days # ty:ignore
-                            if remaining_days <= 0:
-                                subscription_icon = 'plus-pro-off'
-                            elif remaining_days < 31:
-                                subscription_icon = 'plus-pro-low'
-                            if self.plus_rlimit > 0:
-                                percent_used = self.plus_used/(self.plus_rlimit/100)
-                                if percent_used >= 100:
-                                    subscription_icon = 'plus-pro-off'
-                                elif percent_used >= 90:
-                                    subscription_icon = 'plus-pro-low'
+                        tooltip = QApplication.translate('Tooltip', 'Upload to the artisan platform')
                 else:
                     plus_icon = 'plus-on'
-                    tooltip = QApplication.translate('Tooltip', 'Disconnect artisan.plus')
+                    tooltip = QApplication.translate('Tooltip', 'Disconnect from the artisan platform')
             else:
                 plus_icon = 'plus-off'
-                tooltip = QApplication.translate('Tooltip', 'Connect artisan.plus')
-            if svgsupport:
-                plus_icon += '.svg'
-            else:
-                plus_icon += '.png'
+                tooltip = QApplication.translate('Plus', 'Sign in to your artisan account')
+            plus_icon += '.svg'
             if subscription_icon is not None:
-                if svgsupport:
-                    subscription_icon += '.svg'
-                else:
-                    subscription_icon += '.png'
+                subscription_icon += '.svg'
             if len(ntb.actions()) > 0: # pyright:ignore[reportUnknownArgumentType]
                 a = ntb.actions()[0] # the plus action is the first one
                 a.setIcon(ntb._icon(plus_icon)) # pylint: disable=protected-access
@@ -5324,11 +5145,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(int,int,str,str)
     def processSingleShotPhidgetsPulse(self, channel:int, millis:int, fct:str, serial:str|None = None) -> None:
         if fct == 'OUTsetPWM':
-            QTimer.singleShot(int(round(millis)),lambda : self.ser.phidgetOUTsetPWM(channel,0,serial))
+            QTimer.singleShot(round(millis),lambda : self.ser.phidgetOUTsetPWM(channel,0,serial))
         elif fct == 'OUTsetPWMhub':
-            QTimer.singleShot(int(round(millis)),lambda : self.ser.phidgetOUTsetPWMhub(channel,0,serial))
+            QTimer.singleShot(round(millis),lambda : self.ser.phidgetOUTsetPWMhub(channel,0,serial))
         elif fct == 'BinaryOUTset':
-            QTimer.singleShot(int(round(millis)),lambda : (None if self.ser.phidgetBinaryOUTset(channel, False, serial) else None)) # return None to fulfill the type signature of QTimer.singleShot()
+            QTimer.singleShot(round(millis),lambda : (None if self.ser.phidgetBinaryOUTset(channel, False, serial) else None)) # return None to fulfill the type signature of QTimer.singleShot()
 
 
 ###################################   APPLICATION WINDOW (AW) FUNCTIONS  #####################################
@@ -5478,6 +5299,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if not self.qmc.flagstart or self.qmc.title_show_always:
             self.qmc.setProfileTitle(self.qmc.title,updatebackground=True)
         self.qmc.weight = (rr['weightIn'],self.qmc.weight[1],rr['weightUnit'])
+        self.qmc.end_weight_est = 0
         if 'weightOut' in rr:
             self.qmc.weight = (self.qmc.weight[0],rr['weightOut'],rr['weightUnit'])
         else:
@@ -5497,9 +5319,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if 'beans' in rr:
             self.qmc.beans = rr['beans']
         if 'beanSize_min' in rr:
-            self.qmc.beansize_min = int(rr['beanSize_min'])
+            self.qmc.beansize_min = rr['beanSize_min']
         if 'beanSize_max' in rr:
-            self.qmc.beansize_max = int(rr['beanSize_max'])
+            self.qmc.beansize_max = rr['beanSize_max']
         if 'moistureGreen' in rr:
             self.qmc.moisture_greens = rr['moistureGreen']
         if 'moistureRoasted' in rr:
@@ -5648,19 +5470,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     def establish_etypes(self) -> None:
         # update ET/BT LCD label substitutions
-        ETname = self.qmc.device_name_subst(self.ETname)
-        BTname = self.qmc.device_name_subst(self.BTname)
-        self.label2.setText(f'<big><b>{ETname}</b></big>')
-        self.label3.setText(f'<big><b>{BTname}</b></big>')
+        ETname = self.lcd_label_fmt.format(self.qmc.device_name_subst(self.ETname))
+        BTname = self.lcd_label_fmt.format(self.qmc.device_name_subst(self.BTname))
+        self.label2.setText(self.lcd_label_fmt.format(ETname))
+        self.label3.setText(self.lcd_label_fmt.format(BTname))
         # update ET/BT Delta LCD label substitutions
-        self.label4.setText(f'{deltaLabelBigPrefix}{ETname}</b></big>')
-        self.label5.setText(f'{deltaLabelBigPrefix}{BTname}</b></big>')
+        self.label4.setText(f'{deltaLabelBigPrefix}{self.lcd_label_fmt.format(ETname)}')
+        self.label5.setText(f'{deltaLabelBigPrefix}{self.lcd_label_fmt.format(BTname)}')
         # update extra LCD label substitutions
         for i in range(len(self.qmc.extradevices)):
             if i < len(self.qmc.extraname1):
-                self.extraLCDlabel1[i].setText('<b>' + self.qmc.device_name_subst(self.qmc.extraname1[i]) + '</b>')
+                self.extraLCDlabel1[i].setText(self.extra_lcd_label_fmt.format(self.qmc.device_name_subst(self.qmc.extraname1[i])))
             if i < len(self.qmc.extraname2):
-                self.extraLCDlabel2[i].setText('<b>' + self.qmc.device_name_subst(self.qmc.extraname2[i]) + '</b>')
+                self.extraLCDlabel2[i].setText(self.extra_lcd_label_fmt.format(self.qmc.device_name_subst(self.qmc.extraname2[i])))
         self.settooltip()
 
     def populateListMenu(self, resourceName:str, ext:str, triggered:Callable[[bool], None], menu:QMenu, addMenu:bool = True,
@@ -5685,14 +5507,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if len(res[k]) > 1:
                 if len(keys) == 1 and not forceSubmenu:
                     for e in res[k]:
-#                        a = QAction(self, visible=True, triggered=triggered)
                         a = QAction(self)
                         a.triggered.connect(triggered)
-                        a.setData((e[1],str(k)))
+                        a.setData((e[1],k,k))
                         if k == resourceName:
-                            menu_title = str(e[0]) # + "..."
+                            menu_title = e[0] # + "..."
                         else:
-                            menu_title = str(k) + ' ' + str(e[0])  # + "..."
+                            menu_title = k + ' ' + e[0]  # + "..."
                         menu_title = menu_title.replace('&','&&') # a & in a menu entry is not displayed, but "&&" is displayed as "&"
                         a.setText(menu_title)
                         menu.addAction(a)
@@ -5701,32 +5522,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     submenu_title = k.replace('&','&&') # a & in a menu entry is not displayed, but "&&" is displayed as "&"
                     submenu = menu.addMenu(submenu_title)
 
-# avoid slow importing natsort
-#                    import natsort
-#                    sorted_subentries = natsort.natsorted(res[k],key=lambda x: x[0])
                     sorted_subentries = sorted(res[k],key=lambda x: natsort(x[0]))
 
                     if submenu is not None:
                         for e in sorted_subentries: #res[k]:
-#                            a = QAction(self, visible=True, triggered=triggered)
                             a = QAction(self)
                             a.triggered.connect(triggered)
-                            a.setData((e[1],str(k)))
-                            menu_title = str(e[0])
+                            a.setData((e[1],k,k))
+                            menu_title = e[0]
                             menu_title = menu_title.replace('&','&&') # a & in a menu entry is not displayed, but "&&" is displayed as "&"
                             a.setText(menu_title)
                             submenu.addAction(a)
                             one_added = True
             else:
                 entry = res[k][0]
-#                a = QAction(self, visible=True, triggered=triggered)
                 a = QAction(self)
                 a.triggered.connect(triggered)
-                a.setData((entry[1],''))
+                a.setData((entry[1],'',k))
                 if k == resourceName:
-                    menu_title = str(entry[0])
+                    menu_title = entry[0]
                 else:
-                    menu_title = str(k) + ' ' + str(entry[0])
+                    menu_title = k + ' ' + entry[0]
                 menu_title = menu_title.replace('&','&&') # a & in a menu entry is not displayed, but "&&" is displayed as "&"
                 a.setText(menu_title)
                 menu.addAction(a)
@@ -5745,251 +5561,387 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 label = (action.text() if action.data()[1] == '' else f'{action.data()[1]} {action.text()}')
                 label = label.replace('&&','&') # we reduce those && again to & that were introduced to have the & rendered in the menu entry
     #            string = QApplication.translate('Message', 'Configure for<br>{0}?<br><br>Your current settings will be overwritten!<br><br>It is advisable to save your current settings beforehand via menu Help >> Save Settings.').format(label)
-                help_menu = QApplication.translate('Menu', 'Help')
-                string = QApplication.translate('Message', 'Configure for<br>{0}?<br><br>Some of your settings will be modified!<br><br>Before proceeding it is best to save your current settings and reset Artisan<br>(first menu {1} >> {2} then {4} >> {3})').format(label, help_menu, QApplication.translate('Menu', 'Save Settings...'),QApplication.translate('Menu', 'Factory Reset'),help_menu)
-                reply = QMessageBox.question(self, QApplication.translate('Message', 'Adjust Settings'),string,
-                    QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-                if reply == QMessageBox.StandardButton.Cancel:
+
+                string = QApplication.translate('Message', 'Configure for {0}?').format(label)
+                result = artisan_confirmation_dialog(self, self, QApplication.translate('Message', 'Adjust Settings'), string) #, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
+
+                if not result:
                     return
-                if reply == QMessageBox.StandardButton.Yes and hasattr(action,'data') and hasattr(action,'text'):
-                    self.qmc.etypes = self.qmc.etypesdefault[:]
-                    # keep original information to Cancel
-                    org_etypes = self.qmc.etypes
-                    org_device = self.qmc.device
-                    org_machinesetup = self.qmc.machinesetup
-                    org_modbus_host = self.modbus.host
-                    org_s7_host = self.s7.host
-                    org_ws_host = self.ws.host
-                    org_kaleido_host = self.kaleidoHost
-                    org_mugma_host = self.mugmaHost
-                    org_comport = self.ser.comport
-                    org_modbus_comport = self.modbus.comport
-                    org_roastersize_setup = self.qmc.roastersize_setup
-                    org_last_batchsize = self.qmc.last_batchsize
-                    org_roastersize = self.qmc.roastersize
-                    org_roasterheating_setup = self.qmc.roasterheating_setup
-                    org_roasterheating = self.qmc.roasterheating
-                    # reset roaster_setup_default to ensure we do not offer a default from a previously loaded machine setup
-                    self.qmc.roastersize_setup_default = 0
-                    self.qmc.roasterheating_setup_default = 0
-                    # also reset roastersize_setup to have the machine setup work as after a reset on each call
-                    self.qmc.roastersize_setup = 0
-                    self.qmc.roasterheating_setup = 0
-                    #
-                    self.loadSettings(fn=action.data()[0],remember=False,machine=True,reload=False)
-                    res:bool = False
-                    res2: bool|None = None
-                    if action.data()[1] == 'Phidget':
-                        if action.text() == 'VINT Ambient Modules':
-                            elevation, res2 = QInputDialog.getInt(self,
-                                QApplication.translate('Message', 'Ambient'),
-                                QApplication.translate('Message', 'Elevation (MASL)'),value=self.qmc.elevation)
-                            if res2 is not None and res2:
-                                try:
-                                    self.qmc.elevation = int(elevation)
-                                except Exception: # pylint: disable=broad-except
-                                    pass
-                            else:
-                                res = False
-                                self.sendmessage(QApplication.translate('Message','Action canceled'))
-                        else:
+                self.qmc.etypes = self.qmc.etypesdefault[:]
+                # keep original information to Cancel
+                org_etypes = self.qmc.etypes
+                org_device = self.qmc.device
+                org_machinesetup = self.qmc.machinesetup
+                org_modbus_host = self.modbus.host
+                org_s7_host = self.s7.host
+                org_ws_host = self.ws.host
+                org_kaleido_host = self.kaleidoHost
+                org_mugma_host = self.mugmaHost
+                org_comport = self.ser.comport
+                org_modbus_comport = self.modbus.comport
+                org_roastersize_setup = self.qmc.roastersize_setup
+                org_last_batchsize = self.qmc.last_batchsize
+                org_roastersize = self.qmc.roastersize
+                org_roasterheating_setup = self.qmc.roasterheating_setup
+                org_roasterheating = self.qmc.roasterheating
+                org_eventsbuttonflag = self.eventsbuttonflag
+                no_config = False
+                # reset roaster_setup_default to ensure we do not offer a default from a previously loaded machine setup
+                self.qmc.roastersize_setup_default = 0
+                self.qmc.roasterheating_setup_default = 0
+                # also reset roastersize_setup to have the machine setup work as after a reset on each call
+                self.qmc.roastersize_setup = 0
+                self.qmc.roasterheating_setup = 0
+                # don't show the events button by default if a machine setup is activated
+                self.eventsbuttonflag = 0
+                #
+                self.loadSettings(fn=action.data()[0],remember=False,machine=True,reload=False)
+                res:bool = False
+                permission_status:bool|None = None
+                ### setup specific configuration dialogs
+                if action.data()[1] == 'Phidget':
+                    if action.text() == 'VINT Ambient Modules':
+                        int_dlg = ArtisanIntegerDialog(self, self,
+                            QApplication.translate('Message', 'Ambient'),
+                            QApplication.translate('Message', 'Elevation (MASL)'),
+                            value=self.qmc.elevation,
+                            minimum=-500,
+                            maximum=9000)
+                        elevation = int_dlg.value if int_dlg.exec() else None
+                        no_config = True # no further configuration needed
+                        if elevation is not None:
+                            try:
+                                self.qmc.elevation = elevation
+                            except Exception: # pylint: disable=broad-except
+                                pass
                             res = True
-                            self.qmc.machinesetup = action.text()
-                        if res:
-                            QTimer.singleShot(700, self.qmc.startPhidgetManager)
+                        else:
+                            res = False
+                            self.sendmessage(QApplication.translate('Message','Action canceled'))
                     else:
+                        res = True
+                        self.qmc.machinesetup = action.text()
+                    if res:
+                        QTimer.singleShot(700, self.qmc.startPhidgetManager)
+                elif not no_config and action.data()[2] == 'Lebrew':
+                    # we request Bluetooth permission
+                    permission_status = self.app.getBluetoothPermission(request=True)
+                    if permission_status is False:
+                        message:str = QApplication.translate('Message','Bluetootooth access denied')
+#                        QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                                message, message)
+                        artisan_confirmation_dialog(self, self, QApplication.translate('Message','Warning'), message, True)
+                    else:
+                        res = True
+                        self.qmc.machinesetup = action.text()
+                        no_config = True # no further configurations required
+                elif not no_config and action.data()[1] == 'ROEST' and self.qmc.device:
+                    no_config = True # no further configurations required
+                    # select ROEST machine and retrieve MQTT credentials
+                    from artisanlib.roest import RoestMachine, selectROESTmachine
+                    roest_machine:RoestMachine|None = selectROESTmachine(self)
+                    if roest_machine is not None:
+                        self.mqtt.user = roest_machine['mqtt_user']
+                        self.mqtt.password = roest_machine['mqtt_password']
+                        self.mqtt.topic = roest_machine['mqtt_topic']
+
+                        has_drum = roest_machine.get('has_drum', None)
+                        if has_drum is not None:
+                            self.extraLCDvisibility1[0] = has_drum
+                            self.extraLCDframe1[0].setVisible(has_drum)
+                            self.extraCurveVisibility1[0] = has_drum
+                            self.qmc.resetlinecountcaches()
+
+                        has_inlet = roest_machine.get('has_inlet', None)
+                        if has_inlet is not None:
+                            self.extraLCDvisibility2[0] = has_inlet
+                            self.extraLCDframe2[0].setVisible(has_inlet)
+                            self.extraCurveVisibility2[0] = has_inlet
+                            self.qmc.resetlinecountcaches()
+
+                        if 'next_batch_number' in roest_machine:
+                            self.qmc.batchcounter = max(0, roest_machine['next_batch_number'] - 1)
+                        if 'elevation' in roest_machine:
+                            self.qmc.elevation = roest_machine['elevation']
                         self.qmc.machinesetup = action.text()
                         res = True
-                    if (self.qmc.device == 29 or 29 in self.qmc.extradevices) and self.modbus.type in {3,4}: # MODBUS TCP or UDP
-                        # as default we offer the current settings MODBUS host, or if this is set to its default as after a factory reset (self.modbus.default_host) we take the one from the machine setup
-                        defaultModbusHost:str = (self.modbus.host if org_modbus_host == self.modbus.default_host else org_modbus_host)
-                        host, res2 = QInputDialog.getText(self,
-                            f"{QApplication.translate('Message', 'Machine')} (MODBUS)",
-                            QApplication.translate('Message', 'Network name or IP address'),text=defaultModbusHost)
-                        if res2 is not None and res2:
-                            res = res2
-                            self.modbus.host = host
-                        else:
-                            res = False
-                    elif self.qmc.device == 79 or 79 in self.qmc.extradevices: # S7
-                        # as default we offer the current settings S7 host, or if this is set to its default as after a factory reset (self.s7.default_host) we take the one from the machine setup
-                        defaultS7Host:str = (self.s7.host if org_s7_host == self.s7.default_host else org_s7_host)
-                        host, res2 = QInputDialog.getText(self,
-                            f"{QApplication.translate('Message', 'Machine')} (S7)",
-                            QApplication.translate('Message', 'Network name or IP address'),text=defaultS7Host)
-                        if res2 is not None and res2:
-                            res = res2
-                            self.s7.host = host
-                        else:
-                            res = False
-                    elif self.qmc.device == 111 or 111 in self.qmc.extradevices: # WebSocket
-                        # as default we offer the current settings WebSocket host, or if this is set to its default as after a factory reset (self.ws.default_host) we take the one from the machine setup
-                        defaultWSHost:str = (self.ws.host if org_ws_host == self.ws.default_host else org_ws_host)
-                        host, res2 = QInputDialog.getText(self,
-                            f"{QApplication.translate('Message', 'Machine')} (WebSocket)",
-                            QApplication.translate('Message', 'Network name or IP address'),text=defaultWSHost)
-                        if res2 is not None and res2:
-                            res = res2
-                            self.ws.host = host
-                        else:
-                            res = False
-                    elif self.qmc.device == 138 and not self.kaleidoSerial: # Kaleido Network
-                        # as default we offer the current settings kaleido host, or if this is set to its default as after a factory reset (self.kaleido_default_host) we take the one from the machine setup
-                        defaultKaleidoHost:str = (self.kaleidoHost if org_kaleido_host == self.kaleido_default_host else org_kaleido_host)
-                        host, res2 = QInputDialog.getText(self,
-                            QApplication.translate('Message', 'Machine'),
-                            QApplication.translate('Message', 'Network name or IP address'),text=defaultKaleidoHost)
-                        if res2 is not None and res2:
-                            res = res2
-                            self.kaleidoHost = host
-                        else:
-                            res = False
-                    elif self.qmc.device == 164: # Mugma
-                        # as default we offer the current settings mugma host, or if this is set to its default as after a factory reset (self.mugma_default_host) we take the one from the machine setup
-                        defaultMugmaHost:str = (self.mugmaHost if org_mugma_host == self.mugma_default_host else org_mugma_host)
-                        host, res2 = QInputDialog.getText(self,
-                            QApplication.translate('Message', 'Machine'),
-                            QApplication.translate('Message', 'Network name or IP address'),text=defaultMugmaHost)
-                        if res2 is not None and res2:
-                            res = res2
-                            self.mugmaHost = host
-                        else:
-                            res = False
-                    elif (self.qmc.device in {0, 9, 19, 53, 101, 115, 126} or ((self.qmc.device == 29 or 29 in self.qmc.extradevices) and self.modbus.type in {0, 1, 2}) or
-                            (self.qmc.device == 134 and self.santokerSerial and not self.santokerBLE) or
-                            (self.qmc.device == 138 and self.kaleidoSerial)): # Fuji, Center301, TC4, Hottop, Behmor or MODBUS serial, HB/ARC
-                        select_device_name = None
-                        # as default we offer the current settings serial/modbus port, or if this is set to its default as after a factory reset (self.ser.default_comport or self.modbus.default_comport) we take the one from the machine setup
-                        defaultComPort:str = ((self.modbus.comport if org_modbus_comport == self.modbus.default_comport else org_modbus_comport) if self.qmc.device == 29 else (self.ser.comport if org_comport == self.ser.default_comport else org_comport))
-                        select_modbus_serial_port:bool = self.qmc.device == 29 or (29 in self.qmc.extradevices and self.qmc.device not in {0, 9, 19, 53, 101, 115, 126, 134, 138})
-                        serial_port_dialog_title:str = QApplication.translate('Message', 'Port Configuration')
-                        if select_modbus_serial_port:
-                            serial_port_dialog_title = f'{serial_port_dialog_title} (MODBUS)'
-                        if self.qmc.device == 53: # Hottop 2k+:
-                            select_device_name = 'FT230X Basic UART'
-                        commPort_dlg:ArtisanPortsDialog = ArtisanPortsDialog(self, self,
-                            title = serial_port_dialog_title,
-                            selection=defaultComPort, select_device_name=select_device_name)
-                        res = bool(commPort_dlg.exec())
-                        if res:
-                            new_port = commPort_dlg.getSelection()
-                            if new_port is not None:
-                                if select_modbus_serial_port: # MODBUS serial
-                                    self.modbus.comport = new_port
-                                else: # Fuji or HOTTOP
-                                    self.ser.comport = new_port
-                    elif self.qmc.device == 142: # IKAWA
-                        # we request Bluetooth permission
-                        permission_status:bool|None = self.app.getBluetoothPermission(request=True)
-                        if permission_status is False:
-                            message:str = QApplication.translate('Message','Bluetootooth access denied')
-                            QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                                    message, message)
-                    if res:
-                        if self.qmc.roastersize_setup == 0:
-                            batchsize, res2 = QInputDialog.getDouble(self,
-                                QApplication.translate('Message', 'Machine'),
-                                QApplication.translate('Message', 'Machine Capacity (kg)'),
-                                self.qmc.roastersize_setup_default, # default value as loaded from the machine setup
-                                0, # min
-                                999, # max
-                                1) # decimals
-                            if res2 is not None and res2:
-                                res = res2
-                                self.qmc.roastersize_setup = self.qmc.roastersize = batchsize
-                        else:
-                            res = self.qmc.roastersize_setup != 0 # roastersize_setup was loaded from machine setup
-                    if res:
-                        # first establish roastersize_setup batchsizes as default batchsize (potentially unit converted)
-                        if self.qmc.roastersize_setup > 0:
-                            weight_unit = self.qmc.weight[2]
-                            self.qmc.last_batchsize = convertWeight(self.qmc.roastersize_setup,1,0) # nominal batch size in g
-                            nominal_batch_size = convertWeight(self.qmc.roastersize_setup,1,weight_units.index(weight_unit))
-                            self.qmc.weight = (nominal_batch_size,0,weight_unit)
-                        # size set, ask for heating
-                        resi:int|None
-                        if self.qmc.roasterheating_setup == 0:
-                            dlg:ArtisanComboBoxDialog = ArtisanComboBoxDialog(self, self, QApplication.translate('Message',
-                                    'Machine'),QApplication.translate('Label', 'Heating'),self.qmc.heating_types,self.qmc.roasterheating_setup_default)
-                            resi = dlg.idx if dlg.exec() else None
-                        else:
-                            resi = self.qmc.roasterheating_setup
-                        if resi is not None:
-                            res = True
-                            self.qmc.roasterheating_setup = self.qmc.roasterheating = resi
-                            # now check if the machine setup contains energy default ratings for the given batch size and energy rating
-                            if self.qmc.machinesetup_energy_ratings is not None and self.qmc.roastersize_setup > 0 and self.qmc.roasterheating_setup > 0 and \
-                                    self.qmc.roasterheating_setup in self.qmc.machinesetup_energy_ratings:
-                                heating_ratings = self.qmc.machinesetup_energy_ratings[self.qmc.roasterheating_setup]
-                                if self.qmc.roastersize_setup in heating_ratings:
-                                    ratings = heating_ratings[self.qmc.roastersize_setup]
-                                    if 'loadlabels' in ratings and len(ratings['loadlabels']) == 4:
-                                        self.qmc.loadlabels_setup = [str(lb) for lb in ratings['loadlabels']]
-                                    if 'loadratings' in ratings and len(ratings['loadratings']) == 4:
-                                        self.qmc.loadratings_setup = [float(lr) for lr in ratings['loadratings']]
-                                    if 'ratingunits' in ratings and len(ratings['ratingunits']) == 4:
-                                        self.qmc.ratingunits_setup = [int(lu) for lu in ratings['ratingunits']]
-                                    if 'sourcetypes' in ratings and len(ratings['sourcetypes']) == 4:
-                                        self.qmc.sourcetypes_setup = [int(st) for st in ratings['sourcetypes']]
-                                    if 'load_etypes' in ratings and len(ratings['load_etypes']) == 4:
-                                        self.qmc.load_etypes_setup = [int(let) for let in ratings['load_etypes']]
-                                    if 'presssure_percents' in ratings and len(ratings['presssure_percents']) == 4:
-                                        self.qmc.presssure_percents_setup = [bool(pp) for pp in ratings['presssure_percents']]
-                                    if 'loadevent_zeropcts' in ratings and len(ratings['loadevent_zeropcts']) == 4:
-                                        self.qmc.loadevent_zeropcts_setup = [int(lzp) for lzp in ratings['loadevent_zeropcts']]
-                                    if 'loadevent_hundpcts' in ratings and len(ratings['loadevent_hundpcts']) == 4:
-                                        self.qmc.loadevent_hundpcts_setup = [int(lhp) for lhp in ratings['loadevent_hundpcts']]
-                                    if 'meterlabels' in ratings and len(ratings['meterlabels']) == 2:
-                                        self.qmc.meterlabels_setup = [str(ml) for ml in ratings['meterlabels']]
-                                    if 'meterunits' in ratings and len(ratings['meterunits']) == 2:
-                                        self.qmc.meterunits_setup = [int(mu) for mu in ratings['meterunits']]
-                                    if 'meterfuels' in ratings and len(ratings['meterfuels']) == 2:
-                                        self.qmc.meterfuels_setup = [int(mf) for mf in ratings['meterfuels']]
-                                    if 'metersources' in ratings and len(ratings['metersources']) == 2:
-                                        self.qmc.metersources_setup = [int(ms) for ms in ratings['metersources']]
-                                    if 'preheatDuration' in ratings and len(ratings['preheatenergies']) == 1:
-                                        self.qmc.preheatDuration_setup = int(ratings['preheatDuration'][0])
-                                    if 'preheatenergies' in ratings and len(ratings['preheatenergies']) == 4:
-                                        self.qmc.preheatenergies_setup = [float(phe) for phe in ratings['preheatenergies']]
-                                    if 'betweenbatchDuration' in ratings and len(ratings['betweenbatchDuration']) == 1:
-                                        self.qmc.betweenbatchDuration_setup = int(ratings['betweenbatchDuration'][0])
-                                    if 'betweenbatchenergies' in ratings and len(ratings['betweenbatchenergies']) == 4:
-                                        self.qmc.betweenbatchenergies_setup = [float(bbe) for bbe in ratings['betweenbatchenergies']]
-                                    if 'coolingDuration' in ratings and len(ratings['coolingDuration']) == 1:
-                                        self.qmc.coolingDuration_setup = int(ratings['coolingDuration'][0])
-                                    if 'coolingenergies' in ratings and len(ratings['coolingenergies']) == 4:
-                                        self.qmc.coolingenergies_setup = [float(ce) for ce in ratings['coolingenergies']]
-
-                                    self.qmc.restoreEnergyLoadDefaults()
-                                    self.qmc.restoreEnergyProtocolDefaults()
-                                    self.sendmessage(QApplication.translate('Message','Energy loads configured for {0} {1}kg').format(label,self.qmc.roastersize_setup))
-                            self.sendmessage(QApplication.translate('Message','Artisan configured for {0}').format(label))
-                            _log.info('Artisan configured for %s',label)
-                        else:
-                            res = False
-                    if not res:
-                        # reset
-                        self.qmc.etypes= org_etypes
-                        self.qmc.device = org_device
-                        self.qmc.machinesetup = org_machinesetup
-                        self.modbus.host = org_modbus_host
-                        self.s7.host = org_s7_host
-                        self.ws.host = org_ws_host
-                        self.kaleidoHost = org_kaleido_host
-                        self.mugmaHost = org_mugma_host
-                        self.ser.comport = org_comport
-                        self.modbus.comport = org_modbus_comport
-                        self.qmc.roastersize_setup = org_roastersize_setup
-                        self.qmc.last_batchsize = org_last_batchsize
-                        self.qmc.roastersize = org_roastersize
-                        self.qmc.roasterheating_setup = org_roasterheating_setup
-                        self.qmc.roasterheating = org_roasterheating
-                        #
-                        self.sendmessage(QApplication.translate('Message','Action canceled'))
                     else:
-                        # setup not canceled, we establish the last_batchsize
-                        self.qmc.weight = (convertWeight(self.qmc.last_batchsize,0,weight_units.index(self.qmc.weight[2])),0,self.qmc.weight[2])
-                    self.establish_etypes()
+                        res = False
+                        self.sendmessage(QApplication.translate('Message','Action canceled'))
+                else:
+                    self.qmc.machinesetup = action.text()
+                    res = True
+                ###
+                if not no_config and (self.qmc.device == 29 or 29 in self.qmc.extradevices) and self.modbus.type in {3,4}: # MODBUS TCP or UDP
+                    # as default we offer the current settings MODBUS host, or if this is set to its default as after a factory reset (self.modbus.default_host) we take the one from the machine setup
+                    defaultModbusHost:str = (self.modbus.host if org_modbus_host == self.modbus.default_host else org_modbus_host)
+
+#                    host, res2 = QInputDialog.getText(self,
+#                        f"{QApplication.translate('Message', 'Machine')} (MODBUS)",
+#                        QApplication.translate('Message', 'Network name or IP address'),text=defaultModbusHost)
+#                    if res2:
+#                        res = res2
+#                        self.modbus.host = host
+#                    else:
+#                        res = False
+
+                    host_dlg = ArtisanInputDialog(self, self,
+                        f"{QApplication.translate('Message', 'Machine')} (MODBUS)",
+                        QApplication.translate('Message', 'Network name or IP address'),
+                        text=defaultModbusHost)
+                    host = host_dlg.text if host_dlg.exec() else None
+                    del host_dlg
+                    if host is not None:
+                        res = True
+                        self.modbus.host = host
+                    else:
+                        res = False
+
+                elif not no_config and (self.qmc.device == 79 or 79 in self.qmc.extradevices): # S7
+                    # as default we offer the current settings S7 host, or if this is set to its default as after a factory reset (self.s7.default_host) we take the one from the machine setup
+                    defaultS7Host:str = (self.s7.host if org_s7_host == self.s7.default_host else org_s7_host)
+
+#                    host, res2 = QInputDialog.getText(self,
+#                        f"{QApplication.translate('Message', 'Machine')} (S7)",
+#                        QApplication.translate('Message', 'Network name or IP address'),text=defaultS7Host)
+#                    if res2:
+#                        res = res2
+#                        self.s7.host = host
+#                    else:
+#                        res = False
+
+                    host_dlg = ArtisanInputDialog(self, self,
+                        f"{QApplication.translate('Message', 'Machine')} (S7)",
+                        QApplication.translate('Message', 'Network name or IP address'),
+                        text=defaultS7Host)
+                    host = host_dlg.text if host_dlg.exec() else None
+                    del host_dlg
+                    if host is not None:
+                        res = True
+                        self.s7.host = host
+                    else:
+                        res = False
+
+
+                elif not no_config and (self.qmc.device == 111 or 111 in self.qmc.extradevices): # WebSocket
+                    # as default we offer the current settings WebSocket host, or if this is set to its default as after a factory reset (self.ws.default_host) we take the one from the machine setup
+                    defaultWSHost:str = (self.ws.host if org_ws_host == self.ws.default_host else org_ws_host)
+#                    host, res2 = QInputDialog.getText(self,
+#                        f"{QApplication.translate('Message', 'Machine')} (WebSocket)",
+#                        QApplication.translate('Message', 'Network name or IP address'),text=defaultWSHost)
+#                    if res2:
+#                        res = res2
+#                        self.ws.host = host
+#                    else:
+#                        res = False
+
+                    host_dlg = ArtisanInputDialog(self, self,
+                        f"{QApplication.translate('Message', 'Machine')} (WebSocket)",
+                        QApplication.translate('Message', 'Network name or IP address'),
+                        text=defaultWSHost)
+                    host = host_dlg.text if host_dlg.exec() else None
+                    del host_dlg
+                    if host is not None:
+                        res = True
+                        self.ws.host = host
+                    else:
+                        res = False
+
+                elif not no_config and (self.qmc.device == 138 and not self.kaleidoSerial): # Kaleido Network
+                    # as default we offer the current settings kaleido host, or if this is set to its default as after a factory reset (self.kaleido_default_host) we take the one from the machine setup
+                    defaultKaleidoHost:str = (self.kaleidoHost if org_kaleido_host == self.kaleido_default_host else org_kaleido_host)
+#                    host, res2 = QInputDialog.getText(self,
+#                        QApplication.translate('Message', 'Machine'),
+#                        QApplication.translate('Message', 'Network name or IP address'),text=defaultKaleidoHost)
+#                    if res2:
+#                        res = res2
+#                        self.kaleidoHost = host
+#                    else:
+#                        res = False
+
+                    host_dlg = ArtisanInputDialog(self, self,
+                        QApplication.translate('Message', 'Machine'),
+                        QApplication.translate('Message', 'Network name or IP address'),
+                        text=defaultKaleidoHost)
+                    host = host_dlg.text if host_dlg.exec() else None
+                    del host_dlg
+                    if host is not None:
+                        res = True
+                        self.kaleidoHost = host
+                    else:
+                        res = False
+
+                elif not no_config and (self.qmc.device == 164): # Mugma
+                    # as default we offer the current settings mugma host, or if this is set to its default as after a factory reset (self.mugma_default_host) we take the one from the machine setup
+                    defaultMugmaHost:str = (self.mugmaHost if org_mugma_host == self.mugma_default_host else org_mugma_host)
+#                    host, res2 = QInputDialog.getText(self,
+#                        QApplication.translate('Message', 'Machine'),
+#                        QApplication.translate('Message', 'Network name or IP address'),text=defaultMugmaHost)
+#                    if res2:
+#                        res = res2
+#                        self.mugmaHost = host
+#                    else:
+#                        res = False
+
+                    host_dlg = ArtisanInputDialog(self, self,
+                        QApplication.translate('Message', 'Machine'),
+                        QApplication.translate('Message', 'Network name or IP address'),
+                        text=defaultMugmaHost)
+                    host = host_dlg.text if host_dlg.exec() else None
+                    del host_dlg
+                    if host is not None:
+                        res = True
+                        self.mugmaHost = host
+                    else:
+                        res = False
+
+                elif not no_config and (self.qmc.device in {0, 9, 19, 53, 101, 115, 126, 196} or ((self.qmc.device == 29 or 29 in self.qmc.extradevices) and self.modbus.type in {0, 1, 2}) or
+                        (self.qmc.device == 134 and self.santokerSerial and not self.santokerBLE) or
+                        (self.qmc.device == 138 and self.kaleidoSerial)): # Fuji, Center301, TC4, Hottop, Behmor or MODBUS serial, HB/ARC
+                    select_device_name = None
+                    # as default we offer the current settings serial/modbus port, or if this is set to its default as after a factory reset (self.ser.default_comport or self.modbus.default_comport) we take the one from the machine setup
+                    defaultComPort:str = ((self.modbus.comport if org_modbus_comport == self.modbus.default_comport else org_modbus_comport) if self.qmc.device == 29 else (self.ser.comport if org_comport == self.ser.default_comport else org_comport))
+                    select_modbus_serial_port:bool = self.qmc.device == 29 or (29 in self.qmc.extradevices and self.qmc.device not in {0, 9, 19, 53, 101, 115, 126, 134, 138})
+                    serial_port_dialog_title:str = QApplication.translate('Message', 'Port Configuration')
+                    if select_modbus_serial_port:
+                        serial_port_dialog_title = f'{serial_port_dialog_title} (MODBUS)'
+                    if self.qmc.device == 53: # Hottop 2k+:
+                        select_device_name = 'FT230X Basic UART'
+                    commPort_dlg:ArtisanPortsDialog = ArtisanPortsDialog(self, self,
+                        title = serial_port_dialog_title,
+                        selection=defaultComPort, select_device_name=select_device_name)
+                    res = bool(commPort_dlg.exec())
+                    if res:
+                        new_port = commPort_dlg.getSelection()
+                        if new_port is not None:
+                            if select_modbus_serial_port: # MODBUS serial
+                                self.modbus.comport = new_port
+                            else: # Fuji or HOTTOP
+                                self.ser.comport = new_port
+                elif not no_config and self.qmc.device in {142, 209}: # IKAWA, SR900
+                    # we request Bluetooth permission
+                    permission_status = self.app.getBluetoothPermission(request=True)
+                    if permission_status is False:
+                        message = QApplication.translate('Message','Bluetootooth access denied')
+#                        QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                                message, message)
+                        artisan_confirmation_dialog(self, self, QApplication.translate('Message','Warning'), message, True)
+                if res and not no_config:
+                    if  self.qmc.roastersize_setup == 0:
+
+                        float_dlg = ArtisanFloatDialog(self, self,
+                            QApplication.translate('Message', 'Machine'),
+                            QApplication.translate('Message', 'Machine Capacity (kg)'),
+                            value=self.qmc.roastersize_setup_default, # default value as loaded from the machine setup
+                            minimum=0,
+                            maximum=999,
+                            decimals=1)
+                        batchsize = float_dlg.value if float_dlg.exec() else None
+                        if batchsize is not None:
+                            res = True
+                            self.qmc.roastersize_setup = self.qmc.roastersize = batchsize
+                    else:
+                        res = self.qmc.roastersize_setup != 0 # roastersize_setup was loaded from machine setup
+                if res and not no_config:
+                    # first establish roastersize_setup batchsizes as default batchsize (potentially unit converted)
+                    if self.qmc.roastersize_setup > 0:
+                        weight_unit = self.qmc.weight[2]
+                        self.qmc.last_batchsize = convertWeight(self.qmc.roastersize_setup,1,0) # nominal batch size in g
+                        nominal_batch_size = convertWeight(self.qmc.roastersize_setup,1,weight_units.index(weight_unit))
+                        self.qmc.end_weight_est = 0
+                        self.qmc.weight = (nominal_batch_size,0,weight_unit)
+                    # size set, ask for heating
+                    resi:int|None
+                    if self.qmc.roasterheating_setup == 0:
+                        dlg:ArtisanComboBoxDialog = ArtisanComboBoxDialog(self, self, QApplication.translate('Message',
+                                'Machine'),QApplication.translate('Label', 'Heating'),self.qmc.heating_types,self.qmc.roasterheating_setup_default)
+                        resi = dlg.idx if dlg.exec() else None
+                        del dlg
+                    else:
+                        resi = self.qmc.roasterheating_setup
+                    if resi is not None:
+                        res = True
+                        self.qmc.roasterheating_setup = self.qmc.roasterheating = resi
+                        # now check if the machine setup contains energy default ratings for the given batch size and energy rating
+                        if self.qmc.machinesetup_energy_ratings is not None and self.qmc.roastersize_setup > 0 and self.qmc.roasterheating_setup > 0 and \
+                                self.qmc.roasterheating_setup in self.qmc.machinesetup_energy_ratings:
+                            heating_ratings = self.qmc.machinesetup_energy_ratings[self.qmc.roasterheating_setup]
+                            if self.qmc.roastersize_setup in heating_ratings:
+                                ratings = heating_ratings[self.qmc.roastersize_setup]
+                                if 'loadlabels' in ratings and len(ratings['loadlabels']) == 4:
+                                    self.qmc.loadlabels_setup = ratings['loadlabels']
+                                if 'loadratings' in ratings and len(ratings['loadratings']) == 4:
+                                    self.qmc.loadratings_setup = [float(lr) for lr in ratings['loadratings']]
+                                if 'ratingunits' in ratings and len(ratings['ratingunits']) == 4:
+                                    self.qmc.ratingunits_setup = [int(lu) for lu in ratings['ratingunits']]
+                                if 'sourcetypes' in ratings and len(ratings['sourcetypes']) == 4:
+                                    self.qmc.sourcetypes_setup = [int(st) for st in ratings['sourcetypes']]
+                                if 'load_etypes' in ratings and len(ratings['load_etypes']) == 4:
+                                    self.qmc.load_etypes_setup = [int(let) for let in ratings['load_etypes']]
+                                if 'presssure_percents' in ratings and len(ratings['presssure_percents']) == 4: # typo; kept for compatibility with legacy settings
+                                    self.qmc.pressure_percents_setup = [bool(pp) for pp in ratings['presssure_percents']]
+                                if 'pressure_percents' in ratings and len(ratings['pressure_percents']) == 4:
+                                    self.qmc.pressure_percents_setup = [bool(pp) for pp in ratings['pressure_percents']]
+                                if 'loadevent_zeropcts' in ratings and len(ratings['loadevent_zeropcts']) == 4:
+                                    self.qmc.loadevent_zeropcts_setup = [int(lzp) for lzp in ratings['loadevent_zeropcts']]
+                                if 'loadevent_hundpcts' in ratings and len(ratings['loadevent_hundpcts']) == 4:
+                                    self.qmc.loadevent_hundpcts_setup = [int(lhp) for lhp in ratings['loadevent_hundpcts']]
+                                if 'meterlabels' in ratings and len(ratings['meterlabels']) == 2:
+                                    self.qmc.meterlabels_setup = ratings['meterlabels']
+                                if 'meterunits' in ratings and len(ratings['meterunits']) == 2:
+                                    self.qmc.meterunits_setup = [int(mu) for mu in ratings['meterunits']]
+                                if 'meterfuels' in ratings and len(ratings['meterfuels']) == 2:
+                                    self.qmc.meterfuels_setup = [int(mf) for mf in ratings['meterfuels']]
+                                if 'metersources' in ratings and len(ratings['metersources']) == 2:
+                                    self.qmc.metersources_setup = [int(ms) for ms in ratings['metersources']]
+                                if 'preheatDuration' in ratings and len(ratings['preheatenergies']) == 1:
+                                    self.qmc.preheatDuration_setup = int(ratings['preheatDuration'][0])
+                                if 'preheatenergies' in ratings and len(ratings['preheatenergies']) == 4:
+                                    self.qmc.preheatenergies_setup = [float(phe) for phe in ratings['preheatenergies']]
+                                if 'betweenbatchDuration' in ratings and len(ratings['betweenbatchDuration']) == 1:
+                                    self.qmc.betweenbatchDuration_setup = int(ratings['betweenbatchDuration'][0])
+                                if 'betweenbatchenergies' in ratings and len(ratings['betweenbatchenergies']) == 4:
+                                    self.qmc.betweenbatchenergies_setup = [float(bbe) for bbe in ratings['betweenbatchenergies']]
+                                if 'coolingDuration' in ratings and len(ratings['coolingDuration']) == 1:
+                                    self.qmc.coolingDuration_setup = int(ratings['coolingDuration'][0])
+                                if 'coolingenergies' in ratings and len(ratings['coolingenergies']) == 4:
+                                    self.qmc.coolingenergies_setup = [float(ce) for ce in ratings['coolingenergies']]
+
+                                self.qmc.restoreEnergyLoadDefaults()
+                                self.qmc.restoreEnergyProtocolDefaults()
+                                self.sendmessage(QApplication.translate('Message','Energy loads configured for {0} {1}kg').format(label,self.qmc.roastersize_setup))
+                        self.sendmessage(QApplication.translate('Message','artisan configured for {0}').format(label))
+                        _log.info('artisan configured for %s',label)
+                    else:
+                        res = False
+                if no_config and res:
+                    self.sendmessage(QApplication.translate('Message','Configured'))
+                elif not res:
+                    # reset
+                    self.qmc.etypes= org_etypes
+                    self.qmc.device = org_device
+                    self.qmc.machinesetup = org_machinesetup
+                    self.modbus.host = org_modbus_host
+                    self.s7.host = org_s7_host
+                    self.ws.host = org_ws_host
+                    self.kaleidoHost = org_kaleido_host
+                    self.mugmaHost = org_mugma_host
+                    self.ser.comport = org_comport
+                    self.modbus.comport = org_modbus_comport
+                    self.qmc.roastersize_setup = org_roastersize_setup
+                    self.qmc.last_batchsize = org_last_batchsize
+                    self.qmc.roastersize = org_roastersize
+                    self.qmc.roasterheating_setup = org_roasterheating_setup
+                    self.qmc.roasterheating = org_roasterheating
+                    self.eventsbuttonflag = org_eventsbuttonflag
+                    #
+                    self.sendmessage(QApplication.translate('Message','Action canceled'))
+                else:
+                    # setup not canceled, we establish the last_batchsize
+                    self.qmc.end_weight_est = 0
+                    self.qmc.weight = (convertWeight(self.qmc.last_batchsize,0,weight_units.index(self.qmc.weight[2])),0,self.qmc.weight[2])
+                self.establish_etypes()
+
                 self.qmc.redraw(False,False)
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
@@ -6019,16 +5971,33 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         action = self.sender()
         if action and isinstance(action, QAction) and hasattr(action,'data') and hasattr(action,'text'):
             label = (action.text() if action.data()[1] == '' else f'{action.data()[1]} {action.text()}')
-            string = QApplication.translate('Message', 'Load theme {0}?').format(label)
-            reply = QMessageBox.question(self, QApplication.translate('Message', 'Adjust Theme Related Settings'),string,
-                QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-            if reply == QMessageBox.StandardButton.Cancel:
-                return
-            if reply == QMessageBox.StandardButton.Yes:
-                self.loadSettings(fn=action.data()[0],remember=False,reset=False, theme=True)
-                self.sendmessage(QApplication.translate('Message','Loaded theme {0}').format(action.text()))
-                libtime.sleep(.8)
-                self.qmc.redraw(True)
+
+#            string = QApplication.translate('Message', 'Load theme {0}?').format(label)
+##            reply = QMessageBox.question(self, QApplication.translate('Message', 'Adjust Theme Related Settings'),string,
+##                QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
+#            box = QMessageBox()
+#            box.setText(string)
+#            plus_util.setPlusIcon(box, self.app.darkmode)
+#            box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+#            reply = box.exec()
+#            if reply == QMessageBox.StandardButton.Cancel:
+#                return # zuban:ignore[unreachable]
+#            if reply == QMessageBox.StandardButton.Yes:
+#                self.loadThemeSignal.emit(action.data()[0], label)  # zuban:ignore[unreachable]
+
+            if artisan_question(self, self,
+                    QApplication.translate('Message', 'Load theme {0}?').format(label),
+                    #QApplication.translate('Message', 'Adjust Theme Related Settings')
+                    ):
+                self.loadThemeSignal.emit(action.data()[0], label)
+
+
+    @pyqtSlot(str,str)
+    def loadThemeFile(self, filename:str, theme_name:str) -> None:
+        res = self.settingsLoad(filename,theme=True,redraw=False)
+        self.qmc.redraw(False,False,True,True,False) # redraw without any recomputation but force renew axis to adjust for xkcd style change
+        if res:
+            self.sendmessage(QApplication.translate('Message','Loaded theme {0}').format(theme_name))
 
     def getcolorPairsToCheck(self) -> list[tuple[str,str,str,str]]:
         colorPairsToCheck = []
@@ -6169,11 +6138,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         return colorPairsToCheck
 
-
+    # transparencies are ignored
+    # colors can be None or 'transparent' or a hex color in MPL format not Qt format (transparency information is ignored)
     def colorDifference(self, color1:str|None, color2:str|None) -> float:
-        cDiff = 100
+        cDiff:float = 100
         try:
-            from colorspacious import deltaE # type: ignore[import-untyped]
             if color1 is None or color1 == 'None':
                 color1 = '#f0f0f0'
             if color2 is None or color2 == 'None':
@@ -6188,11 +6157,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     color2 = '#f0f0f0'
                 else:
                     color2 = self.qmc.palette['canvas']
-            c1 = QColor(color1[:7]).name()
-            c2 = QColor(color2[:7]).name()
-            c1_rgb = tuple(int(c1[i:i+2], 16) for i in (1, 3 ,5))
-            c2_rgb = tuple(int(c2[i:i+2], 16) for i in (1, 3 ,5))
-            cDiff = deltaE(c1_rgb, c2_rgb, input_space='sRGB255', uniform_space='CIELab')
+            # support color names
+            if len(color1)>0 and color1[0] != '#':
+                color1 = QColor(color1).name()
+            else:
+                color1 = color1[:7]
+            if len(color2)>0 and color2[0] != '#':
+                color2 = QColor(color2).name()
+            else:
+                color2 = color2[:7]
+            cDiff = color_delta_e(color1,color2)
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
@@ -6201,6 +6175,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         return cDiff
 
 
+    # colors are assumed to be hex strings starting with a # and of length 7 or 9 with the transparency information in the last two positions (MPL format, not Qt format!)
     def checkColors(self, colorPairsToCheck:list[tuple[str,str,str,str]]|None = None, showMsg:bool = True) -> float:
         if colorPairsToCheck is None:
             colorPairsToCheck = []
@@ -6210,10 +6185,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 c1 = c[1]
                 c3 = c[3]
                 # if one color is the canvas color set to None (transparent), we try to avoid a false warning
-                if str(c1) == 'None' and c[0] == 'Canvas':
+                if c1 == 'None' and c[0] == 'Canvas':
                     c1 = '#000000' if self.app.darkmode else '#ffffff'
-                if str(c3) == 'None' and c[2] == 'Canvas':
+                if c3 == 'None' and c[2] == 'Canvas':
                     c3 = '#000000' if self.app.darkmode else '#ffffff'
+                # if one of the colors has a transparency we avoid the check as well:
+                if (len(c1) == 9 and c1[0] == '#' and c1[7:9].lower() != 'ff' or
+                        len(c3) == 9 and c3[0] == '#' and c3[7:9].lower() != 'ff'):
+                    return self.qmc.colorDifferenceThreshold
                 val = self.colorDifference(c1,c3)
                 if val < self.qmc.colorDifferenceThreshold :
                     val = float2float(val,1)
@@ -6233,20 +6212,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         nc = c
         alpha = ''
         try:
-            from colorspacious import cspace_convert
             if c == 'None':
                 return 'None'
             if c.lower() == 'transparent':
                 return 'transparent'
-            cq = str(QColor(c[:7]).name())
+            cq = QColor(c[:7])
             alpha = c[7:9]
-            c_rgb:tuple[int,int,int] = cast(tuple[int,int,int], tuple(int(cq[i:i+2], 16) for i in (1, 3, 5)))
-            nc_greyscale_JCh:numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.double]] = cspace_convert(c_rgb, 'sRGB255', 'JCh')
-            nc_greyscale_JCh[..., 1] = 0
-            nc_greyscale_sRGB:numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.double]] = cspace_convert(nc_greyscale_JCh, 'JCh', 'sRGB255')
-            nc_greyscale_sRGB = numpy.clip(nc_greyscale_sRGB, 0, 255) # pyright:ignore[reportUnknownArgumentType]
-            nc_greyscale = f'#{int(nc_greyscale_sRGB[0]):2x}{int(nc_greyscale_sRGB[1]):2x}{int(nc_greyscale_sRGB[2]):2x}'
-            nc = str(QColor(nc_greyscale).name())
+            gray_value = qGray(cq.rgb())
+            gray_color = QColor(gray_value, gray_value, gray_value)
+            nc = gray_color.name()
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
@@ -6276,18 +6250,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.lcdpaletteF['rstimer'] = '#000000'
         self.lcdpaletteB['slowcoolingtimer'] = '#000000'
         self.lcdpaletteF['slowcoolingtimer'] = '#ffffff'
-        self.setTimerColor('timer')
-        self.lcd2.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['et'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['et'])};}}")
-        self.setLabelColor(self.label2,self.qmc.palette['et'], self.qmc.ETcurve)
-        self.lcd3.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['bt'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['bt'])};}}")
-        self.setLabelColor(self.label3,self.qmc.palette['bt'], self.qmc.BTcurve)
-        self.lcd4.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltaet'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltaet'])};}}")
-        self.setLabelColor(self.label4,self.qmc.palette['deltaet'],self.qmc.DeltaETflag)
-        self.lcd5.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltabt'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltabt'])};}}")
-        self.setLabelColor(self.label5,self.qmc.palette['deltabt'],self.qmc.DeltaBTflag)
-        self.lcd6.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-        # label always black?
-        self.lcd7.setStyleSheet(f"QLCDNumber {{ border-radius: 4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
+        self.lcdpaletteB['scale'] = '#000000'
+        self.lcdpaletteF['scale'] = '#ffffff'
+        self.lcdpaletteB['phases'] = '#E6E6E6'
+        self.lcdpaletteF['phases'] = '#000000'
+        self.setTimerColorSignal.emit('timer')
+        self.updateLCDcolors()
         self.updateLCDproperties()
 
     # switches slider layout to its alternative layout if 'alternativeLayout' is True,
@@ -6324,14 +6292,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         background_color = self.qmc.palette['background']
         return self.colorDifference('#ffffff', background_color) < self.colorDifference('#000000',background_color)
 
+    def dark_canvas_p(self) -> bool:
+        return self.dark_canvas
 
+    # updateCanvasColors updates the flag self.dark_canvas which can be accessed via dark_canvas_p()
     def updateCanvasColors(self, checkColors:bool=True) -> None:
+        self.setUpdatesEnabled(False) # disable display updates on main application window until the background color has been set on all sub widgets to gain performance
         canvas_color = self.qmc.palette['canvas']
         if canvas_color != 'None' and not QColor.isValidColor(canvas_color):
             # we re-initialize broken canvas color
             canvas_color = self.qmc.palette['canvas'] = '#F8F8F8'
         try:
-            if self.qmc.ax is not None and str(canvas_color) == 'None' and sys.platform.startswith('darwin'):
+            if self.qmc.ax is not None and canvas_color == 'None' and sys.platform.startswith('darwin'):
                 if self.app.darkmode:
                     # in dark mode on macOS, the transparent canvas of the classic Artisan theme leeds to unreadable text, thus we switch to standard gray
                     canvas_color = self.qmc.palette['canvas'] = '#333333' # for light: "#F8F8F8"
@@ -6367,21 +6339,33 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         except Exception: # pylint: disable=broad-except
             pass
 
-        # whitep = True in darkmode (dark canvas)
-        if str(canvas_color) == 'None':
+        # self.dark_canvas = True if canvas color is dark
+        if canvas_color == 'None':
             if sys.platform.startswith('darwin'):
-                whitep = self.app.darkmode
+                self.dark_canvas = self.app.darkmode
             else:
-                whitep = False
+                self.dark_canvas = False
         else:
-            whitep = self.colorDifference('#ffffff',canvas_color) > self.colorDifference('#000000',canvas_color)
+            self.dark_canvas = self.colorDifference('#ffffff',canvas_color) > self.colorDifference('#000000',canvas_color)
 
-        self.qmc.fig.patch.set_facecolor(str(canvas_color))
-        self.setStyleSheet('QMainWindow{background-color:' + str(canvas_color) + ';'
-                                   + 'border: 0px solid black;'
-                                   + '}' )
+        self.qmc.fig.patch.set_facecolor(canvas_color)
 
-        if current_background_color is None or current_background_color != str(canvas_color) or (whitep and self.qmc.palette['messages'] != '#ffffff'): # canvas color did not change, we do not need to redo the navigation bar
+# with the following all QWidgets loose their native focus frame on macOS!
+#        self.setStyleSheet(f'QMainWindow{{background-color:{rgba_colorname2argb_colorname(canvas_color)}; border-width: 0px;}}')
+# thus it got replaced by setting that background to all direct children:
+
+        line_edit_color = ('#ffffff' if self.dark_canvas else '#000000')
+        self.main_widget.setStyleSheet(f'* {{background-color:{rgba_colorname2argb_colorname(canvas_color)}; color: {rgba_colorname2argb_colorname(line_edit_color)};}}')
+        self.EventsGroupLayout.setStyleSheet(events_editor_style(
+            self.dark_canvas,
+            background_color = rgba_colorname2argb_colorname(QColor(self.qmc.palette['background'][:7]).lighter(110 if self.dark_canvas else 90).name()),
+            line_edit_color = line_edit_color) +
+                combobox_style(self.dark_canvas,
+                    getStyleIconPath('arrow-down-01-stroke-rounded-dark.svg' if self.dark_canvas else 'arrow-down-01-stroke-rounded-light.svg'),
+                    dark_background_color = rgba_colorname2argb_colorname(self.qmc.palette['background'])))
+
+
+        if current_background_color is None or current_background_color != canvas_color or (self.dark_canvas and self.qmc.palette['messages'] != '#ffffff'): # canvas color did not change, we do not need to redo the navigation bar
             # update navigationbar
             self.level1layout.removeWidget(self.ntb) # remove current bar
 
@@ -6390,41 +6374,44 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if self.ntb.mode == MPL_Mode.ZOOM:
                 self.ntb.zoom() # type:ignore[no-untyped-call] # ZOOM is active, we deactivate it before changing the ToolBar
             self.removeToolBar(self.ntb)
-#            self.ntb.hide() # seems not to be necessary anymore with the removeToolBar() above
             self.ntb.destroy()
-            self.ntb = VMToolbar(self.qmc.canvas, self.main_widget, whitep)
+            self.ntb = VMToolbar(self.qmc.canvas, self.main_widget, self.dark_canvas)
+            self.set_toolbar(self.ui_mode)
 
-        if whitep:
-            self.qmc.palette['messages'] = '#ffffff'
+
+#        self.line_top.setStyleSheet(f"QFrame {{ border-top: 0px; border-bottom: 1px solid {'#555555' if self.dark_canvas else 'lightgray'}; background: none; }}")
+        self.line_bottom.setStyleSheet(f"QFrame {{ border-bottom: 0px; border-top: 1px solid {'#555555' if self.dark_canvas else 'lightgray'}; background: none; }}")
+
+        if self.dark_canvas:
+            self.qmc.palette['messages'] = '#E0E0E0' #'#ffffff'
         else:
-            self.qmc.palette['messages'] = '#000000'
+            self.qmc.palette['messages'] = '#585656' #'#000000'
         self.sendmessage('', append=False)
-        self.ntb.setMinimumHeight(50)
 
-        self.sliderFrame.setStyleSheet('QGroupBox {background-color:' + str(canvas_color) + ';'
-                                    + 'color: ' + rgba_colorname2argb_colorname(title_color) + ';'
-                                    + 'border: 0px solid gray;'
-                                    + 'border-width: 0px;'
-                                    + 'padding-top: 12px;'
-                                    + 'padding-bottom: 5px;'
-                                    + 'padding-left: 0px;'
-                                    + 'padding-right: 0px;'
-                                    + '}'
-                                    + 'QGroupBox::title {background-color:' + rgba_colorname2argb_colorname(canvas_color) + ';'
-                                    + 'subcontrol-origin: margin;' # or border or margin
-                                    + 'subcontrol-position: top center;' #/* position at the top center */
-                                    + 'color: ' + self.qmc.palette['messages'] + ';'
-                                    + '}')
+        self.sliderFrame.setStyleSheet(artisan_slider_frame_style(
+            self.qmc.palette['messages'],
+            rgba_colorname2argb_colorname(title_color),
+            rgba_colorname2argb_colorname(canvas_color)))
 
         # ensure x/y coordinates are readable
         self.ntb.locLabel.setStyleSheet('QWidget {background-color:' + rgba_colorname2argb_colorname(canvas_color) + ';'
                                     + 'color: ' + rgba_colorname2argb_colorname(title_color) + ';'
                                     + '}' )
-        # make QToolBar background transparent
-        self.ntb.setStyleSheet('QToolBar {background-color:' + rgba_colorname2argb_colorname(canvas_color) + ';'
-                                    + 'border: 5px solid ' + rgba_colorname2argb_colorname(canvas_color) + ';'
-                                    + 'color: ' + rgba_colorname2argb_colorname(title_color) + ';'
-                                    + '}' )
+
+        # on black we start with (1,1,1) for lighter
+        selected_canvas_color = QColor('#222222' if canvas_color == '#000000' else canvas_color)
+        if self.dark_canvas:
+            selected_canvas_color = selected_canvas_color.lighter(250)
+            border_color = '#dcdcdc'
+        else:
+            selected_canvas_color = selected_canvas_color.darker(120)
+            border_color = '#3c3c3c'
+
+        self.ntb.setStyleSheet(toolbar_style(
+            rgba_colorname2argb_colorname(title_color),
+            rgba_colorname2argb_colorname(canvas_color),
+            border_color,
+            selected_canvas_color.name()))
 
         if self.comparator is None:
             if self.qmc.background and self.qmc.title != '':
@@ -6439,21 +6426,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         self.level1layout.insertWidget(0,self.ntb)
 
-        if str(canvas_color) == 'None':
-            self.qmc.canvas.setStyleSheet('background-color:transparent;')
-            self.ntb.setStyleSheet('QToolBar {background-color:transparent;}')
-
         self.updateSliderColors()
-        self.updatePhasesLCDsColors()
+        self.updatePhasesLCDsLabelColors()
+
+        self.dashboard.update_dashboard()
 
         if checkColors:
             colorPairsToCheck = self.getcolorPairsToCheck()
             self.checkColors(colorPairsToCheck)
 
-
         if hasattr(self, 'light_background_p'):
             # reset the cached property self.light_background_p
             del self.light_background_p
+
+        self.setUpdatesEnabled(True) # re-enable display updates
+
 
 
     # called from within the sample loop thread!
@@ -6492,7 +6479,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 # now move corresponding slider and add event if its value is not equal to the previous one
                                 if (float2float((v + 10.0) / 10.0)) != lv:
                                     # we set the last value to be used for relative +- button action as base
-                                    self.extraeventsactionslastvalue[i] = int(round(v))
+                                    self.extraeventsactionslastvalue[i] = round(v)
                                     self.establishQuantifiedEventSignal.emit(i,v)
         # process SV sync for external MODBUS/S7 PID if PID SV slider is visible, PID in Manual Mode and svSync set
         if self.pidcontrol.svSlider and self.pidcontrol.svSync and \
@@ -6541,7 +6528,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.slider4.setStyleSheet(self.slideStyle(3))
         self.sliderSV.setStyleSheet(self.slideStyle(4))
 
-    def updatePhasesLCDsColors(self) -> None:
+    def updatePhasesLCDsLabelColors(self) -> None:
         label_style = 'QLabel { color : ' + self.qmc.palette['messages']  + '; }'
         self.TPlabel.setStyleSheet(label_style)
         self.TP2DRYlabel.setStyleSheet(label_style)
@@ -6612,15 +6599,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 # adjust zgrid (only if zgrid not deactivated)
                 if self.qmc.zgrid != 0:
                     d = self.qmc.zlimit - self.qmc.zlimit_min
-                    steps = int(round(d/5))
+                    steps = round(d/5)
                     if steps > 50:
-                        steps = int(round(steps/10))*10
+                        steps = round(steps/10)*10
                     elif steps > 10:
-                        steps = int(round(steps/5))*5
+                        steps = round(steps/5)*5
                     elif steps > 5:
                         steps = 5
                     else:
-                        steps = int(round(steps/2))*2
+                        steps = round(steps/2)*2
                     auto_grid = max(2,steps)
                     self.qmc.zgrid = auto_grid
         except Exception as e: # pylint: disable=broad-except
@@ -6827,8 +6814,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 # first order the events table
                 self.orderEvents(lock=False)
                 # second detect the minimum time span between two events (could be equal to the sampling rate)
-                min_span:float|None = None
+                min_span:int|None = None
                 last_event_idx:int|None = None # index of last event analyzed
+                # computes min_span (the smallest distance in sampling steps between events) for this event type
                 for i, se in enumerate(self.qmc.specialevents):
                     if self.qmc.specialeventstype[i] == tp and last_event_idx is not None:
                         time_diff = se - self.qmc.specialevents[last_event_idx]
@@ -6836,7 +6824,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             min_span = time_diff
                     last_event_idx = i
                 if min_span is not None:
-                    min_span = min(1.0, min_span,self.qmc.delay/1000 * 3)
+#                    min_span = min(1.0, min_span,self.qmc.delay/1000 * 3) # mixes index and time arguments!?
+                    min_span = max(1, min(3, min_span))
                     indexes_to_be_removed:list[int] = []
                     last_event_idx = None # index of last event analyzed
                     last_index_not_removed:int|None = None
@@ -6882,9 +6871,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.pidcontrol.activateONOFFeasySV(False)
             self.pidcontrol.activateSVSlider(False)
         if self.app.artisanviewerMode:
-            self.buttonCONTROL.setVisible(False)
+            self.buttonCONTROLwidget.setVisible(False)
         else:
-            self.buttonCONTROL.setVisible(res)
+            self.buttonCONTROLwidget.setVisible(res)
         self.LCD6frame.setVisible(lcds)
         self.LCD7frame.setVisible(lcds)
 
@@ -6959,10 +6948,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.largePhasesLCDs_dialog.updatePhasesLabels([None,None,None,label])
         self.updateAUCLCD()
 
+    # color dialogs without buttons (noButtons=True) only supported on macOS for now
     def colordialog(self, c:QColor, noButtons:bool=False, parent:QWidget|None = None, alphasupport:bool=False) -> QColor:
         if parent is None:
             parent = self
-        if platform.system() == 'Darwin' and noButtons:
+        if platform.system() == 'Darwin' and noButtons: # used to specify extra device colors in devices.py
             cd = QColorDialog(parent)
             cd.setModal(True)
             cd.setWindowModality(Qt.WindowModality.ApplicationModal)
@@ -6973,7 +6963,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             cd.setCurrentColor(c)
             cd.exec()
             return cd.currentColor()
-#        return QColorDialog.getColor(c)
         return QColorDialog.getColor(c, parent, '',
             (QColorDialog.ColorDialogOption.ShowAlphaChannel if alphasupport else
                 QColorDialog.ColorDialogOption(0)))
@@ -7020,9 +7009,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     # compute the 12 (if step size is 10) or 21 (if step size is 5) or 102 (if step size is 1) event quantifier linespace for type n in [0,3]
     def computeLinespace(self, n:int) -> 'npt.NDArray[numpy.double]':
         if self.eventquantifiercoarse[n] == 1: # step size 10
-            num = int(round((self.eventslidermax[n] - self.eventslidermin[n])/10.)) + 1
+            num = round((self.eventslidermax[n] - self.eventslidermin[n])/10.) + 1
         elif self.eventquantifiercoarse[n] == 2: # step size 5
-            num = int(round((self.eventslidermax[n] - self.eventslidermin[n])/5.)) + 1
+            num = round((self.eventslidermax[n] - self.eventslidermin[n])/5.) + 1
         else: # step size 1
             num = self.eventslidermax[n] - self.eventslidermin[n] + 1
         return numpy.linspace(self.eventquantifiermin[n], self.eventquantifiermax[n], num=num)
@@ -7084,7 +7073,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             factor = 10
         elif coarse == 2: # slider step size 5
             factor = 5
-        r = float(((numpy.digitize([v],ls)[0] - 1) * factor + self.eventslidermin[i]) / 10.) # ty:ignore
+        r = float(((numpy.digitize([v],ls)[0] - 1) * factor + self.eventslidermin[i]) / 10.)
         return max(self.eventslidermin[i]/10., min(self.eventslidermax[i] / 10., r))
 
     def curveSimilarity2(self,exp:int=-1,analysis_starttime:float=0,analysis_endtime:float=0) -> 'CurveSimilarity': # pylint: disable=no-self-use
@@ -7101,9 +7090,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             ror_min_delta = float('nan'),
             segmentresultstr = ''
         )
-        mask = numpy.empty(0)
-        fitRoR = '--'  #not a type issue, prettytable accepts text or number
-        RoR_FCs_act = '--'  #not a type issue, prettytable accepts text or number
+        mask = numpy.empty(0, dtype=numpy.int64)
+        fitRoR:str = '--'  #not a type issue, prettytable accepts text or number
+        RoR_FCs_act:str = '--'  #not a type issue, prettytable accepts text or number
         mse_BT = float('nan')
         mse_deltaBT = float('nan')
         rmse_BT = float('nan')
@@ -7152,8 +7141,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 nv = numpy.atleast_1d(numpy.asarray(np_dbt is None)).nonzero()[0] # pyright:ignore[reportUnnecessaryComparison] # fixes "Calling nonzero on 0d arrays is not allowed" numpy error of previous two lines
                 nvb = numpy.atleast_1d(numpy.asarray(np_dbtb is None)).nonzero()[0] # pyright:ignore[reportUnnecessaryComparison] # fixes "Calling nonzero on 0d arrays is not allowed" numpy error of previous two lines
 
-                np_dbt = replNone(np_dbt,nv)
-                np_dbtb = replNone(np_dbtb,nvb)
+                np_dbt = replNone(np_dbt,nv) # zuban:ignore[arg-type]
+                np_dbtb = replNone(np_dbtb,nvb) # zuban:ignore[arg-type]
 
                 if len(np_dbt) == 0:
                     raise ValueError('Length of np_dbt is zero')
@@ -7185,7 +7174,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     RoR_FCs_act_float = self.qmc.delta2[self.qmc.timeindex[2]]
                     try:
                         fcs_idx = self.qmc.timeindex[2]-analysis_start
-                        RoR_FCs_delta = f'{RoR_FCs_act_float - np_dbtb[fcs_idx]:.2f}'
+                        RoR_FCs_delta = f'{RoR_FCs_act_float - np_dbtb[fcs_idx]:.2f}' # type:ignore[operator]
                     except Exception: # pylint: disable=broad-except
                         RoR_FCs_delta = str(float('nan'))
                     RoR_FCs_act = f'{RoR_FCs_act_float:.2f}'
@@ -7273,15 +7262,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         lasti = i
                 mask = numpy.r_[0, numpy.flatnonzero(rs_starts)]
                 starts_seg = rs_starts[mask]
-                lengths_seg = rs_lengths[mask]
-                deltatimes_seg = rs_deltatimes[mask]
+                lengths_seg = rs_lengths[mask] # zuban:ignore[index]
+                deltatimes_seg = rs_deltatimes[mask]  # zuban:ignore[index]
                 timeindexs_seg = timeindexs[mask]
 
                 for i, mm in enumerate(mask):
                     if i < len(mask) -1:
-                        x = maxdeltas[mm:mask[i+1]]
+                        x = maxdeltas[int(mm):mask[i+1]]
                     else:
-                        x = maxdeltas[mm:]
+                        x = maxdeltas[int(mm):]
                     maxdeltas_seg = numpy.append(maxdeltas_seg,x[abs(x).argmax()])
 
                 # Per segment metrics
@@ -7313,8 +7302,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                 # fit RoR in C/min/min
                 if exp == 2:
-                    fitRoR = 60*(np_dbtb[-1] - np_dbtb[0]) / (self.qmc.timex[timeindexs_all[-1]] - self.qmc.timex[timeindexs_all[0]])
-                    fitRoR = f'{fitRoR:.2f}'
+                    fitRoR = f'{60*(np_dbtb[-1] - np_dbtb[0]) / (self.qmc.timex[timeindexs_all[-1]] - self.qmc.timex[timeindexs_all[0]]):.2f}'
             else:
                 # there is no background
                 pass
@@ -7371,15 +7359,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             # build table of general information
             tbl2 = prettytable.PrettyTable()
             tbl2.field_names = [ 'A','A1', 'B', 'B1'  ]
-            tbl2.align['A'] = 'l'
-            tbl2.align['A1'] = 'r'
-            tbl2.align['B'] = 'l'
-            tbl2.align['B1'] = 'r'
+            tbl2.align['A'] = 'l'   # pylint: disable=unsupported-assignment-operation
+            tbl2.align['A1'] = 'r'  # pylint: disable=unsupported-assignment-operation
+            tbl2.align['B'] = 'l'   # pylint: disable=unsupported-assignment-operation
+            tbl2.align['B1'] = 'r'  # pylint: disable=unsupported-assignment-operation
             tbl2.float_format = '5.2'
             tbl2.add_row([QApplication.translate('Label','Curve Fit'), fitType, bgAlignLabel, bgAlignType])
             tbl2.add_row([QApplication.translate('Label','Samples Threshold'), self.qmc.segmentsamplesthreshold, QApplication.translate('Label','Delta Threshold'), self.qmc.segmentdeltathreshold])
-            tbl2.add_row([QApplication.translate('Label','Sample rate (secs)'), self.qmc.profile_sampling_interval, QApplication.translate('Label','Smooth Curves/Spikes'), f'{str(int((self.qmc.curvefilter-1)/2))}/{str(smoothspikes)}' ])
-            tbl2.add_row([QApplication.translate('Label','Delta Span/Smoothing'), f'{str(self.qmc.deltaBTspan)}/{str(int((self.qmc.deltaBTfilter-1)/2))}', QApplication.translate('Label','Polyfit/Optimal Smoothing'), f'{str(polyfit)}/{str(optimal)}'  ])
+            tbl2.add_row([QApplication.translate('Label','Sample rate (secs)'), self.qmc.profile_sampling_interval, QApplication.translate('Label','Smooth Curves/Spikes'), f'{str(int((self.qmc.curvefilter-1)/2))}/{smoothspikes}' ])
+            tbl2.add_row([QApplication.translate('Label','Delta Span/Smoothing'), f'{str(self.qmc.deltaBTspan)}/{str(int((self.qmc.deltaBTfilter-1)/2))}', QApplication.translate('Label','Polyfit/Optimal Smoothing'), f'{polyfit}/{optimal}'  ])
             tbl2.add_row([QApplication.translate('Label','Fit RoRoR (C/min/min)'), fitRoR, QApplication.translate('Label','Actual RoR at FCs'), RoR_FCs_act])
             segmentresultstr += '{}{}'.format('\n', tbl2.get_string(border=False,header=False))
 
@@ -7388,7 +7376,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' curveSimilatrity2(): {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+            self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' curveSimilarity2(): {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
 
         # build the dict to return
         result['mse_BT'] = float(mse_BT)
@@ -7460,34 +7448,57 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 np_btb = numpy.array(self.qmc.temp2B)
                 np_timeB = numpy.array(self.qmc.timeB) + dropTimeDelta # shift background times such that they are aligned with foreground profile @ DROP
 
-                # we masked the -1 error values
-                np_etb_masked = numpy.ma.masked_equal(np_etb, -1)
-                np_btb_masked = numpy.ma.masked_equal(np_btb, -1)
-                np_timeB_etb_masked = numpy.ma.masked_array(np_timeB, np_etb_masked.mask) # pylint:disable=no-member
-                np_timeB_btb_masked = numpy.ma.masked_array(np_timeB, np_btb_masked.mask) # pylint:disable=no-member
-                # ignore the masked error values on computing the interpolation and fill (especially on the left) with -1 values
-                interp_np_etb = numpy.interp(np_timex,np_timeB_etb_masked.compressed(),np_etb_masked.compressed(),left=-1,right=-1) # pyright:ignore[reportUnknownArgumentType]  # pylint:disable=no-member
-                interp_np_btb = numpy.interp(np_timex,np_timeB_btb_masked.compressed(),np_btb_masked.compressed(),left=-1,right=-1) # pyright:ignore[reportUnknownArgumentType]  # pylint:disable=no-member
+                RMSE_et:float|None = None
+                RMSE_bt:float|None = None
+                try:
+                    # we masked the -1 error values
+                    np_etb_masked = numpy.ma.masked_equal(np_etb, -1)
+                    np_timeB_etb_masked = numpy.ma.masked_array(np_timeB, np_etb_masked.mask) # type:ignore[operator,unused-ignore] # pylint:disable=no-member
+                    # ignore the masked error values on computing the interpolation and fill (especially on the left) with -1 values
+                    interp_np_etb = numpy.interp(np_timex,np_timeB_etb_masked.compressed(),np_etb_masked.compressed(),left=-1,right=-1) # pyright:ignore[reportUnknownArgumentType]  # pylint:disable=no-member
 
-                # at his point the background arrays interp_np_etb/interp_np_btb have the same length then their foreground counter parts np_et/np_bt
-                # however, all those errors may contain -1 error values and inf/nan readings. Let's mask them to be ignored in the computation.
+                    # at his point the background arrays interp_np_etb/interp_np_btb have the same length then their foreground counter parts np_et/np_bt
+                    # however, all those errors may contain -1 error values and inf/nan readings. Let's mask them to be ignored in the computation.
 
-                # mask the -1 padding resulting from interpolating the background data as well as the inf/nan readings
-                interp_np_etb_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(interp_np_etb), -1) # mask -1, inf, nan to be ignored
-                interp_np_btb_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(interp_np_btb), -1) # mask -1, inf, nan to be ignored
+                    # mask the -1 padding resulting from interpolating the background data as well as the inf/nan readings
+                    interp_np_etb_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(interp_np_etb), -1) # mask -1, inf, nan to be ignored
 
-                # mask the -1 error values as well as the inf/nan readings
-                np_et_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(np_et), -1) # mask -1, inf, nan to be ignored
-                np_bt_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(np_bt), -1) # mask -1, inf, nan to be ignored
+                    # mask the -1 error values as well as the inf/nan readings
+                    np_et_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(np_et), -1) # mask -1, inf, nan to be ignored
 
-                # all readings that are masked in the one or the other array are ignored and do not contribute in the following
-                RMSE_et = numpy.sqrt(numpy.mean(numpy.square(np_et_masked - interp_np_etb_masked))) # pyright:ignore[reportUnknownArgumentType]
-                RMSE_bt = numpy.sqrt(numpy.mean(numpy.square(np_bt_masked - interp_np_btb_masked))) # pyright:ignore[reportUnknownArgumentType]
+                    # all readings that are masked in the one or the other array are ignored and do not contribute in the following
+                    RMSE_et = numpy.sqrt(numpy.mean(numpy.square(np_et_masked - interp_np_etb_masked))) # pyright:ignore[reportUnknownArgumentType]
 
-                if numpy.isnan(RMSE_et):
-                    RMSE_et = None
-                if numpy.isnan(RMSE_bt):
-                    RMSE_bt = None
+                    if numpy.isnan(RMSE_et):
+                        RMSE_et = None
+                except Exception: # pylint: disable=broad-except
+                    # numpy.interp and numpy.sqrt fail with "array of sample points is empty" on empty input
+                    pass
+
+                try:
+                    # we masked the -1 error values
+                    np_btb_masked = numpy.ma.masked_equal(np_btb, -1)
+                    np_timeB_btb_masked = numpy.ma.masked_array(np_timeB, np_btb_masked.mask) # type:ignore[operator,unused-ignore] # pylint:disable=no-member
+                    # ignore the masked error values on computing the interpolation and fill (especially on the left) with -1 values
+                    interp_np_btb = numpy.interp(np_timex,np_timeB_btb_masked.compressed(),np_btb_masked.compressed(),left=-1,right=-1) # pyright:ignore[reportUnknownArgumentType]  # pylint:disable=no-member
+
+                    # at his point the background arrays interp_np_etb/interp_np_btb have the same length then their foreground counter parts np_et/np_bt
+                    # however, all those errors may contain -1 error values and inf/nan readings. Let's mask them to be ignored in the computation.
+
+                    # mask the -1 padding resulting from interpolating the background data as well as the inf/nan readings
+                    interp_np_btb_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(interp_np_btb), -1) # mask -1, inf, nan to be ignored
+
+                    # mask the -1 error values as well as the inf/nan readings
+                    np_bt_masked = numpy.ma.masked_equal(numpy.ma.masked_invalid(np_bt), -1) # mask -1, inf, nan to be ignored
+
+                    # all readings that are masked in the one or the other array are ignored and do not contribute in the following
+                    RMSE_bt = numpy.sqrt(numpy.mean(numpy.square(np_bt_masked - interp_np_btb_masked))) # pyright:ignore[reportUnknownArgumentType]
+
+                    if numpy.isnan(RMSE_bt):
+                        RMSE_bt = None
+                except Exception: # pylint: disable=broad-except
+                    # numpy.interp and numpy.sqrt fail with "array of sample points is empty" on empty input
+                    pass
 
                 return RMSE_et,RMSE_bt
 
@@ -7496,7 +7507,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' curveSimilatrity(): {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+            self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' curveSimilarity(): {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
             return None, None
 
     def setLCDsDigitCount(self, n:int) -> None:
@@ -7563,6 +7574,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     # set slider focus to Qt.FocusPolicy.StrongFocus to allow keyboard control and
     # Qt.FocusPolicy.NoFocus to deactivate it
+    # on of: ClickFocus TabFocus StrongFocus NoFocus
     def setSliderFocusPolicy(self, focus:Qt.FocusPolicy) -> None:
         if self.eventsliderKeyboardControl and bool(self.eventslidervisibilities[0]):
             self.slider1.setFocusPolicy(focus)
@@ -7584,7 +7596,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         else:
             self.slider4.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.slider4.clearFocus()
-        if self.eventsliderKeyboardControl and bool(self.pidcontrol.svSlider):
+        if self.eventsliderKeyboardControl and self.pidcontrol.svSlider:
             self.sliderSV.setFocusPolicy(focus)
         else:
             self.sliderSV.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -7592,6 +7604,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
 
     def setFonts(self, redraw:bool = True) -> None:
+        self.setUpdatesEnabled(False) # disable display updates on main application window until
         # try to select the right font for matplotlib according to the given locale and platform
         if self.qmc.graphfont == 0:
             try:
@@ -7608,11 +7621,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 elif platform.system() == 'Linux':
                     mpl.rcParams['font.family'] = ['DejaVu Sans','DejaVu Sans Mono', 'sans-serif'] # default; works for Greek
                     if self.locale_str == 'ar':
-                        mpl.rcParams['font.family'] = ['DejaVu Sans','DejaVu Sans Mono','Times New Roman', 'sans-serif']
+                        mpl.rcParams['font.family'] = ['Noto Sans Arabic', 'DejaVu Sans','DejaVu Sans Mono','Times New Roman', 'sans-serif']
+                    elif self.locale_str == 'he':
+                        mpl.rcParams['font.family'] = ['Noto Sans Hebrew', 'DejaVu Sans', 'sans-serif']
                     elif self.locale_str == 'ja':
-                        mpl.rcParams['font.family'] = ['TakaoPGothic', 'DejaVu Sans', 'sans-serif']
-                    elif self.locale_str in {'zh_CN', 'zh_TW'}:
-                        mpl.rcParams['font.family'] = ['NanumGothic', 'DejaVu Sans', 'DejaVu Sans Mono', 'sans-serif']
+                        mpl.rcParams['font.family'] = ['Noto Sans CJK JP', 'Noto Sans JP', 'TakaoPGothic', 'DejaVu Sans', 'sans-serif']
+                    elif self.locale_str in {'kr'}:
+                        mpl.rcParams['font.family'] = ['Noto Sans KR', 'Noto Sans CJK KR', 'Noto Sans CJK JP', 'NanumGothic', 'DejaVu Sans', 'DejaVu Sans Mono', 'sans-serif']
+                    elif self.locale_str in {'zh_CN'}:
+                        mpl.rcParams['font.family'] = ['Noto Sans SC', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Source Han Sans CN', 'NanumGothic', 'DejaVu Sans', 'DejaVu Sans Mono', 'sans-serif']
+                    elif self.locale_str in {'zh_TW'}:
+                        mpl.rcParams['font.family'] = ['Noto Sans TC', 'Noto Sans CJK TC', 'Noto Sans CJK JP', 'Source Han Sans CN', 'NanumGothic', 'DejaVu Sans', 'DejaVu Sans Mono', 'sans-serif']
                     self.mpl_fontproperties = FontProperties()
                 else: # Windows:
                     mpl.rcParams['font.family'] = ['Microsoft Sans Serif', 'DejaVu Sans', 'Arial', 'sans-serif'] # works for Greek and Arabic
@@ -7623,7 +7642,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         mpl.rcParams['font.family'] = ['Arial Unicode MS', 'DejaVu Sans', 'Meiryo', 'MS Gothic', 'Source Han Sans JP', 'Noto Sans CJK JP', 'Noto Sans JP', 'sans-serif']
                     elif self.locale_str == 'zh_CN':
 #                        self.set_mpl_fontproperties('C:\\Windows\\Fonts\\simsun.ttc')
-                        mpl.rcParams['font.family'] = ['Arial Unicode MS', 'DejaVu Sans', 'Microsoft YaHei', 'SimHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'sans-serif']
+                        mpl.rcParams['font.family'] = ['Microsoft YaHei', 'Arial Unicode MS', 'DejaVu Sans', 'SimHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'sans-serif']
                     elif self.locale_str == 'zh_TW':
 #                        self.set_mpl_fontproperties('C:\\Windows\\Fonts\\mingliu.ttc')
                         mpl.rcParams['font.family'] = ['Arial Unicode MS', 'DejaVu Sans', 'Microsoft JhengHei', 'MingLiU', 'Noto Sans CJK TC', 'Noto Sans TC', 'sans-serif']
@@ -7640,44 +7659,44 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['WenQuanYi Zen Hei']
             rcParams['axes.unicode_minus'] = False
-#            self.set_mpl_fontproperties(self.getResourcePath() + "wqy-zenhei.ttc") # .ttc fonts are not supported yet by the PDF backend
-            self.set_mpl_fontproperties(getResourcePath() + 'WenQuanYiZenHei-01.ttf')
+#            self.set_mpl_fontproperties(f'{self.getResourcePath()}wqy-zenhei.ttc') # .ttc fonts are not supported yet by the PDF backend
+            self.set_mpl_fontproperties(f'{getResourcePath()}WenQuanYiZenHei-01.ttf')
         elif self.qmc.graphfont == 4: # Source Han Sans CN
             # font Source Han Sans selected, Simplified Chinese
             rcParams['axes.unicode_minus'] = True
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['Source Han Sans CN']
-            self.set_mpl_fontproperties(getResourcePath() + 'SourceHanSansCN-Regular.otf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}SourceHanSansCN-Regular.otf')
         elif self.qmc.graphfont == 5: # Source Han Sans TW
             # font Source Han Sans selected, Traditional Chinese, Taiwan
             rcParams['axes.unicode_minus'] = True
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['Source Han Sans TW']
-            self.set_mpl_fontproperties(getResourcePath() + 'SourceHanSansTW-Regular.otf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}SourceHanSansTW-Regular.otf')
         elif self.qmc.graphfont == 6: # Source Han Sans HK
             # font Source Han Sans selected, Traditional Chinese, Hong Kong
             rcParams['axes.unicode_minus'] = True
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['Source Han Sans HK']
-            self.set_mpl_fontproperties(getResourcePath() + 'SourceHanSansHK-Regular.otf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}SourceHanSansHK-Regular.otf')
         elif self.qmc.graphfont == 7: # Source Han Sans KR
             # font Source Han Sans selected, Korean
             rcParams['axes.unicode_minus'] = True
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['Source Han Sans KR']
-            self.set_mpl_fontproperties(getResourcePath() + 'SourceHanSansKR-Regular.otf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}SourceHanSansKR-Regular.otf')
         elif self.qmc.graphfont == 8: # Source Han Sans JP
             # font Source Han Sans selected, Japanese
             rcParams['axes.unicode_minus'] = True
             rcParams['font.size'] = 12.0
             rcParams['font.family'] = ['Source Han Sans JP']
-            self.set_mpl_fontproperties(getResourcePath() + 'SourceHanSansJP-Regular.otf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}SourceHanSansJP-Regular.otf')
         elif self.qmc.graphfont == 9:
             # font Dijkstra selected
             rcParams['font.size'] = 10.0
             rcParams['font.family'] = ['Dijkstra']
             rcParams['axes.unicode_minus'] = False
-            self.set_mpl_fontproperties(getResourcePath() + 'dijkstra.ttf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}dijkstra.ttf')
         elif self.qmc.graphfont == 10:
             # font xkcd Script selected
             # https://github.com/ipython/xkcd-font/
@@ -7687,7 +7706,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 rcParams['font.family'] = ['xkcd Script']
             else:
                 rcParams['font.family'] = ['xkcd Script', 'Comic Sans MS']
-            self.set_mpl_fontproperties(getResourcePath() + 'xkcd-script.ttf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}xkcd-script.ttf')
         elif self.qmc.graphfont == 1:
             # font Humor selected
             rcParams['axes.unicode_minus'] = False
@@ -7696,7 +7715,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 rcParams['font.family'] = ['Humor Sans']
             else:
                 rcParams['font.family'] = ['Humor Sans', 'Comic Sans MS']
-            self.set_mpl_fontproperties(getResourcePath() + 'Humor-Sans.ttf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}Humor-Sans.ttf')
         elif self.qmc.graphfont == 11 or platform.system() == 'Linux': # no Comic on Linux, we subst it with Comic Neue
             # font Comic Neue selected
             # http://comicneue.com/
@@ -7706,7 +7725,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 rcParams['font.family'] = ['Comic Neue']
             else:
                 rcParams['font.family'] = ['Comic Neue', 'Comic Sans MS']
-            self.set_mpl_fontproperties(getResourcePath() + 'ComicNeue-Regular.ttf')
+            self.set_mpl_fontproperties(f'{getResourcePath()}ComicNeue-Regular.ttf')
+        elif self.qmc.graphfont == 12:
+            # font Nunito  selected
+            # https://fonts.google.com/specimen/Nunito
+            rcParams['font.size'] = 12.0
+            rcParams['font.family'] = ['Nunito']
+            self.set_mpl_fontproperties(f'{getResourcePath()}Nunito-Regular.ttf')
+        elif self.qmc.graphfont == 13:
+            # font Nunito  selected
+            # https://fonts.google.com/noto/specimen/Noto+Sans+Mono
+            rcParams['font.size'] = 12.0
+            rcParams['font.family'] = ['NotoSansMono']
+            self.set_mpl_fontproperties(f'{getResourcePath()}NotoSansMono-Regular.ttf')
         elif self.qmc.graphfont == 2 and platform.system() != 'Linux':
             # font Comic selected
             rcParams['axes.unicode_minus'] = True
@@ -7715,6 +7746,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.mpl_fontproperties = FontProperties()
         if redraw:
             self.qmc.redraw(recomputeAllDeltas=False, forceRenewAxis=True, re_smooth_background=True)
+        self.setUpdatesEnabled(True)
 
     def set_mpl_fontproperties(self, fontpath:str) -> None:
         if os.path.exists(fontpath):
@@ -7751,10 +7783,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         LCDVbox = QVBoxLayout()
         LCDVbox.addWidget(label)
         LCDVbox.addWidget(lcd)
-        LCDVbox.addSpacing(5)
+        LCDVbox.addSpacing(12) # to align Phases LCDs with main buttons on the right vertically
         LCDVbox.setSpacing(0)
         LCDVbox.setContentsMargins(0, 0, 0, 0)
-        frame.setStyleSheet('QLCDNumber{border-radius:4; border-width: 0; border-color: black; border-style:solid; color: black; background-color: #e6e6e6;}')
+        frame.setStyleSheet('QLCDNumber {border-radius:4; border-width: 0; border-color: black; border-style:solid; color: black; background-color: #e6e6e6;}')
 #        frame.setFrameShadow(QFrame.Shadow.Sunken)
 #        frame.setLineWidth(1)
 #        frame.setFrameShape(QFrame.Shape.Panel)
@@ -7765,13 +7797,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def updateAUCLCD(self) -> None:
         try:
             auc_value_str = '---'
-            auc_style = 'QLCDNumber { color: black; }'
+            auc_color = rgba_colorname2argb_colorname(self.lcdpaletteF['phases'])
             if ((self.qmc.AUCbegin == 0 and self.qmc.timeindex[0] > -1) or
                 (self.qmc.AUCbegin == 1 and self.qmc.TPalarmtimeindex) or
                 (self.qmc.AUCbegin == 2 and self.qmc.timeindex[1] > 0) or
                 (self.qmc.AUCbegin == 3 and self.qmc.timeindex[2] > 0)):
                 if self.qmc.AUCLCDmode == 0: # AUC abs value
-                    v = int(round(self.qmc.AUCvalue))
+                    v = round(self.qmc.AUCvalue)
                     if v > 9999:
                         auc_value_str = '--'
                         self.AUClcd.setNumDigits(3)
@@ -7781,7 +7813,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.AUClcd.setNumDigits(4)
                         else:
                             self.AUClcd.setNumDigits(3)
-                    auc_style = 'QLCDNumber { color: black; }'
                 elif self.qmc.AUCLCDmode == 1: # AUC delta to target/background
                     if self.qmc.AUCtargetFlag and self.qmc.backgroundprofile is not None and self.qmc.AUCbackground > 0:
                         # background AUC as target
@@ -7792,15 +7823,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     d = self.qmc.AUCvalue-target
                     if d < 0:
                         # too low => blue
-                        auc_style = 'QLCDNumber { color: blue; }'
+                        auc_color = '#3979AE'
                     else:
                         # too high => red
-                        auc_style = 'QLCDNumber { color: red; }'
+                        auc_color = '#d4336a'
                         self.AUClabel.setText('<small><b>' + QApplication.translate('Label', 'AUC') + '&laquo;</b></small>')
-                    v = abs(int(round(d)))
+                    v = abs(round(d))
                     if v > 9999:
                         auc_value_str = '--'
-                        auc_style = 'QLCDNumber { color: black; }'
+                        auc_color = rgba_colorname2argb_colorname(self.lcdpaletteF['phases'])
                         self.AUClcd.setNumDigits(3)
                     else:
                         auc_value_str = str(v)
@@ -7809,7 +7840,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         else:
                             self.AUClcd.setNumDigits(3)
                 elif self.qmc.timeindex[2] > 0: # AUC since FCs
-                    v = int(round(self.qmc.AUCsinceFCs))
+                    v = round(self.qmc.AUCsinceFCs)
                     if v > 9999:
                         auc_value_str = '--'
                         self.AUClcd.setNumDigits(3)
@@ -7819,16 +7850,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.AUClcd.setNumDigits(4)
                         else:
                             self.AUClcd.setNumDigits(3)
-                    auc_style = 'QLCDNumber { color: black; }'
                 else:
                     self.AUClcd.setNumDigits(3)
                     auc_value_str = '--'
-                    auc_style = 'QLCDNumber { color: black; }'
             self.AUClcd.display(auc_value_str)
-            self.AUClcd.setStyleSheet(auc_style)
+            self.updateLCDcolor(self.AUClcd, 'phases', auc_color)
             if self.LargePhasesLCDsFlag and self.largePhasesLCDs_dialog:
                 self.largePhasesLCDs_dialog.updateValues([None,None],[None,auc_value_str])
-                self.largePhasesLCDs_dialog.updateAUCstyle(auc_style)
+                self.largePhasesLCDs_dialog.updateAUCstyle(self.AUClcd.styleSheet())
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
@@ -7859,7 +7888,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 window_width = self.width()
                 fmtstr = '%.1f' if self.qmc.LCDdecimalplaces else '%.0f'
                 tx = self.qmc.timex[-1]
-                if self.qmc.timeindex[0]:
+                if self.qmc.timeindex[0] != -1:
                     chrg = self.qmc.timex[self.qmc.timeindex[0]]
                 else:
                     chrg = 0
@@ -8009,10 +8038,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             DRYlabel = '&darr;' + QApplication.translate('Label', 'DRY')
                         else:
                             DRYlabel = '&raquo;' + QApplication.translate('Label', 'DRY')
-                        if self.qmc.timeindex[0] > -1 and self.qmc.TPalarmtimeindex and len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0:  # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                        if self.qmc.timeindex[0] > -1 and self.qmc.TPalarmtimeindex and len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0:  # pyrefly: ignore[unsupported-operation]
                             # display expected time to reach DRY as defined in the background profile or the phases dialog
                             if drytarget > self.qmc.temp2[-1]:
-                                dryexpectedtime = (drytarget - self.qmc.temp2[-1])/(self.qmc.delta2[-1]/60.) # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                dryexpectedtime = (drytarget - self.qmc.temp2[-1])/(self.qmc.delta2[-1]/60.) # pyrefly: ignore[unsupported-operation]
                                 if self.qmc.phasesLCDmode == 2:
                                     tstring = stringfromseconds(dryexpectedtime,leadingzero=False)
                                 else:
@@ -8087,7 +8116,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             DRY2FCsframeTooltip = QApplication.translate('Label','TEMP MODE')
                             TP2DRYframeTooltip = QApplication.translate('Label','TEMP MODE')
                             FCslabel = '&darr;' + QApplication.translate('Label', 'FCs')
-                        if self.qmc.timeindex[0] > -1 and (self.qmc.timeindex[1] or (drytarget <= self.qmc.temp2[-1])) and len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0: # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                        if self.qmc.timeindex[0] > -1 and (self.qmc.timeindex[1] or (drytarget <= self.qmc.temp2[-1])) and len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0: # pyrefly: ignore[unsupported-operation]
                             ## after DRY:
                             # display expected time to reach FCs as defined in the background profile or the phases dialog
                             if self.qmc.backgroundprofile is not None and self.qmc.timeindexB[2]:
@@ -8095,7 +8124,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             else:
                                 fcstarget = self.qmc.phases[2] # FCs min phases definition
                             if fcstarget > self.qmc.temp2[-1]:
-                                fcsexpectedtime = (fcstarget - self.qmc.temp2[-1])/(self.qmc.delta2[-1]/60.) # pyrefly:ignore[unsupported-operation] # ty:ignore[unsupported-operator] pyrefly: ignore[unsupported-operation]
+                                fcsexpectedtime = (fcstarget - self.qmc.temp2[-1])/(self.qmc.delta2[-1]/60.) # pyrefly:ignore[unsupported-operation]
                                 if self.qmc.phasesLCDmode == 2:
                                     tstring = stringfromseconds(fcsexpectedtime, leadingzero=False)
                                 else:
@@ -8141,7 +8170,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 TP,TPlabel,DRY,DRYlabel,FCs,FCslabel,TP2DRYlabel,DRY2FCslabel,TP2DRYframeTooltip,DRY2FCsframeTooltip,phasesLCDsTooltip = self.getPhasesLCDsData()
 
                 if self.qmc.phasesLCDflag:
-                    label_fmt = '<small><b>{}</b></small>'
                     #
                     if TP is not None:
                         self.TPlcd.display(TP)
@@ -8151,11 +8179,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.FCslcd.display(FCs)
                     #
                     if TPlabel is not None:
-                        self.TPlabel.setText(label_fmt.format(TPlabel))
+                        self.TPlabel.setText(self.label_fmt.format(TPlabel))
                     if DRYlabel is not None:
-                        self.DRYlabel.setText(label_fmt.format(DRYlabel))
+                        self.DRYlabel.setText(self.label_fmt.format(DRYlabel))
                     if FCslabel is not None:
-                        self.FCslabel.setText(label_fmt.format(FCslabel))
+                        self.FCslabel.setText(self.label_fmt.format(FCslabel))
                     #
                     if TP2DRYlabel is not None:
                         self.TP2DRYlabel.setText(TP2DRYlabel)
@@ -8264,7 +8292,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     # if setValue=False, the slider is only moved without a change signal being issued
     def moveSVslider(self, v:float, setValue:bool = True) -> None:
-        v = int(round(v))
+        v = round(v)
         if self.pidcontrol.svSlider:
             if setValue:
                 self.sliderSV.setValue(v)
@@ -8387,9 +8415,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     # returns the slider value quantified by the sliders step size
     def applySliderStepSize(self, n:int, v:int) -> int:
         if self.eventslidercoarse[n] == 1: # step size is 10
-            return int(round(v / 10.))*10
+            return round(v / 10.)*10
         if self.eventslidercoarse[n] == 2: # step size is 5
-            return int(round(v / 5.))*5
+            return round(v / 5.)*5
         # otherwise slider step size is 1 and no quantification is applied
         return v
 
@@ -8440,7 +8468,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     pyqtSlot()
     def sliderfocusIn(self) -> None:
         sender = self.sender()
-        if not self.qmc.designerflag and self.comparator is None and sender is not None and isinstance(sender, QSlider): # pyrefly: ignore[invalid-argument]
+        if not self.qmc.designerflag and self.comparator is None and sender is not None and isinstance(sender, SliderUnclickable):
             try:
                 n:int = [self.slider1,self.slider2,self.slider3,self.slider4,self.sliderSV].index(sender)
                 self.quickEventShortCut = (n,'')
@@ -8561,9 +8589,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 if action not in {4, 6, 13, 14, 15, 20, 21, 22}: # only for MODBUS, PWM, Artisan, WebSocket, 6:IO, 14:VOUT, 15:S7 and 16:RC Commands we keep the floats always
                         # NOTE: avoid using 'write({})' in MODBUS commands as {} might be bound to a float and then writing to 2 registers instead of one
                         #       use the more specific 'writeSingle({})' or 'writeWord({})' instead
-                    value = int(round(value))
+                    value = round(value)
                 if action in {8, 9, 16, 17, 18}: # for Hottop/R1 Heater or Fan, we just forward the value
-                    cmd = str(int(round(value)))
+                    cmd = str(round(value))
                 else:
                     cmd = self.eventslidercommands[n]
                     cmd = cmd.format(*(tuple([value]*cmd.count('{}'))))
@@ -8593,8 +8621,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if self.qmc.flagstart:
             value = self.qmc.eventsExternal2InternalValue(self.eventslidervalues[n])
             description = str(float2float(self.calcSliderSendValue(n),2)).rstrip('0').rstrip('.') + self.eventsliderunits[n]
-            self.qmc.EventRecordAction(extraevent = 1,eventtype=n,eventvalue=value,eventdescription=description)
-        self.fireslideraction(n)
+#            self.qmc.EventRecordAction(extraevent = 1,eventtype=n,eventvalue=value,eventdescription=description)
+            self.qmc.eventRecordActionSignal.emit(n,value,description,True) # using signal not to block UI
+#        self.fireslideraction(n)
+        self.fireslideractionSignal.emit(n) # using signal not to block UI
 
     @staticmethod
     def sliderLCD() -> MyQLCDNumber:
@@ -8653,10 +8683,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     # creates a drop shadow effect
     def makeShadow(self, strong:bool = False) -> QGraphicsDropShadowEffect:
         shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(30 if strong else 20)
         if strong:
-            shadow.setBlurRadius(20)
-        else:
-            shadow.setBlurRadius(20)
+            shadow.setColor(QColor(0, 0, 0, 80))
         shadow.setOffset(0,0.9)
         return shadow
 
@@ -8686,10 +8715,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 if self.qmc.seriallogsemaphore.available() < 1:
                     self.qmc.seriallogsemaphore.release(1)
 
+    # NOTE: this resizesEvent triggers a redraw timer action while not sampling if a profile is loaded, the statssummary is shown and the chart is shown (dashboard is hidden)
+    #  to adjust the size of the statsummary box to the new chart widget dimensions
+    #  A similar timer action is defined in canvas.py, as well triggered by a window resize, but occurring if a logo file is loaded,
+    #  while the dashboard is hidden to adjust its dimensions.
+    #  Both resize actions are exclusive to avoid having one resize triggering two redraws and happen only while the chart is shownd (dashboard is hidden)
+    #  Hiding the dashboard triggers a redraw if size was changed while the dashboard was shown (see dashboard.py) and either the statsummary or a logo is shown.
     @override
     def resizeEvent(self, a0:'QResizeEvent|None') -> None:
-        if not self.qmc.flagon and self.qmc.statssummary and len(self.qmc.timex) > 3:
-            self.redrawTimer.start(500) # (re-) start the redraw time to be fired in half a second
+        if a0 is not None and not self.qmc.flagon and self.qmc.statssummary and len(self.qmc.timex) > 3 and not self.dashboard.dashboard_active():
+            dw = a0.size().width() - a0.oldSize().width()   # width change
+            dh = a0.size().height() - a0.oldSize().height() # height change
+            if ((dw != 0) or (dh != 0)):
+                self.redrawTimer.start(500) # (re-) start the redraw time to be fired in half a second
         super().resizeEvent(a0)
 
     def setdpi(self, dpi:int, moveWindow:bool = True) -> None:
@@ -8705,7 +8743,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.fig.canvas.draw()
 #                        self.qmc.fig.canvas.update()
                     self.qmc.canvas.adjustSize()
-                    FigureCanvas.updateGeometry(self.qmc)  #@UndefinedVariable
+                    FigureCanvas.updateGeometry(self.qmc.canvas)
                     QApplication.processEvents()
                     if self.qmc.statssummary:
                         self.qmc.redraw(recomputeAllDeltas=False)
@@ -8751,6 +8789,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 eventActionThread = EventActionThread(self, action, cmd, eventtype)
                 eventActionThread.finished.connect(self.eventactionThreadDone_slot)
+                eventActionThread.finished.connect(eventActionThread.deleteLater)
                 try:
                     self.qmc.eventactionsemaphore.acquire(1)
                     self.eventaction_running_threads.append(eventActionThread)
@@ -8784,7 +8823,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     # disable all communicating commands in simulation mode
                     return
 
-                cmd_str = str(cmd)
+                cmd_str = cmd
+                eval_limit:int = 300 # size limit of the input string to handed over to eval()
 
                 # we add {BT}, {ET}, {t}ime substitutions for Serial/CallProgram/MODBUS/S7/Artisan/WebSocket command actions
                 if action in {1, 2, 4, 7, 15, 20, 22}:
@@ -8793,7 +8833,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     timex = 0.
                     BTB_subst = -1.
                     ETB_subst = -1.
-                    WEIGHTin_subst = int(round(convertWeight(self.qmc.weight[0], weight_units.index(self.qmc.weight[2]),0))) # weight in in g
+                    WEIGHTin_subst = round(convertWeight(self.qmc.weight[0], weight_units.index(self.qmc.weight[2]),0)) # weight in in g
                     if (self.qmc.flagstart and len(self.qmc.timex) > 0 or (self.qmc.flagon and len(self.qmc.on_timex) > 0)):
                         try:
                             if self.qmc.flagstart and len(self.qmc.timex)>0:
@@ -8866,7 +8906,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     for cs in cmd_list:
                         if cs.startswith('sleep'):
                             try:
-                                cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                 if isinstance(cmds,(float, int)):
                                     # cmd has format "sleep(xx.yy)"
                                     libtime.sleep(cmds)
@@ -8896,7 +8936,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 #libtime.sleep(followupCmd) #this guarantees a minimum of 30 milliseconds between readings and 80ms between writes (according to the Modbus spec)
                             if cs.startswith('writem'):
                                 try:
-                                    cmds = eval(cs[len('writem'):])  # pylint: disable=eval-used
+                                    cmds = eval(cs[len('writem'):eval_limit])  # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 3:
                                         # cmd has format "writem(s,r,[v1,..,vn])"
                                         self.modbus.writeRegisters(*cmds)
@@ -8905,7 +8945,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('sleep'):
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float, int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -8914,7 +8954,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('writeBCD'):
                                 try:
-                                    cmds = eval(cs[len('writeBCD'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('writeBCD'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "writeBCD(s,r,v)"
@@ -8935,7 +8975,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('writeWord'): # writing directly floats
                                 try:
-                                    cmds = eval(cs[len('writeWord'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('writeWord'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "writeWord(s,r,v)"
@@ -8956,7 +8996,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('writeLong'): # writing directly 32bit integers in two consecutive registers
                                 try:
-                                    cmds = eval(cs[len('writeLong'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('writeLong'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "writeLong(s,r,v)"
@@ -8977,7 +9017,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('writeSingle'):
                                 try:
-                                    cmds = eval(cs[len('writeSingle'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('writeSingle'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "writeSingle(s,r,v)"
@@ -8998,7 +9038,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('write'):
                                 try:
-                                    cmds = eval(cs[len('write'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('write'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "write(s,r,v)"
@@ -9019,7 +9059,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('mwrite'):
                                 try:
-                                    cmds = eval(cs[len('mwrite'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('mwrite'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 4 and not isinstance(cmds[0],list):
                                             # cmd has format "mwrite(s,r,am,om)"
@@ -9047,7 +9087,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('wcoils'):
                                 try:
-                                    cmds = eval(cs[len('wcoils'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('wcoils'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 3 and not isinstance(cmds[0],list):
                                         # cmd has format "wcoils(s,r,[<b>,..<b>])"
                                         self.modbus.writeCoils(*cmds)
@@ -9056,7 +9096,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('wcoil'):
                                 try:
-                                    cmds = eval(cs[len('wcoil'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('wcoil'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 3:
                                         # cmd has format "wcoil(s,r,<b>)"
                                         self.modbus.writeCoil(*cmds)
@@ -9065,65 +9105,65 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('read'):
                                 try:
-                                    cmds = eval(cs[len('read'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('read'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "read(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readSingleRegister(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readSingleRegister(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('readSigned'):
                                 try:
-                                    cmds = eval(cs[len('readSigned'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('readSigned'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "readSigned(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readSingleRegister(*cmds,force=True,signed=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readSingleRegister(*cmds,force=True,signed=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('readBCD'):
                                 try:
-                                    cmds = eval(cs[len('readBCD'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('readBCD'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "readBCD(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readBCDint(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readBCDint(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('read32'):
                                 try:
-                                    cmds = eval(cs[len('read32'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('read32'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "read32(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readInt32(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readInt32(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('read32Signed'):
                                 try:
-                                    cmds = eval(cs[len('read32Signed'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('read32Signed'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "read32Signed(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readInt32(*cmds,force=True,signed=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readInt32(*cmds,force=True,signed=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('read32BCD'):
                                 try:
-                                    cmds = eval(cs[len('read32BCD'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('read32BCD'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "read32BCD(s,r)"
-                                        self.modbus.lastReadResult = self.modbus.readBCD(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
+                                        self.modbus.lastReadResult = self.modbus.readBCD(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument]
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('readFloat'):
                                 try:
-                                    cmds = eval(cs[len('readFloat'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('readFloat'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple) and len(cmds) == 2:
                                         # cmd has format "readFloat(s,r)"
-                                        res:float|None = self.modbus.readFloat(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument] # ty:ignore[parameter-already-assigned]
-                                        self.modbus.lastReadResult = (res if res is None else int(round(res)))
+                                        res:float|None = self.modbus.readFloat(*cmds,force=True)  # pyrefly: ignore[bad-keyword-argument]
+                                        self.modbus.lastReadResult = (res if res is None else round(res))
                                         followupCmd = 0.03
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -9131,7 +9171,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 # cmd has format "button(<bool>)" # 0 or 1 or True or False
                                 try:
                                     try:
-                                        args = eval(cs[len('button'):]) # pylint: disable=eval-used
+                                        args = eval(cs[len('button'):eval_limit]) # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
                                         arg = cs[len('button('):-1]
                                         if ',' in arg and '(' not in arg:
@@ -9215,7 +9255,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     ##  sleep(s) : sleep for s seconds, s a float
                     ##  santoker(<target>,<value>) : the byte <target> indicates where <value> of type integer should be written to
                     ##  kaleido(<target>,<value>) : the <target> string indicates where <value> of type string should be written to
+                    ##  sr900(<target>[,<value>]) : the <target> string selects the SR900 command, <value> an optional integer argument
+                    ##  orbiter(<cmd>[,<value>[,<param>]]) : <cmd>: command (1 byte in hex syntax), optional: <value> a 16bit positive number, <param> a number 0-255
+                    ##  lebrew(<msg>) : sends message <msg> to the connected RoastSee NEXT device
                     ##  shellyrelay(n,b) : switches Shelly plug number <n> ON if b is true or 1, and OFF otherwise
+                    ##  publish(<topic>,<data>) : converts the given data to JSON and publishes it on the MQTT server to the given topic.
+                    #      Publish will connect to the specified broker if not yet connected and subscribe to the configured topics
                     #
                     if cmd_str:
                         cmds = filter(None, cmd_str.split(';')) # allows for sequences of commands like in "<cmd>;<cmd>;...;<cmd>"
@@ -9261,7 +9306,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         #                                newValue = (self.buttonStates[lastbuttonpressed] + 1) & 0x1
                                         # we rather take the new value from the Phidget itself
                                         newValue = not self.ser.phidgetBinaryOUTget(cx,sn)
-                                        if self.ser.phidgetBinaryOUTset(cx, bool(newValue),sn):
+                                        if self.ser.phidgetBinaryOUTset(cx, newValue,sn):
                                             self.buttonStates[lastbuttonpressed] = int(newValue)
                                             self.lastIOResult = float(newValue)
                                         else:
@@ -9293,7 +9338,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     cs_len = len(cs_a)
                                     if cs_len > 2:
                                         sn = cs_a[3] if cs_len > 3 else None
-                                        if not self.ser.phidgetVOUTsetVOUT(toInt(cs_a[1]), toFloat(eval(cs_a[2])),sn): # pylint: disable=eval-used
+                                        if not self.ser.phidgetVOUTsetVOUT(toInt(cs_a[1]), toFloat(eval(cs_a[2][:eval_limit])),sn): # pylint: disable=eval-used
                                             self.sendmessage(QApplication.translate('Message', f'Failed to set VOUT({cs_a[1]}, {cs_a[2]})')) # pylint: disable=consider-using-f-string
 
                                 elif c.startswith('accel'):
@@ -9301,21 +9346,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     cs_len = len(cs_a)
                                     if cs_len > 2:
                                         sn = cs_a[3] if cs_len > 3 else None
-                                        self.ser.phidgetDCMotorSetAcceleration(toInt(cs_a[1]), toFloat(eval(cs_a[2])),sn) # pylint: disable=eval-used
+                                        self.ser.phidgetDCMotorSetAcceleration(toInt(cs_a[1]), toFloat(eval(cs_a[2][:eval_limit])),sn) # pylint: disable=eval-used
 
                                 elif c.startswith('vel'):
                                     cs_a = re.findall(r'[0-9a-zA-Z-.:]+', c)
                                     cs_len = len(cs_a)
                                     if cs_len > 2:
                                         sn = cs_a[3] if cs_len > 3 else None
-                                        self.ser.phidgetDCMotorSetVelocity(toInt(cs_a[1]), toFloat(eval(cs_a[2])),sn) # pylint: disable=eval-used
+                                        self.ser.phidgetDCMotorSetVelocity(toInt(cs_a[1]), toFloat(eval(cs_a[2][:eval_limit])),sn) # pylint: disable=eval-used
 
                                 elif c.startswith('limit'):
                                     cs_a = re.findall(r'[0-9a-zA-Z-.:]+', c)
                                     cs_len = len(cs_a)
                                     if cs_len > 2:
                                         sn = cs_a[3] if cs_len > 3 else None
-                                        self.ser.phidgetDCMotorSetCurrentLimit(toInt(cs_a[1]), toFloat(eval(cs_a[2])),sn) # pylint: disable=eval-used
+                                        self.ser.phidgetDCMotorSetCurrentLimit(toInt(cs_a[1]), toFloat(eval(cs_a[2][:eval_limit])),sn) # pylint: disable=eval-used
 
                                 elif c.startswith('slider'):
                                     cs_a = re.findall(r'[0-9a-zA-Z-.:]+', c)
@@ -9326,7 +9371,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                                 elif c.startswith('button'):
                                     try:
-                                        cs_ab = eval(c[len('button'):])  # pylint: disable=eval-used
+                                        cs_ab = eval(c[len('button'):eval_limit])  # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
                                         arg = cs[len('button('):-1]
                                         if ',' in arg and '(' not in arg:
@@ -9387,7 +9432,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                             self.setExtraEventButtonStyleSignal.emit(lastbuttonpressed, 'pressed')
 
                                 elif c.startswith('sleep'): # in seconds
-                                    cs_aa = eval(c[len('sleep'):])  # pylint: disable=eval-used
+                                    cs_aa = eval(c[len('sleep'):eval_limit])  # pylint: disable=eval-used
                                     if isinstance(cs_aa,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cs_aa)
@@ -9399,11 +9444,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         if args.startswith('(') and args.endswith(')'):
                                             comma_pos = args.index(',')
                                             target = args[1:comma_pos]
-                                            fv = float(eval(args[comma_pos+1:-1])) # pylint: disable=eval-used
+                                            fv = float(eval(args[comma_pos+1:-1][:eval_limit])) # pylint: disable=eval-used
                                             # interpret target as hex string
                                             bts = bytes.fromhex(target)
                                             if len(bts)>0:
-                                                self.santokerSendMessageSignal.emit(bts[0:1], int(round(fv)))
+                                                self.santokerSendMessageSignal.emit(bts[0:1], round(fv))
 
                                 ##  kaleido(<target>,<value>) : the <target> string indicates where <value> of type string should be written to
                                 elif c.startswith('kaleido'):
@@ -9415,7 +9460,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                             vs:str = args[comma_pos+1:-1].strip()
                                             try:
                                                 # <value> can be a formula like "1 - _" or "1 - $"
-                                                vs = str(eval(vs)) # pylint: disable=eval-used
+                                                vs = str(eval(vs[:eval_limit])) # pylint: disable=eval-used
                                             except Exception:  # pylint: disable=broad-except
                                                 # or <value> is just a string like "UP", "DW"
                                                 pass
@@ -9431,6 +9476,62 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                                 # or event type is set to -1 and result of event action should be awaited and bound to $ changing event button state # used by toggle buttons
                                                 # send message, await new value and create an event with the new value
                                                 self.kaleidoSendMessageAwaitSignal.emit(target, vs, eventtype, lastbuttonpressed)
+
+
+                                ##  orbiter(<cmd>[,<value>[,<param>]]) : <cmd>: command (1 byte in hex syntax), optional: <value> a 16bit positive number, <param> a number 0-255
+                                #     ex: orbiter(0D,7) => set heater power to 7
+                                elif c.startswith('orbiter'):
+                                    if self.orbiter is not None:
+                                        args = c[len('orbiter'):]
+                                        if args.startswith('(') and args.endswith(')'):
+                                            parts = args[1:-1].split(',')
+                                            try:
+                                                if len(parts) > 0:
+                                                    orbiter_cmd:bytes = bytes.fromhex(parts[0])
+                                                    orbiter_data:bytes = b'\x00\x00'
+                                                    orbiter_param:bytes = b'\x00'
+                                                    if len(parts) > 1:
+                                                        orbiter_data = min(65535, max(0, round(float(parts[1])))).to_bytes(2, 'little')
+                                                    if len(parts) > 2:
+                                                        orbiter_param = min(255, max(0, round(float(parts[2])))).to_bytes(1, 'little')
+                                                    self.orbiterSendMessageSignal.emit(orbiter_cmd, orbiter_data, orbiter_param, self.qmc.current_time())
+                                            except Exception as e: # pylint: disable=broad-except
+                                                _log.error(e)
+
+                                # notify(<t>[,<m>) with <t> the title of the notification and <m> an optional message
+                                # lebrew(<msg>) : sends message <msg> to the connected RoastSee NEXT device
+                                elif cs.startswith('lebrew(') and cs.endswith(')'):
+                                    try:
+                                        cs_split = cs[len('lebrew('):-1].split(',')
+                                        if len(cs_split) == 1:
+                                            try:
+                                                msg = str(eval(cs_split[0][:eval_limit])) # pylint: disable=eval-used
+                                            except Exception: # pylint: disable=broad-except
+                                                msg = cs_split[0]
+                                            self.lebrewSendMessageSignal.emit(msg)
+                                    except Exception as e: # pylint: disable=broad-except
+                                        _log.exception(e)
+
+                                ##  sr900(<target>[,<value>]) : the <target> string selects the command, <value> an optional integer argument
+                                #     targets: heat,<0-9> / fan,<0-9> / start / stop / cool /
+                                #              roasttime,<minutes> / cooltime,<minutes> (firmware timers sent with start) /
+                                #              autostop,<T> (firmware bean temperature cutoff in F or C, 0 is OFF) /
+                                #              altitude,<0|1> (below/above 3000ft) / voltage,<0|1|2> (<113V/113-118V/>118V)
+                                #     ex: sr900(heat,7) => set the heater level to 7; sr900(start) => start a manual roast
+                                elif c.startswith('sr900'):
+                                    if self.sr900 is not None:
+                                        args = c[len('sr900'):]
+                                        if args.startswith('(') and args.endswith(')'):
+                                            parts = args[1:-1].split(',')
+                                            try:
+                                                target = parts[0].strip()
+                                                sr900_value:int = 0
+                                                if len(parts) > 1:
+                                                    # <value> can be a formula like "1 - _" or "1 - $"
+                                                    sr900_value = round(float(eval(parts[1][:eval_limit]))) # pylint: disable=eval-used
+                                                self.sr900SendMessageSignal.emit(target, sr900_value)
+                                            except Exception as e: # pylint: disable=broad-except
+                                                _log.error(e)
 
                                 ##  shellyrelay(n,b) : switches Shelly plug number <n> ON if b is true or 1, and OFF otherwise
                                 elif c.startswith('shellyrelay'):
@@ -9451,6 +9552,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         except Exception as e: # pylint: disable=broad-except
                                             _log.error(e)
 
+                                ##  publish(<topic>,<data>) : converts the given data to JSON and publishes it on the MQTT server to the given topic.
+                                #      Publish will connect to the specified broker if not yet connected and subscribe to the configured topics
+                                elif c.startswith('publish'):
+                                    if self.mqtt is not None:
+                                        args = c[len('publish'):]
+                                        if args.startswith('(') and args.endswith(')'):
+                                            comma_pos = args.index(',')
+                                            topic = args[1:comma_pos]
+                                            data = eval(args[comma_pos+1:-1][:eval_limit]) # pylint: disable=eval-used
+                                            self.mqtt.publish(topic, data, self.qmc.device_logging)
 
                                 # Yoctopuce Relay Command Actions
                                 # yset(c,b[,sn])
@@ -9539,21 +9650,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             cs = c.strip()
                             if cs.startswith('heater'):
                                 try:
-                                    cmds = eval(cs[len('heater'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('heater'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,int):
                                         self.hottop.setHottop(heater = min(max(cmds,0),100))
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('fan'):
                                 try:
-                                    cmds = eval(cs[len('fan'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('fan'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,int):
-                                        self.hottop.setHottop(main_fan = int(min(max(cmds,0),10) * 10))
+                                        self.hottop.setHottop(main_fan = min(max(cmds,0),10) * 10)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('drum'): # drum as an alias for motor
                                 try:
-                                    cmds = eval(cs[len('drum'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('drum'):eval_limit]) # pylint: disable=eval-used
                                     if cmds:
                                         self.hottop.setHottop(drum_motor=True)
                                     else:
@@ -9562,7 +9673,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('motor'):
                                 try:
-                                    cmds = eval(cs[len('motor'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('motor'):eval_limit]) # pylint: disable=eval-used
                                     if cmds:
                                         self.hottop.setHottop(drum_motor=True)
                                     else:
@@ -9571,7 +9682,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('solenoid'):
                                 try:
-                                    cmds = eval(cs[len('solenoid'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('solenoid'):eval_limit]) # pylint: disable=eval-used
                                     if cmds:
                                         self.hottop.setHottop(solenoid=True)
                                     else:
@@ -9580,7 +9691,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('stirrer'):
                                 try:
-                                    cmds = eval(cs[len('stirrer'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('stirrer'):eval_limit]) # pylint: disable=eval-used
                                     if cmds:
                                         self.hottop.setHottop(cooling_motor=True)
                                     else:
@@ -9589,7 +9700,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -9597,7 +9708,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('control'):
                                 try:
-                                    cmds = eval(cs[len('control'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('control'):eval_limit]) # pylint: disable=eval-used
                                     if cmds:
                                         QTimer.singleShot(1, self.HottopControlOn)
                                     else:
@@ -9655,7 +9766,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             if cs.startswith('write'):
                                 try:
-                                    cmds = eval(cs[len('write'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('write'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,tuple):
                                         if len(cmds) == 3 and not isinstance(cmds[0],list):
                                             # cmd has format "write(s,r,v)"
@@ -9704,7 +9815,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     cs_split = cs[4:-1].split(',')
                                     if len(cs_split)>1:
                                         channel=toInt(cs_split[0])
-                                        float_value:float = float(eval(cs_split[1])) # pylint: disable=eval-used
+                                        float_value:float = float(eval(cs_split[1][:eval_limit])) # pylint: disable=eval-used
                                         if len(cs_split) == 2:
                                             self.ser.phidgetOUTsetPWM(channel, float_value)
                                         elif len(cs_split) == 3:
@@ -9713,9 +9824,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 elif cs.startswith('frequency(') and len(cs)>14:
                                     cs_split = cs[10:-1].split(',')
                                     if len(cs_split) == 2:
-                                        self.ser.phidgetOUTsetPWMfrequency(int(cs_split[0]),toFloat(eval(cs_split[1]))) # pylint: disable=eval-used
+                                        self.ser.phidgetOUTsetPWMfrequency(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     elif len(cs_split) == 3:
-                                        self.ser.phidgetOUTsetPWMfrequency(int(cs_split[0]),toFloat(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                        self.ser.phidgetOUTsetPWMfrequency(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                 elif cs.startswith('toggle(') and len(cs)>8:
                                     cs_split = cs[7:-1].split(',')
                                     if len(cs_split) == 1:
@@ -9725,9 +9836,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 elif cs.startswith('outhub(') and len(cs)>10:
                                     cs_split = cs[7:-1].split(',')
                                     if len(cs_split) == 2:
-                                        self.ser.phidgetOUTsetPWMhub(int(cs_split[0]),float(eval(cs_split[1]))) # pylint: disable=eval-used
+                                        self.ser.phidgetOUTsetPWMhub(int(cs_split[0]),float(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     elif len(cs_split) == 3:
-                                        self.ser.phidgetOUTsetPWMhub(int(cs_split[0]),float(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                        self.ser.phidgetOUTsetPWMhub(int(cs_split[0]),float(eval(cs_split[1][:eval_limit])), cs_split[2]) # pylint: disable=eval-used
                                 elif cs.startswith('togglehub(') and len(cs)>11:
                                     cs_split = cs[10:-1].split(',')
                                     if len(cs_split) == 1:
@@ -9737,17 +9848,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 elif cs.startswith('pulsehub(') and len(cs)>12:
                                     cs_split = cs[9:-1].split(',')
                                     if len(cs_split) == 2:
-                                        self.ser.phidgetOUTpulsePWMhub(int(cs_split[0]),int(round(float(cs_split[1]))))
+                                        self.ser.phidgetOUTpulsePWMhub(int(cs_split[0]), round(float(cs_split[1])))
                                     elif len(cs_split) == 3:
-                                        self.ser.phidgetOUTpulsePWMhub(int(cs_split[0]),int(round(float(cs_split[1]))),cs_split[2])
+                                        self.ser.phidgetOUTpulsePWMhub(int(cs_split[0]), round(float(cs_split[1])),cs_split[2])
                                 elif cs.startswith('pulse(') and len(cs)>9:
                                     cs_split = cs[6:-1].split(',')
                                     if len(cs_split) == 2:
-                                        self.ser.phidgetOUTpulsePWM(int(cs_split[0]),int(round(float(cs_split[1]))))
+                                        self.ser.phidgetOUTpulsePWM(int(cs_split[0]), round(float(cs_split[1])))
                                     elif len(cs_split) == 3:
-                                        self.ser.phidgetOUTpulsePWM(int(cs_split[0]),int(round(float(cs_split[1]))),cs_split[2])
+                                        self.ser.phidgetOUTpulsePWM(int(cs_split[0]), round(float(cs_split[1])),cs_split[2])
                                 elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used # pylint: disable=W0123
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used # pylint: disable=W0123
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -9760,9 +9871,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     try:
                                         cs_split = cs[len('enabled('):-1].split(',')
                                         if len(cs_split) > 2:
-                                            self.ser.yoctoPWMenabled(int(cs_split[0]),toBool(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMenabled(int(cs_split[0]),toBool(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                         else:
-                                            self.ser.yoctoPWMenabled(int(cs_split[0]),toBool(eval(cs_split[1]))) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMenabled(int(cs_split[0]),toBool(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     except Exception as e: # pylint: disable=broad-except
                                         _log.exception(e)
                                 # freq(c,f[,sn])
@@ -9770,9 +9881,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     try:
                                         cs_split = cs[len('freq('):-1].split(',')
                                         if len(cs_split) > 2:
-                                            self.ser.yoctoPWMsetFrequency(int(cs_split[0]),toInt(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMsetFrequency(int(cs_split[0]),toInt(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                         else:
-                                            self.ser.yoctoPWMsetFrequency(int(cs_split[0]),toInt(eval(cs_split[1]))) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMsetFrequency(int(cs_split[0]),toInt(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     except Exception as e: # pylint: disable=broad-except
                                         _log.exception(e)
                                 # duty(c,d[,sn])
@@ -9780,9 +9891,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     try:
                                         cs_split = cs[len('duty('):-1].split(',')
                                         if len(cs_split) > 2:
-                                            self.ser.yoctoPWMsetDuty(int(cs_split[0]),toFloat(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMsetDuty(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                         else:
-                                            self.ser.yoctoPWMsetDuty(int(cs_split[0]),toFloat(eval(cs_split[1]))) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMsetDuty(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     except Exception as e: # pylint: disable=broad-except
                                         _log.exception(e)
                                 # move(c,d,t[,sn])
@@ -9790,9 +9901,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     try:
                                         cs_split = cs[len('move('):-1].split(',')
                                         if len(cs_split) > 3:
-                                            self.ser.yoctoPWMmove(int(cs_split[0]),toFloat(eval(cs_split[1])),int(cs_split[2]),cs_split[3]) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMmove(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),int(cs_split[2]),cs_split[3]) # pylint: disable=eval-used
                                         else:
-                                            self.ser.yoctoPWMmove(int(cs_split[0]),toFloat(eval(cs_split[1])),int(cs_split[2])) # pylint: disable=eval-used
+                                            self.ser.yoctoPWMmove(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),int(cs_split[2])) # pylint: disable=eval-used
                                     except Exception as e: # pylint: disable=broad-except
                                         _log.exception(e)
                                 else:
@@ -9810,9 +9921,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     cs_split = cs[4:-1].split(',')
                                     if len(cs_split) == 2:
-                                        self.ser.phidgetVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1]))) # pylint: disable=eval-used
+                                        self.ser.phidgetVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                     elif len(cs_split) == 3:
-                                        self.ser.phidgetVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                        self.ser.phidgetVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                 except Exception as e:  # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('range(') and len(cs)>7:
@@ -9829,9 +9940,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     cs_split = cs[5:-1].split(',')
                                     if len(cs_split) > 2:
-                                        self.ser.yoctoVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1])),cs_split[2]) # pylint: disable=eval-used
+                                        self.ser.yoctoVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit])),cs_split[2]) # pylint: disable=eval-used
                                     else:
-                                        self.ser.yoctoVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1]))) # pylint: disable=eval-used
+                                        self.ser.yoctoVOUTsetVOUT(int(cs_split[0]),toFloat(eval(cs_split[1][:eval_limit]))) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             # for YOCTOPUCE CURRENT OUT modules "cout(c[,sn])" with c the current as float [3.0-21.0] and the optional sn either the modules serial number or its name
@@ -9840,14 +9951,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     #c = cs[5:-1]
                                     cs_split = cs[5:-1].split(',')
                                     if len(cs_split) > 1:
-                                        self.ser.yoctoCOUTsetCOUT(toFloat(eval(cs_split[0])),cs_split[1]) # pylint: disable=eval-used
+                                        self.ser.yoctoCOUTsetCOUT(toFloat(eval(cs_split[0][:eval_limit])),cs_split[1]) # pylint: disable=eval-used
                                     else:
-                                        self.ser.yoctoCOUTsetCOUT(toFloat(eval(cs_split[0]))) # pylint: disable=eval-used
+                                        self.ser.yoctoCOUTsetCOUT(toFloat(eval(cs_split[0][:eval_limit]))) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float, int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -9882,13 +9993,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             if cs.startswith('setDBint(') and len(cs) > 14:
                                 try:
                                     dbnr,s,v_str = cs[len('setDBint('):-1].split(',')
-                                    self.s7.writeInt(5,int(dbnr),int(s),eval(v_str)) # pylint: disable=eval-used
+                                    self.s7.writeInt(5,int(dbnr),int(s),eval(v_str[:eval_limit])) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('msetDBint(') and len(cs) > 16:
                                 try:
                                     dbnr,s,a,o,v_str = cs[len('msetDBint('):-1].split(',')
-                                    self.s7.maskWriteInt(5,int(dbnr),int(s),int(a),int(o),eval(v_str)) # pylint: disable=eval-used
+                                    self.s7.maskWriteInt(5,int(dbnr),int(s),int(a),int(o),eval(v_str[:eval_limit])) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('getDBint(') and len(cs) > 13:
@@ -9902,7 +10013,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             elif cs.startswith('setDBfloat(') and len(cs) > 16:
                                 try:
                                     dbnr,s,v_str = cs[len('setDBfloat('):-1].split(',')
-                                    self.s7.writeFloat(5,int(dbnr),int(s),eval(v_str)) # pylint: disable=eval-used
+                                    self.s7.writeFloat(5,int(dbnr),int(s),eval(v_str[:eval_limit])) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('getDBfloat(') and len(cs) > 14:
@@ -9916,7 +10027,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             elif cs.startswith('setDBbool(') and len(cs) > 17:
                                 try:
                                     dbnr,s,si,v_str = cs[len('setDBbool('):-1].split(',')
-                                    self.s7.writeBool(5,int(dbnr),int(s),int(si),eval(v_str)) # pylint: disable=eval-used
+                                    self.s7.writeBool(5,int(dbnr),int(s),int(si),eval(v_str[:eval_limit])) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('getDBbool(') and len(cs) > 15:
@@ -9924,7 +10035,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     dbnr,s,si = cs[len('getDBbool('):-1].split(',')
                                     resb:bool|None = self.s7.readBool(5,int(dbnr),int(s),int(si),force=True)
                                     if resb is not None:
-                                        self.s7.lastReadResult = resb  # pyrefly: ignore[bad-assignment]
+                                        self.s7.lastReadResult = resb
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
 
@@ -9933,7 +10044,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     args = []
                                     try:
-                                        args = eval(cs[len('button'):]) # pylint: disable=eval-used
+                                        args = eval(cs[len('button'):eval_limit]) # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
                                         arg = cs[len('button('):-1]
                                         if ',' in arg and '(' not in arg:
@@ -9982,7 +10093,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -10019,7 +10130,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         alarm_nr = int(args[0])
                                         if alarm_nr>0 and len(self.qmc.alarmflag) > alarm_nr-1:
                                             try:
-                                                self.qmc.alarmflag[alarm_nr-1] = toBool(eval(args[1])) # pylint: disable=eval-used
+                                                self.qmc.alarmflag[alarm_nr-1] = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                             except Exception: # pylint: disable=broad-except
                                                 value_str = args[1].strip()
                                                 if value_str.lower() in {'yes', 'true', 't', '1'}:
@@ -10067,7 +10178,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # sleep(<n>) sleep <n> seconds (might be a float like in "sleep(1.2)"
                             elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -10076,7 +10187,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # tare(<n>) tare channel <n> with 1 => ET, 2 => BT, 3 => E1c1, 4: E1c2,..
                             elif cs.startswith('tare') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('tare'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('tare'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(int, float)):
                                         self.setTareSignal.emit(int(cmds)-1)
                                         self.sendmessage(f'Artisan Command: {cs}')
@@ -10174,7 +10285,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     self.updatePlaybackIndicatorSignal.emit()
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
-
                             # playbackdropmode(<n>) with 0: off, 1: time, 2: BT, 3: ET
                             elif cs.startswith('playbackdropmode(') and cs.endswith(')'):
                                 try:
@@ -10197,7 +10307,52 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         self.sendmessage(QApplication.translate('Message','playback DROP by ET'))
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
-
+                            # pidDerivativeFilter(<n>) : 0 <= n < 6
+                            elif cs.startswith('pidDerivativeFilter(') and cs.endswith(')'):
+                                try:
+                                    value_int = max(0, min(5, int(cs[len('pidDerivativeFilter('):-1])))
+                                    self.pidcontrol.derivative_filter = value_int
+                                    self.pidcontrol.confSoftwarePID()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidDerivativeLimit(<n>) : n >= 0
+                            elif cs.startswith('pidDerivativeLimit(') and cs.endswith(')'):
+                                try:
+                                    value_int = max(0, int(cs[len('pidDerivativeLimit('):-1]))
+                                    self.pidcontrol.pidDlimit = value_int
+                                    self.pidcontrol.confSoftwarePID()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidILF(<n>) 0 <= n <= 1
+                            elif cs.startswith('pidILF(') and cs.endswith(')'):
+                                try:
+                                    value_float = max(0, min(1, float(eval(cs[len('pidILF('):-1][:eval_limit])))) # pylint: disable=eval-used
+                                    self.pidcontrol.pidIlimitFactor = value_float
+                                    self.pidcontrol.confSoftwarePID()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidIWP(<bool>) enable/disable PID IWP
+                            elif cs.startswith('pidIWP(') and cs.endswith(')'):
+                                try:
+                                    value_str = cs[len('pidIWP('):-1].strip()
+                                    if value_str.lower() in {'yes', 'true', 't', '1'}:
+                                        self.pidcontrol.pidIWP = True
+                                    else:
+                                        self.pidcontrol.pidIWP = False
+                                    self.pidcontrol.confSoftwarePID()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidIRoC(<bool>) enable/disable PID IRoC
+                            elif cs.startswith('pidIRoC(') and cs.endswith(')'):
+                                try:
+                                    value_str = cs[len('pidIRoC('):-1].strip()
+                                    if value_str.lower() in {'yes', 'true', 't', '1'}:
+                                        self.pidcontrol.pidIRoC = True
+                                    else:
+                                        self.pidcontrol.pidIRoC = False
+                                    self.pidcontrol.confSoftwarePID()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
                             # openProperties : open Roast Properties dialog
                             elif cs == 'openProperties':
                                 self.openPropertiesSignal.emit()
@@ -10208,25 +10363,25 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     # quoted string message
                                     values = cs[len('popup('):-1].split(',')
-                                    message = str(eval(values[0])) # pylint: disable=eval-used
+                                    message = str(eval(values[0][:eval_limit])) # pylint: disable=eval-used
                                     timeout = 0
                                     if len(values)>1:
-                                        timeout = int(round(float(eval(values[1])))) # pylint: disable=eval-used
+                                        timeout = round(float(eval(values[1][:eval_limit]))) # pylint: disable=eval-used
                                     self.qmc.showAlarmPopupSignal.emit(message,timeout)
                                 except Exception: # pylint: disable=broad-except
                                     # sequence of character message
                                     try:
-                                        message = str(values[0])
+                                        message = values[0]
                                         timeout = 0
                                         if len(values)>1:
-                                            timeout = int(eval(values[1])) # pylint: disable=eval-used
+                                            timeout = int(eval(values[1][:eval_limit])) # pylint: disable=eval-used
                                         self.qmc.showAlarmPopupSignal.emit(message,timeout)
                                     except Exception as e: # pylint: disable=broad-except
                                         _log.exception(e)
                             # message(<m>) with <m> the message
                             elif cs.startswith('message(') and cs.endswith(')'):
                                 try:
-                                    message = str(eval(cs[len('message('):-1])) # pylint: disable=eval-used
+                                    message = str(eval(cs[len('message('):-1][:eval_limit])) # pylint: disable=eval-used
                                     self.sendmessageSignal.emit(message,True,None)
                                 except Exception: # pylint: disable=broad-except
                                     try:
@@ -10239,15 +10394,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     cs_split = cs[len('notify('):-1].split(',')
                                     try:
-                                        title = str(eval(cs_split[0])) # pylint: disable=eval-used
+                                        title = str(eval(cs_split[0][:eval_limit])) # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
-                                        title = str(cs_split[0])
+                                        title = cs_split[0]
                                     message = ''
                                     if len(cs_split) > 1:
                                         try:
-                                            message = str(eval(cs_split[1])) # pylint: disable=eval-used
+                                            message = str(eval(cs_split[1][:eval_limit])) # pylint: disable=eval-used
                                         except Exception: # pylint: disable=broad-except
-                                            message = str(cs_split[1])
+                                            message = cs_split[1]
                                     self.sendnotificationMessageSignal.emit(title, message, NotificationType.ARTISAN_USER)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10267,7 +10422,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # setCanvasColor(<c>) with <c> the color in RGB-hex format like #ae12f7
                             elif cs.startswith('setCanvasColor(') and cs.endswith(')'):
                                 try:
-                                    color = str(eval(cs[len('setCanvasColor('):-1])) # pylint: disable=eval-used
+                                    color = str(eval(cs[len('setCanvasColor('):-1][:eval_limit])) # pylint: disable=eval-used
                                     self.setCanvasColorSignal.emit(color)
                                     self.sendmessage(f'Artisan Command: {cs}')
                                 except Exception: # pylint: disable=broad-except
@@ -10293,7 +10448,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         if 0 < event_type < 5:
                                             updated:bool = False
                                             try:
-                                                state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                                state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                                 if self.qmc.specialeventplaybackramp[event_type - 1] != state:
                                                     self.qmc.specialeventplaybackramp[event_type - 1] = state
                                                     updated = True
@@ -10324,7 +10479,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         event_type = int(args[0])
                                         if 0 < event_type < 5:
                                             try:
-                                                state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                                state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                                 self.qmc.specialeventplayback[event_type - 1] = state
                                             except Exception: # pylint: disable=broad-except
                                                 value_str = args[1].strip()
@@ -10342,7 +10497,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         event_type = int(args[0])
                                         if 0 < event_type < 5:
                                             try:
-                                                state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                                state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                                 self.eventquantifieractive[event_type - 1] = int(state)
                                             except Exception: # pylint: disable=broad-except
                                                 value_str = args[1].strip()
@@ -10352,7 +10507,23 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                                     self.eventquantifieractive[event_type - 1] = False
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
-                            # slider(<int>, <bool>) with <int> from {1,2,3,4} selecting one of the four event types
+
+                           # pidSVbuttons(<bool>) toggles the visibility of the PID SV buttons
+                            elif cs.startswith('pidSVbuttons(') and cs.endswith(')'):
+                                try:
+                                    if self.notificationManager:
+                                        value_str = cs[len('pidSVbuttons('):-1].strip()
+                                        if value_str.lower() in {'yes', 'true', 't', '1'}:
+                                            self.pidcontrol.svButtons = True
+                                            QTimer.singleShot(100, self.showSVButtons) # needs to run in the GUI thread!
+                                            self.sendmessage(QApplication.translate('Message','PID SV buttons on'))
+                                        else:
+                                            self.pidcontrol.svButtons = False
+                                            QTimer.singleShot(100, self.hideSVButtons) # needs to run in the GUI thread!
+                                            self.sendmessage(QApplication.translate('Message','PID SV buttons off'))
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # slider(<int>, <bool>) with <int> from {1,2,3,4,5} selecting one of the four event types or with 5 the PID SV slider
                             elif cs.startswith('slider(') and cs.endswith(')'):
                                 try:
                                     args = cs[len('slider('):-1].split(',')
@@ -10360,21 +10531,32 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         event_type = int(args[0])
                                         if 0 < event_type < 5:
                                             try:
-                                                state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                                state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                                 self.eventslidervisibilities[event_type - 1] = int(state)
                                             except Exception: # pylint: disable=broad-except
                                                 value_str = args[1].strip()
                                                 if value_str.lower() in {'yes', 'true', 't', '1'}:
-                                                    self.eventslidervisibilities[event_type - 1] = True
+                                                    self.eventslidervisibilities[event_type - 1] = 1
                                                 else:
-                                                    self.eventslidervisibilities[event_type - 1] = False
+                                                    self.eventslidervisibilities[event_type - 1] = 0
                                             QTimer.singleShot(100, self.updateSlidersProperties) # needs to run in the GUI thread!
+                                        elif event_type == 5:
+                                            try:
+                                                state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
+                                                self.pidcontrol.svSlider = state
+                                            except Exception: # pylint: disable=broad-except
+                                                value_str = args[1].strip()
+                                                if value_str.lower() in {'yes', 'true', 't', '1'}:
+                                                    self.pidcontrol.svSlider = True
+                                                else:
+                                                    self.pidcontrol.svSlider = False
+                                            QTimer.singleShot(100, self.updateSVsliderVisibility) # needs to run in the GUI thread!
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             # setBatchSize(<float>) : if <float> is negative, the batchsize of the background profile is used if any
                             elif cs.startswith('setBatchSize') and cs.endswith(')'): # in seconds
                                 try:
-                                    cmds = eval(cs[len('setBatchSize'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('setBatchSize'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "setBatchSize(xx.yy)"
                                         if cmds < 0:
@@ -10390,7 +10572,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             #        (visibility=ON) if value b is yes, true, t, or 1, otherwise to hidden (visibility=OFF)
                             elif cs.startswith('visible'):
                                 try:
-                                    cs_aac = eval(cs[len('visible'):])  # pylint: disable=eval-used
+                                    cs_aac = eval(cs[len('visible'):eval_limit])  # pylint: disable=eval-used
                                 except Exception: # pylint: disable=broad-except
                                     arg = cs[len('visible('):-1]
                                     if ',' in arg and '(' not in arg:
@@ -10408,11 +10590,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                             self.updateExtraEventButtonsVisibilitySignal.emit()
                                             self.realignButtonsSignal.emit()
 
-                            # button(<e>) with <e> one of { ON, START, CHARGE, DRY, FCs, FCe, SCs, SCe, DROP, COOL, OFF }
+                            # button(<e>|<int>) with <e> one of { ON, START, CHARGE, DRY, FCs, FCe, SCs, SCe, DROP, COOL, OFF }
                             elif cs.startswith('button(') and cs.endswith(')'):
                                 try:
                                     try:
-                                        cs_ac = eval(cs[len('button'):])  # pylint: disable=eval-used
+                                        cs_ac = eval(cs[len('button'):eval_limit])  # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
                                         arg = cs[len('button('):-1]
                                         if ',' in arg and '(' not in arg:
@@ -10446,21 +10628,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         elif event == 'START' and not self.qmc.flagstart:
                                             #self.lastbuttonpressed = -1 # action triggers reset which resets all button states
                                             self.qmc.toggleRecorderSignal.emit()
-                                        elif event == 'CHARGE':
+                                        elif event == 'CHARGE' and self.qmc.timeindex[0] < 0:
+                                            # only mark CHARGE from an alarm if not yet set to prevent an undo CHARGE
                                             self.qmc.markChargeDelaySignal.emit(0)
-                                        elif event == 'DRY':
+                                        elif event == 'DRY' and self.qmc.timeindex[1] == 0:
                                             self.qmc.markDRYSignal.emit(False)
-                                        elif event == 'FCs':
+                                        elif event == 'FCs' and self.qmc.timeindex[2] == 0:
                                             self.qmc.markFCsSignal.emit(False)
-                                        elif event == 'FCe':
+                                        elif event == 'FCe' and self.qmc.timeindex[3] == 0:
                                             self.qmc.markFCeSignal.emit(False)
-                                        elif event == 'SCs':
+                                        elif event == 'SCs' and self.qmc.timeindex[4] == 0:
                                             self.qmc.markSCsSignal.emit(False)
-                                        elif event == 'SCe':
+                                        elif event == 'SCe' and self.qmc.timeindex[5] == 0:
                                             self.qmc.markSCeSignal.emit(False)
-                                        elif event == 'DROP':
+                                        elif event == 'DROP' and self.qmc.timeindex[6] == 0:
                                             self.qmc.markDropSignal.emit(False)
-                                        elif event == 'COOL':
+                                        elif event == 'COOL' and self.qmc.timeindex[7] == 0:
                                             self.qmc.markCoolSignal.emit(False)
                                         elif event == 'OFF' and self.qmc.flagon:
                                             self.qmc.toggleMonitorSignal.emit()
@@ -10540,7 +10723,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # pidSVC(<n>) with <n> a number in C to be used as PID SV (if temperature mode is F, n will be first converted to F
                             elif cs.startswith('pidSVC(') and cs.endswith(')'):
                                 try:
-                                    sv = max(0.0, convertTemp(float(eval(cs[len('pidSVC('):-1])), 'C', self.qmc.mode)) # we don't send SV < 0 # pylint: disable=eval-used
+                                    sv = max(0.0, convertTemp(float(eval(cs[len('pidSVC('):-1][:eval_limit])), 'C', self.qmc.mode)) # we don't send SV < 0 # pylint: disable=eval-used
                                     if self.qmc.device == 0 and sv != self.fujipid.sv:
                                         self.fujipid.setsv(sv,silent=True)
                                     elif sv != self.pidcontrol.sv:
@@ -10550,7 +10733,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # pidSV(<n>) with <n> a number to be used as PID SV
                             elif cs.startswith('pidSV(') and cs.endswith(')'):
                                 try:
-                                    sv = max(0.0, float(eval(cs[len('pidSV('):-1]))) # we don't send SV < 0 # pylint: disable=eval-used
+                                    sv = max(0.0, float(eval(cs[len('pidSV('):-1][:eval_limit]))) # we don't send SV < 0 # pylint: disable=eval-used
                                     if self.qmc.device == 0 and sv != self.fujipid.sv:
                                         self.fujipid.setsv(sv,silent=True)
                                     elif sv != self.pidcontrol.sv:
@@ -10560,7 +10743,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # pidRS(<n>) with <n> a number to be used to select the PID RS pattern (1-based for the internal software PID)
                             elif cs.startswith('pidRS(') and cs.endswith(')'):
                                 try:
-                                    rs = int(eval(cs[len('pidRS('):-1])) # pylint: disable=eval-used
+                                    rs = int(eval(cs[len('pidRS('):-1][:eval_limit])) # pylint: disable=eval-used
                                     if self.qmc.device in {0, 26}:
                                         if self.ser.controlETpid[0] in {0,1,4}: # PXG, PRG, PXF
                                             pass
@@ -10570,7 +10753,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 except Exception: # pylint: disable=broad-except
                                     # might be a label
                                     try:
-                                        label = str(eval(cs[len('pidRS('):-1])) # pylint: disable=eval-used
+                                        label = str(eval(cs[len('pidRS('):-1][:eval_limit])) # pylint: disable=eval-used
                                         rs2 = self.pidcontrol.findRSset(label) # here rs is 0-based!!
                                         if rs2 is not None:
                                             self.pidcontrol.setRSpattern(rs2)
@@ -10598,7 +10781,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 except Exception: # pylint: disable=broad-except
                                     # might be a label
                                     try:
-                                        label = str(eval(cs[len('palette('):-1])) # pylint: disable=eval-used
+                                        label = str(eval(cs[len('palette('):-1][:eval_limit])) # pylint: disable=eval-used
                                         pl = self.findPalette(label)
                                         if pl is not None:
                                             self.setbuttonsfromSignal.emit(pl)
@@ -10610,11 +10793,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     try:
                                         # note we use here c instead of cs as we do not want _ or $ symbols to be substituted here
-                                        fp = str(eval(c[len('loadBackground('):-1])) # pylint: disable=eval-used
+                                        fp = str(eval(c[len('loadBackground('):-1][:eval_limit])) # pylint: disable=eval-used
                                     except Exception: # pylint: disable=broad-except
-                                        fp = str(cs[len('loadBackground('):-1])
-                                    self.loadBackgroundSignal.emit(fp)
+                                        fp = cs[len('loadBackground('):-1]
                                     self.sendmessage(f'Artisan Command: {c}')
+                                    self.loadBackgroundSignal.emit(fp, True, True)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             # clearBackground
@@ -10633,7 +10816,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 except Exception: # pylint: disable=broad-except
                                     # might be a label
                                     try:
-                                        label = str(eval(cs[len('alarmset('):-1])) # pylint: disable=eval-used
+                                        label = str(eval(cs[len('alarmset('):-1][:eval_limit])) # pylint: disable=eval-used
                                         pp:int|None = self.qmc.findAlarmSet(label)
                                         if pp is not None:
                                             self.qmc.alarmsetSignal.emit(pp)
@@ -10643,7 +10826,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # adjustSV(<n>) adds <n> to the current SV. Note that n can be negative
                             elif cs.startswith('adjustSV(') and cs.endswith(')'):
                                 try:
-                                    sv_offset = int(eval(cs[len('adjustSV('):-1])) # pylint: disable=eval-used
+                                    sv_offset = int(eval(cs[len('adjustSV('):-1][:eval_limit])) # pylint: disable=eval-used
                                     if self.qmc.device != 26: # not for DTA
                                         self.adjustSVSignal.emit(sv_offset)
                                         self.sendmessage(f'Artisan Command: {cs}')
@@ -10656,8 +10839,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     if len(args) == 2:
                                         direction = args[0].lower()
                                         if len(direction)>3 and direction[0] in {'"', "'"} and direction[-1] in {'"', "'"}:
-                                            direction = eval(direction) # pylint: disable=eval-used
-                                        step = int(round(float(args[1])))
+                                            direction = eval(direction[:eval_limit]) # pylint: disable=eval-used
+                                        step = round(float(args[1]))
                                         self.qmc.moveBackgroundSignal.emit(direction,step)
                                         self.sendmessage(f'Artisan Command: {cs}')
                                 except Exception as e: # pylint: disable=broad-except
@@ -10665,7 +10848,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # pidLookahead(<n>) : PID Lookahead <n> in seconds
                             elif cs.startswith('pidLookahead(') and cs.endswith(')'):
                                 try:
-                                    lookahead = toInt(eval(cs[len('pidLookahead('):-1])) # pylint: disable=eval-used
+                                    lookahead = toInt(eval(cs[len('pidLookahead('):-1][:eval_limit])) # pylint: disable=eval-used
                                     if self.qmc.device == 0 and self.qmc.Controlbuttonflag: # FUJI PID
                                         self.fujipid.lookahead = lookahead
                                         self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.fujipid.lookahead))
@@ -10677,11 +10860,41 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # replayLookahead(<n>) : Replay Lookahead <n> in seconds
                             elif cs.startswith('replayLookahead(') and cs.endswith(')'):
                                 try:
-                                    lookahead = toInt(eval(cs[len('replayLookahead('):-1])) # pylint: disable=eval-used
+                                    lookahead = toInt(eval(cs[len('replayLookahead('):-1][:eval_limit])) # pylint: disable=eval-used
                                     self.qmc.ramp_lookahead = lookahead
                                     self.sendmessage(QApplication.translate('Message','Replay Lookahead: {0}').format(self.qmc.ramp_lookahead))
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
+
+                            # pidPositiveTargetMin(<n>) : PID positive target range minimum <n> (integer, limited by the range of the positive target slider range)
+                            elif cs.startswith('pidPositiveTargetMin(') and cs.endswith(')'):
+                                try:
+                                    int_value = toInt(eval(cs[len('pidPositiveTargetMin('):-1][:eval_limit])) # pylint: disable=eval-used
+                                    self.pidcontrol.setPositiveTargetMin(int_value)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidPositiveTargetMax(<n>) : PID positive target range maximum <n> (integer, limited by the range of the positive target slider range)
+                            elif cs.startswith('pidPositiveTargetMax(') and cs.endswith(')'):
+                                try:
+                                    int_value = toInt(eval(cs[len('pidPositiveTargetMax('):-1][:eval_limit])) # pylint: disable=eval-used
+                                    self.pidcontrol.setPositiveTargetMax(int_value)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidNegativeTargetMin(<n>) : PID negative target range minimum <n> (integer, limited by the range of the negative target slider range)
+                            elif cs.startswith('pidNegativeTargetMin(') and cs.endswith(')'):
+                                try:
+                                    int_value = toInt(eval(cs[len('pidNegativeTargetMin('):-1][:eval_limit])) # pylint: disable=eval-used
+                                    self.pidcontrol.setNegativeTargetMin(int_value)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pidNegativeTargetMax(<n>) : PID negative target range maximum <n> (integer, limited by the range of the negative target slider range)
+                            elif cs.startswith('pidNegativeTargetMax(') and cs.endswith(')'):
+                                try:
+                                    int_value = toInt(eval(cs[len('pidNegativeTargetMax('):-1][:eval_limit])) # pylint: disable=eval-used
+                                    self.pidcontrol.setNegativeTargetMax(int_value)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
                             # keyboard(<bool>) enable/disable keyboard mode
                             elif cs.startswith('keyboard(') and cs.endswith(')'):
                                 try:
@@ -10709,7 +10922,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     args = cs[len('showCurve('):-1].split(',')
                                     if len(args) == 2:
                                         curve_name = args[0]
-                                        state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                        state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                         self.qmc.showCurveSignal.emit(curve_name, state)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10720,7 +10933,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     if len(args) == 3:
                                         extra_device = int(args[0])
                                         curve = args[1]
-                                        state = toBool(eval(args[2])) # pylint: disable=eval-used
+                                        state = toBool(eval(args[2][:eval_limit])) # pylint: disable=eval-used
                                         self.qmc.showExtraCurveSignal.emit(extra_device, curve, state)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10730,7 +10943,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     args = cs[len('showEvents('):-1].split(',')
                                     if len(args) == 2:
                                         event_type = int(args[0])
-                                        state = toBool(eval(args[1])) # pylint: disable=eval-used
+                                        state = toBool(eval(args[1][:eval_limit])) # pylint: disable=eval-used
                                         self.qmc.showEventsSignal.emit(event_type, state)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10739,13 +10952,150 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     args = cs[len('showBackgroundEvents('):-1].split(',')
                                     if len(args) == 1:
-                                        state = toBool(eval(args[0])) # pylint: disable=eval-used
+                                        state = toBool(eval(args[0][:eval_limit])) # pylint: disable=eval-used
                                         self.qmc.showBackgroundEventsSignal.emit(state)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
+
+                            # zoom(<factor_x>[,<factor_y>]) zooms the canvas with <factor_x> and the optional <factor_y> floats indicating
+                            #  the zoom factor in x and y direction, respectivily. A factor 1 does not apply any zoom,
+                            #  a positive factor zooms in, a negative one zoom out. If <factor_y> is not given,
+                            #  it defaults to <factor_x>
+                            elif cs.startswith('zoom(') and cs.endswith(')'):
+                                try:
+                                    values = cs[len('zoom('):-1].split(',')
+                                    factor_x = factor_y = float(eval(values[0][:eval_limit])) # pylint: disable=eval-used
+                                    if len(values)>1:
+                                        factor_y = float(eval(values[1][:eval_limit])) # pylint: disable=eval-used
+                                    self.qmc.canvasZoomSignal.emit(factor_x,factor_y)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+                            # pan(<x>[,<y>]) pans the canvas with <x> and the optional <y>, two floats indicating
+                            #  the panning in x and y direction, respectivily. A pan of 0 does not apply any panning,
+                            #  a pan of 1 moves one full screen to the left/bottom, a pan of -1 moves canvas one full screen to the right/top.
+                            #  If <y> is not given, it defaults to <x>
+                            elif cs.startswith('pan(') and cs.endswith(')'):
+                                try:
+                                    values = cs[len('pan('):-1].split(',')
+                                    shift_factor_x = shift_factor_y = float(eval(values[0][:eval_limit])) # pylint: disable=eval-used
+                                    if len(values)>1:
+                                        shift_factor_y = float(eval(values[1][:eval_limit])) # pylint: disable=eval-used
+                                    self.qmc.canvasPanSignal.emit(shift_factor_x, shift_factor_y, -2) # -2: don't center
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
+                            # center(<pan_x>,<pan_y>[,<clamp>]) centers canvas and then applies panning according to the given pan_x/pan_y parameters
+                            #
+                            # if not recording and clamp
+                            #   -1: center canvas only horizontally to its x-axis limits
+                            #   {0-4}: center canvas to both axis limits
+                            # if recording, center the canvas w.r.t. the current zoom follow and clamp mode or the optional clamp argument given with
+                            #  -1: only along x-axis to current time
+                            #   0: w.r.t. axis limits
+                            #   1: w.r.t. current time and BT
+                            #   2: w.r.t. time and ET
+                            #   3: w.r.t. time and BT RoR (delta BT)
+                            #   4: w.r.t. time and ET RoR (delta ET)
+                            # clamp defaults to
+                            # -1 if xy-cursor widget is clamped to any temp or RoR curve (z-key)
+                            #  0 if zoom follow is OFF and xy-cursor not clamped
+                            #  1-4 if zoom follow is ON and xy-cursor not clamped, centering on the value zoom followed
+                            #
+                            # The float arguments <pan_x> and <pan_y> define additional panning w.r.t. this center position with a value of 0
+                            # not applying any additional panning, a value of 1 applying an additional panning of one full screen to the left/bottom
+                            # and a value of -1 applying an additional panning of one full screen to the right/top.
+                            elif cs.startswith('center(') and cs.endswith(')'):
+                                try:
+                                    raw_values = eval(f'[{cs[len('center('):-1]}]'[:eval_limit]) # pylint: disable=eval-used
+                                    if len(raw_values) > 1:
+                                        x = float(raw_values[0])
+                                        y = float(raw_values[1])
+                                        clamp = self.qmc.fmt_data_curve
+                                        if len(raw_values) > 2:
+                                            clamp = int(raw_values[2])
+                                        elif self.qmc.fmt_data_curve != 0:
+                                            clamp = -1
+                                        else:
+                                            clamp = 0
+                                            if self.qmc.zoom_follow:
+                                                if self.qmc.fmt_data_RoR:
+                                                    clamp = (4 if self.qmc.zoom_follow_onET else 3)
+                                                else:
+                                                    clamp = (2 if self.qmc.zoom_follow_onET else 1)
+                                        self.qmc.canvasPanSignal.emit(x, y, clamp)
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
+                            # clamp(<n>) : set clamp to 0: off, 1: BT@x, 2: ET@x, 3: BTB@x, 4: ETB@x
+                            elif cs.startswith('clamp(') and cs.endswith(')'):
+                                try:
+                                    new_clamp = max(0, min(4, toInt(eval(cs[len('clamp('):-1][:eval_limit])))) # pylint: disable=eval-used
+                                    if new_clamp != self.qmc.fmt_data_curve:
+                                        self.qmc.fmt_data_curve = new_clamp
+                                        self.sendmessage(self.qmc.xy_cursor_setting())
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
+                            # followMode(<bool>) enable/disable follow mode
+                            elif cs.startswith('followMode(') and cs.endswith(')'):
+                                try:
+                                    value_str = cs[len('followMode('):-1]
+                                    if value_str.lower() in {'yes', 'true', 't', '1'}:
+                                        self.qmc.zoom_follow = True
+                                        self.sendmessage(QApplication.translate('Message','follow on'))
+                                    else:
+                                        self.qmc.zoom_follow = False
+                                        self.sendmessage(QApplication.translate('Message','follow off'))
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
+                            # followModePanning(<x>[,<y>]) sets additional panning to be applied in follow mode after the centering
+                            #   indicated by the two floats <x> and the optional <y> in horizontal and vertical direction, respectively.
+                            #   0: no panning, 1: pan canvas one full screen to the left/bottom, -1: pan canvas one full screen to the right/top
+                            # If the <y> is not given, it defaults to <x>.
+                            elif cs.startswith('followModePanning(') and cs.endswith(')'):
+                                try:
+                                    values = cs[len('followModePanning('):-1].split(',')
+                                    factor_x = factor_y = float(eval(values[0][:eval_limit])) # pylint: disable=eval-used
+                                    if len(values)>1:
+                                        factor_y = float(eval(values[1][:eval_limit])) # pylint: disable=eval-used
+                                    self.qmc.zoom_follow_pan_x = factor_x
+                                    self.qmc.zoom_follow_pan_y = factor_y
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
+                            elif cs.strip() == 'home' and self.qmc.fig.canvas.toolbar is not None:
+                                self.qmc.fig.canvas.toolbar.home()
+                            elif cs.strip() == 'back' and self.qmc.fig.canvas.toolbar is not None:
+                                try:
+                                    if self.qmc.fig.canvas.toolbar._nav_stack._pos > 0: # type:ignore[attr-defined] # pylint: disable=protected-access
+                                        self.qmc.fig.canvas.toolbar.back()
+                                except Exception as e:
+                                    _log.error(e)
+                            elif cs.strip() == 'forward' and self.qmc.fig.canvas.toolbar is not None:
+                                try:
+                                    if self.qmc.fig.canvas.toolbar._nav_stack._pos < len(self.qmc.fig.canvas.toolbar._nav_stack) - 1:  # type:ignore[attr-defined] # pylint: disable=protected-access
+                                        self.qmc.fig.canvas.toolbar.forward()
+                                except Exception as e:
+                                    _log.error(e)
+
+                            # dashboard([<bool>]) if no argument is given, the visibility of the dashboard is toggled, if argument is true show, otherwise hide it
+                            elif cs.startswith('dashboard(') and cs.endswith(')'):
+                                try:
+                                    value_str = cs[len('dashboard('):-1].strip()
+                                    if value_str == '':
+                                        self.toggleDashboardSignal.emit()
+                                    elif value_str.lower() in {'yes', 'true', 't', '1'}:
+                                        self.showDashboardSignal.emit()
+                                    else:
+                                        self.hideDashboardSignal.emit()
+                                except Exception as e: # pylint: disable=broad-except
+                                    _log.exception(e)
+
                             else:
                                 # command not recognized
                                 _log.info('Artisan Command <%s> not recognized', cs)
+
                 elif action == 21: # RC Command
                     # PHIDGETS   sn : has the form <hub_serial>[:<hub_port>], an optional serial number of the hub, optionally specifying the port number the module is connected to
                     ##  pulse(ch,min,max[,sn]) : sets the min/max pulse width in microseconds
@@ -10805,7 +11155,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         sn = cs_split[n]
                                     else:
                                         sn = None
-                                    state_engaged:bool = bool(state_str.lower() in {'yes', 'true', 't', '1'})
+                                    state_engaged:bool = state_str.lower() in {'yes', 'true', 't', '1'}
                                     self.ser.phidgetRCengaged(int(channel_str), state_engaged, sn)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10819,7 +11169,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         sn = cs_split[n]
                                     else:
                                         sn = None
-                                    self.ser.phidgetRCset(int(channel_str),toFloat(eval(pos)),sn) # pylint: disable=eval-used
+                                    self.ser.phidgetRCset(int(channel_str),toFloat(eval(pos[:eval_limit])),sn) # pylint: disable=eval-used
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
                             elif cs.startswith('ramp(') and len(cs) > 8:
@@ -10832,7 +11182,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         sn = cs_split[n]
                                     else:
                                         sn = None
-                                    state_ramp:bool = bool(state_str.lower() in {'yes', 'true', 't', '1'})
+                                    state_ramp:bool = state_str.lower() in {'yes', 'true', 't', '1'}
                                     self.ser.phidgetRCspeedRamping(int(channel_str), state_ramp, sn)
                                 except Exception as e: # pylint: disable=broad-except
                                     _log.exception(e)
@@ -10877,7 +11227,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     _log.exception(e)
                             elif cs.startswith('sleep('): # in seconds
                                 try:
-                                    cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                    cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                     if isinstance(cmds,(float,int)):
                                         # cmd has format "sleep(xx.yy)"
                                         libtime.sleep(cmds)
@@ -10890,7 +11240,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     cs_split = cs[8:-1].split(',')
                                     cv = int(cs_split[0])
-                                    b = toBool(eval(cs_split[1])) # pylint: disable=eval-used
+                                    b = toBool(eval(cs_split[1][:eval_limit])) # pylint: disable=eval-used
                                     if len(cs_split) > 2:
                                         sn = cs_split[2]
                                         self.ser.yoctoSERVOenabled(cv,b,sn)
@@ -10903,7 +11253,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 try:
                                     cs_split = cs[5:-1].split(',')
                                     cv = int(cs_split[0])
-                                    p = toInt(eval(cs_split[1])) # pylint: disable=eval-used
+                                    p = toInt(eval(cs_split[1][:eval_limit])) # pylint: disable=eval-used
                                     if len(cs_split) > 2:
                                         try:
                                             t = int(cs_split[2])
@@ -10966,13 +11316,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         # send(<json>) : send <json> request to connected WebSocket
                         if cs.startswith('send') and cs.endswith(')'):
                             try:
-                                request = eval(cs[len('send('):-1]) # pylint: disable=eval-used
+                                request = eval(cs[len('send('):-1][:eval_limit]) # pylint: disable=eval-used
                                 self.ws.send(request,block=False)
                             except Exception as e: # pylint: disable=broad-except
                                 _log.exception(e)
                         elif cs.startswith('sleep') and cs.endswith(')'): # in seconds
                             try:
-                                cmds = eval(cs[len('sleep'):]) # pylint: disable=eval-used
+                                cmds = eval(cs[len('sleep'):eval_limit]) # pylint: disable=eval-used
                                 if isinstance(cmds,(float,int)):
                                     # cmd has format "sleep(xx.yy)"
                                     libtime.sleep(cmds)
@@ -10980,7 +11330,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 _log.exception(e)
                         elif cs.startswith('read'):
                             try:
-                                request = eval(cs[len('read'):]) # pylint: disable=eval-used
+                                request = eval(cs[len('read'):eval_limit]) # pylint: disable=eval-used
                                 if isinstance(request,dict):
                                     # cmd has format "read(<requestJSON>)"
                                     self.ws.lastReadResult = self.ws.send(request)
@@ -10991,7 +11341,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             try:
                                 args = []
                                 try:
-                                    args = eval(cs[len('button'):]) # pylint: disable=eval-used
+                                    args = eval(cs[len('button'):eval_limit]) # pylint: disable=eval-used
                                 except Exception: # pylint: disable=broad-except
                                     arg = cs[len('button('):-1]
                                     if ',' in arg and '(' not in arg:
@@ -11041,57 +11391,47 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         else:
                             # command not recognized
                             _log.info('WebSocket Command <%s> not recognized', cs)
-                elif action == 23:
-                    # PHIDGETS   sn : has the form <hub_serial>[:<hub_port>], an optional serial number of the hub, optionally specifying the port number the module is connected to
+                elif action == 23 and cmd_str:
+                    # Stepper Command   sn : has the form <hub_serial>[:<hub_port>], an optional serial number of the hub, optionally specifying the port number the module is connected to
                     ##  rescale(ch,rs,[,sn]) : sets the rescaleFactor
                     ##  engaged(ch,b[,sn])   : engage (b=1) or disengage (b = 0)
                     ##  set(ch,pos[,sn])     : set the target position
-                    if cmd_str:
-                        cmds = filter(None, cmd_str.split(';')) # allows for sequences of commands like in "<cmd>;<cmd>;...;<cmd>"
-                        for c in cmds:
-                            cs = c.strip()
-                            # rescale(ch,val[,sn]) # sets rescaleFactor
-                            if cs.startswith('rescale(') and len(cs) > 11:
-                                try:
-                                    n = 2
-                                    cs_split = cs[len('rescale('):-1].split(',')
-                                    channel_str, value_str = cs_split[0:n]
-                                    if len(cs_split)>n:
-                                        sn = cs_split[n]
-                                    else:
-                                        sn = None
-                                    self.ser.phidgetStepperRescale(int(channel_str),toFloat(eval(value_str)),sn) # pylint: disable=eval-used
-                                except Exception as e: # pylint: disable=broad-except
-                                    _log.exception(e)
-                            # engaged(ch,state[,sn]) # engage channel
-                            elif cs.startswith('engaged(') and len(cs) > 11:
-                                try:
-                                    n = 2
-                                    cs_split = cs[len('engaged('):-1].split(',')
-                                    channel_str, state_str = cs_split[0:n]
-                                    if len(cs_split)>n:
-                                        sn = cs_split[n]
-                                    else:
-                                        sn = None
-                                    state_engaged = bool(state_str.lower() in {'yes', 'true', 't', '1'})
-                                    self.ser.phidgetStepperEngaged(int(channel_str), state_engaged, sn)
-                                except Exception as e: # pylint: disable=broad-except
-                                    _log.exception(e)
-                            # set(ch,pos[,sn]) # set position
-                            elif cs.startswith('set(') and len(cs) > 7:
-                                try:
-                                    n = 2
-                                    cs_split = cs[len('set('):-1].split(',')
-                                    channel_str,pos = cs_split[0:n]
-                                    if len(cs_split)>n:
-                                        sn = cs_split[n]
-                                    else:
-                                        sn = None
-                                    self.ser.phidgetStepperSet(int(channel_str),toFloat(eval(pos)),sn) # pylint: disable=eval-used
-                                except Exception as e: # pylint: disable=broad-except
-                                    _log.exception(e)
-                            else:
-                                _log.info('Stepper Command <%s> not recognized', cs)
+                    cmds = filter(None, cmd_str.split(';')) # allows for sequences of commands like in "<cmd>;<cmd>;...;<cmd>"
+                    for c in cmds:
+                        cs = c.strip()
+                        # rescale(ch,val[,sn]) # sets rescaleFactor
+                        if cs.startswith('rescale(') and len(cs) > 11:
+                            try:
+                                n = 2
+                                cs_split = cs[len('rescale('):-1].split(',')
+                                channel_str, value_str = cs_split[0:n]
+                                sn = cs_split[n] if len(cs_split) > n else None
+                                self.ser.phidgetStepperRescale(int(channel_str),toFloat(eval(value_str[:eval_limit])),sn) # pylint: disable=eval-used
+                            except Exception as e: # pylint: disable=broad-except
+                                _log.exception(e)
+                        # engaged(ch,state[,sn]) # engage channel
+                        elif cs.startswith('engaged(') and len(cs) > 11:
+                            try:
+                                n = 2
+                                cs_split = cs[len('engaged('):-1].split(',')
+                                channel_str, state_str = cs_split[0:n]
+                                sn = cs_split[n] if len(cs_split) > n else None
+                                state_engaged = state_str.lower() in {'yes', 'true', 't', '1'}
+                                self.ser.phidgetStepperEngaged(int(channel_str), state_engaged, sn)
+                            except Exception as e: # pylint: disable=broad-except
+                                _log.exception(e)
+                        # set(ch,pos[,sn]) # set position
+                        elif cs.startswith('set(') and len(cs) > 7:
+                            try:
+                                n = 2
+                                cs_split = cs[len('set('):-1].split(',')
+                                channel_str,pos = cs_split[0:n]
+                                sn = cs_split[n] if len(cs_split) > n else None
+                                self.ser.phidgetStepperSet(int(channel_str),toFloat(eval(pos[:eval_limit])),sn) # pylint: disable=eval-used
+                            except Exception as e: # pylint: disable=broad-except
+                                _log.exception(e)
+                        else:
+                            _log.info('Stepper Command <%s> not recognized', cs)
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -11116,13 +11456,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 k:str
                                 if isinstance(line, bytes):
                                     (kb, _, valueb) = line.partition(b'=')
-                                    k = str(kb.decode('UTF-8'))
-                                    value = str(valueb.decode('UTF-8'))
+                                    k = kb.decode('UTF-8')
+                                    value = valueb.decode('UTF-8')
 #                                else: # this branch is most likely never reached
 #                                    (k, _, value) = line.partition('=') # pyright: ignore [reportGeneralTypeIssues] # "Never" is not iterable
                                     # don't copy PYTHONHOME nor PYTHONPATH if it points to the Artisan.app
-                                    if not ((k in {'PYTHONHOME','PYTHONPATH'}) and (('Artisan.app' in value) or 'artisan' in value)):
-                                        my_env[k] = value.rstrip('\n') # pyrefly: ignore[bad-assignment]
+                                    if not ((k in {'PYTHONHOME','PYTHONPATH'}) and (('artisan.app' in value) or 'artisan' in value)):
+                                        my_env[k] = value.rstrip('\n')
                             proc.communicate()
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
@@ -11161,7 +11501,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             startupinfo.dwFlags |= subprocess._subprocess.STARTF_USESHOWWINDOW # type: ignore[attr-defined] # @UndefinedVariable # pylint: disable=maybe-no-member # pylint: disable=protected-access
                         except AttributeError:
                             pass
-                    prg_file = str(qd.absolutePath())
+                    prg_file = qd.absolutePath()
 #                    CREATE_NEW_PROCESS_GROUP = 0x00000200
 #                    DETACHED_PROCESS = 0x00000008
                     #subprocess.Popen([prg_file] + [x.strip() for x in cmd_str_parts[1:]], shell=False,env=my_env)
@@ -11206,7 +11546,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     # n=0 : slider1; n=1 : slider2; n=2 : slider3; n=3 : slider4
     # updates corresponding eventslidervalues
     def moveslider(self, n:int, v:float, forceLCDupdate:bool = False) -> None:
-        v = int(min(max(int(round(v)),self.eventslidermin[n]),self.eventslidermax[n]))
+        v = min(max(round(v),self.eventslidermin[n]),self.eventslidermax[n])
         self.eventslidervalues[n] = v
         # first update slider LCDs if needed
         if n == 0 and (forceLCDupdate or self.slider1.value() != v):
@@ -11261,7 +11601,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             # set color of this button to "pressed"
             color = self.extraeventbuttoncolor[tee]
             backgroundcolor = self.extraeventbuttontextcolor[tee]
-        buttonstyle = f'min-width:{button_min_width};margin:0px;padding:0px;border-style:solid;border-color:darkgrey;border-width:0px;font-size:{button_font_size};font-weight:bold;{rounding}color:{color};'
+        buttonstyle = f'min-width:{button_min_width};margin:0px;padding:0px;border-style:solid;border-color:darkgrey;border-width:0px;font-size:{button_font_size}px;font-weight:bold;{rounding}color:{color};'
         #
         plain_style = f'QPushButton {{{buttonstyle}background:{createGradient(backgroundcolor)}}}'
         pressed_style = f'QPushButton:hover:pressed {{background:{createGradient(QColor(backgroundcolor).lighter(80).name())}}}'
@@ -11280,7 +11620,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def recordextraevent_slot(self, _:bool) -> None:
         try:
             sender = self.sender()
-            assert isinstance(sender, QPushButton) # pyrefly: ignore[invalid-argument]
+            assert isinstance(sender, QPushButton)
             self.recordextraevent(self.buttonlist.index(sender))
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
@@ -11334,7 +11674,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 #if eventtype < 4: # absolute values
                 etype = eventtype
                 new_value = cmdvalue
-                if eventtype > 4: # relative values for +/- actions
+                if eventtype > 9: # relative % values for % +/- actions
+                    etype = eventtype-10 # the real event type has a offset of 10 in this case
+                    p = self.extraeventsactionslastvalue[etype]
+                    new_value = cmdvalue if p is None else p + round(p*cmdvalue/100)
+                elif eventtype > 4: # relative values for +/- actions
                     etype = eventtype-5 # the real event type has a offset of 5 in this case
                     p = self.extraeventsactionslastvalue[etype]
                     new_value = cmdvalue if p is None else p + cmdvalue
@@ -11344,10 +11688,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 # the new_value is combined with the event factor and offset as specified in the slider definition
                 actionvalue = self.calcEventValue(etype, new_value)
                 if self.extraeventsactions[ee] != 14: # only for VOUT Commands we keep the floats
-                    actionvalue = int(round(actionvalue))
+                    actionvalue = round(actionvalue)
                 event_record:bool = True
                 if self.extraeventsactions[ee] in {8, 9, 16, 17, 18}: # for Hottop Heater/Fan/CoolingFan action we take the event value instead of the event string as cmd action
-                    self.eventaction(self.extraeventsactions[ee],str(int(new_value)),parallel=parallel)
+                    self.eventaction(self.extraeventsactions[ee],str(new_value),parallel=parallel)
                 else:
                     # split on an octothorpe '#' that is not inside parentheses '()'
                     cmd = re.split(r'\#(?![^\(]*\))',self.extraeventsactionstrings[ee])[0].strip()
@@ -11395,30 +11739,33 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     @pyqtSlot(bool)
     def resetApplication(self, _:bool = False) -> None:
+        global RESTART_ON_QUIT # pylint:disable=global-statement
         if self.app.artisanviewerMode:
-            string = QApplication.translate('Message','Do you want to reset all settings?<br> ArtisanViewer has to be restarted!')
+            string = QApplication.translate('Message','Do you want to reset all settings?\nArtisanViewer has to be restarted!')
         else:
-            string = QApplication.translate('Message','Do you want to reset all settings?<br> Artisan has to be restarted!')
+            string = QApplication.translate('Message','Do you want to reset all settings?\nArtisan has to be restarted!')
 
-        # native dialog
-        if platform.system() == 'Darwin':
-            mbox = QMessageBox() # only without super this one shows the native dialog on macOS under Qt 6.6.2
-            # for native dialogs, text and informativetext need to be plain strings, no RTF incl. HTML instructions like <br>
-            mbox.setText(QApplication.translate('Message','Factory Reset'))
-            mbox.setInformativeText(string.replace('<br>',' '))
-            mbox.setWindowModality(Qt.WindowModality.ApplicationModal) # for native dialog it has to be ApplicationModal
-            mbox.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Reset)
-            mbox.setDefaultButton(QMessageBox.StandardButton.Cancel)
-            reply = mbox.exec()
-        else:
-            # non-native dialog
-            reply = QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                            QApplication.translate('Message','Factory Reset'),string,
-                            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Reset, QMessageBox.StandardButton.Cancel)
+#        # native dialog
+#        if platform.system() == 'Darwin':
+#            mbox = QMessageBox() # only without super this one shows the native dialog on macOS under Qt 6.6.2
+#            # for native dialogs, text and informativetext need to be plain strings, no RTF incl. HTML instructions like <br>
+#            mbox.setText(QApplication.translate('Message','Factory Reset'))
+#            mbox.setInformativeText(string.replace('<br>',' '))
+#            mbox.setWindowModality(Qt.WindowModality.ApplicationModal) # for native dialog it has to be ApplicationModal
+#            mbox.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Reset)
+#            mbox.setDefaultButton(QMessageBox.StandardButton.Cancel)
+#            reply = mbox.exec()
+#        else:
+#            # non-native dialog
+#            reply = QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                            QApplication.translate('Message','Factory Reset'),string,
+#                            QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Reset, QMessageBox.StandardButton.Cancel)
+#        if reply == QMessageBox.StandardButton.Reset:
 
-        if reply == QMessageBox.StandardButton.Reset :
+        if artisan_question(self,self, string, QApplication.translate('Message','Factory Reset'), True):
+            RESTART_ON_QUIT = True
             #raise flag. Next time app will open, the settings (bad settings) will not be loaded.
-            self.resetqsettings = 1
+            self.resetqsettings = 1  # zuban:ignore[unreachable]
             self.clearExtraDeviceSettingsBackup()
             _log.info('Factory reset')
             self.close()
@@ -11433,7 +11780,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if active_window is not None:
                 fw = active_window.focusWidget()
                 if fw is not None and hasattr(fw, 'cut') and callable(getattr(fw, 'cut')): # noqa: B009
-                    fw.cut() # pyright: ignore[reportAttributeAccessIssue] # ty:ignore[call-non-callable]
+                    fw.cut() # pyright: ignore[reportAttributeAccessIssue] # ty: ignore[not-callable]
         except Exception: # pylint: disable=broad-except
             pass # not every QWidget has a cut method
 
@@ -11445,7 +11792,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if active_window is not None:
                 fw = active_window.focusWidget()
                 if fw is not None and hasattr(fw, 'copy') and callable(getattr(fw, 'copy')): # noqa: B009
-                    fw.copy() # pyright: ignore[reportAttributeAccessIssue] # ty:ignore[call-non-callable]
+                    fw.copy() # pyright: ignore[reportAttributeAccessIssue] # ty: ignore[not-callable]
         except Exception: # pylint: disable=broad-except
             pass # not every QWidget has a copy method
 
@@ -11457,7 +11804,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if active_window is not None:
                 fw = active_window.focusWidget()
                 if fw is not None and hasattr(fw, 'paste') and callable(getattr(fw, 'paste')): # noqa: B009
-                    fw.paste() # pyright: ignore[reportAttributeAccessIssue] # ty:ignore[call-non-callable]
+                    fw.paste() # pyright: ignore[reportAttributeAccessIssue] # ty: ignore[not-callable]
         except Exception: # pylint: disable=broad-except
             pass # not every QWidget has a paste method
 
@@ -11486,7 +11833,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if style is not None and style != '':
                 self.messagelabel.setStyleSheet(style)
             else:
-                self.messagelabel.setStyleSheet(f"background-color:'transparent'; color: {rgba_colorname2argb_colorname(self.qmc.palette['messages'])};")
+                self.messagelabel.setStyleSheet(f"background-color:{rgba_colorname2argb_colorname(self.qmc.palette['canvas'])}; color: {rgba_colorname2argb_colorname(self.qmc.palette['messages'])};")
             message = self.arabicReshape(message)
             #keep a max of 100 messages
             if append:
@@ -11609,7 +11956,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.eventslidersflags[0] = 0
 
     def slidersVisible(self) -> bool:
-        return not self.app.artisanviewerMode and (any(v != 0 for v in self.eventslidervisibilities) or bool(self.pidcontrol.svSlider))
+        return not self.app.artisanviewerMode and (any(v != 0 for v in self.eventslidervisibilities) or self.pidcontrol.svSlider)
 
     def showSliders(self, changeDefault:bool = True) -> None:
         if self.slidersVisible():
@@ -11617,13 +11964,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             focused_widget = QApplication.focusWidget()
             if focused_widget and focused_widget != self.centralWidget():
                 focused_widget.clearFocus()
+#            if self.qmc.flagstart and self.keyboardmoveflag == 0: # now always set slider to StrongFocus if visible
+            self.setSliderFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.slider1.setVisible(True)
             self.slider2.setVisible(True)
             self.slider3.setVisible(True)
             self.slider4.setVisible(True)
             self.sliderSV.setVisible(True)
-            if self.keyboardmoveflag == 0:
-                self.setSliderFocusPolicy(Qt.FocusPolicy.StrongFocus)
             # set slider singleStep
             self.slider1.setSingleStep(self.eventSliderStepSize(0))
             self.slider2.setSingleStep(self.eventSliderStepSize(1))
@@ -11709,6 +12056,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         else:
             self.showLCDs()
 
+    def updateSVsliderVisibility(self) -> None:
+        self.sliderGrpBoxSV.setVisible(self.pidcontrol.svSlider)
+
+    def showSVButtons(self) -> None:
+        self.pidcontrol.showSVButtons()
+
+    def hideSVButtons(self) -> None:
+        self.pidcontrol.hideSVButtons()
+
     def updateSlidersProperties(self) -> None:
         # update slider properties and event type names
         if bool(self.eventslidervisibilities[0]):
@@ -11737,7 +12093,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.sliderGrpBox4.setTitle('')
 
     def hideLCDs(self, changeDefault:bool = True) -> None:
-        self.lcd1.setVisible(False)
+        self.lcd1widget.setVisible(False)
         self.lcdFrame.setVisible(False)
         self.readingsAction.setChecked(False)
         if changeDefault:
@@ -11749,7 +12105,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.readingslcdsflags[0] = 0
 
     def showLCDs(self, changeDefault:bool = True) -> None:
-        self.lcd1.setVisible(True)
+        self.lcd1widget.setVisible(True)
         self.lcdFrame.setVisible(True)
         self.readingsAction.setChecked(True)
         if changeDefault:
@@ -11781,6 +12137,29 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def showEventsMinieditor(self) -> None:
         self.EventsGroupLayout.setVisible(True)
 
+    def updateLCDcolor(self, lcd:QLCDNumber, color_tag:str, text_color:str|None = None) -> None:
+        if color_tag in self.lcdpaletteF and color_tag in self.lcdpaletteB:
+            argb_color = (rgba_colorname2argb_colorname(self.lcdpaletteF[color_tag]) if text_color is None else text_color)
+            argb_background_color = rgba_colorname2argb_colorname(self.lcdpaletteB[color_tag])
+            lcd.setStyleSheet(qlcd_style(argb_color,argb_background_color,color_tag == 'phases'))
+
+    def updateLCDcolors(self) -> None:
+        lcd_tag_list:list[tuple[QLCDNumber,str]] = [
+                (self.lcd1, 'timer'),
+                (self.lcd2, 'et'),
+                (self.lcd3, 'bt'),
+                (self.lcd4, 'deltaet'),
+                (self.lcd5, 'deltabt'),
+                (self.lcd6, 'sv'),
+                (self.lcd7, 'sv'),
+                (self.TPlcd, 'phases'),
+                (self.DRYlcd, 'phases'),
+                (self.FCslcd, 'phases'),
+                (self.AUClcd, 'phases')
+        ]
+        for lcd, color_tag in lcd_tag_list:
+            self.updateLCDcolor(lcd, color_tag)
+
     def updateLCDproperties(self) -> None:
         # clear intChannel cache
         self.qmc.intChannel.cache_clear()
@@ -11788,18 +12167,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         ndev = len(self.qmc.extradevices)
         for i in range(ndev):
             if i < self.nLCDS:
-                self.extraLCDframe1[i].setVisible(bool(self.extraLCDvisibility1[i]))
+                self.extraLCDframe1[i].setVisible(self.extraLCDvisibility1[i])
                 if i < len(self.qmc.extraname1):
-                    l1 = '<b>' + self.qmc.device_name_subst(self.qmc.extraname1[i]) + '</b>'
-                    self.extraLCDlabel1[i].setText(l1)
+                    self.extraLCDlabel1[i].setText(self.extra_lcd_label_fmt.format(self.qmc.device_name_subst(self.qmc.extraname1[i])))
                     self.setLabelColor(self.extraLCDlabel1[i],self.qmc.extradevicecolor1[i], self.extraCurveVisibility1[i])
-                self.extraLCD1[i].setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-                self.extraLCDframe2[i].setVisible(bool(self.extraLCDvisibility2[i]))
+                self.updateLCDcolor(self.extraLCD1[i], 'sv')
+                self.extraLCDframe2[i].setVisible(self.extraLCDvisibility2[i])
                 if i < len(self.qmc.extraname2):
-                    l2 = '<b>' + self.qmc.device_name_subst(self.qmc.extraname2[i]) + '</b>'
-                    self.extraLCDlabel2[i].setText(l2)
+                    self.extraLCDlabel2[i].setText(self.extra_lcd_label_fmt.format(self.qmc.device_name_subst(self.qmc.extraname2[i])))
                     self.setLabelColor(self.extraLCDlabel2[i],self.qmc.extradevicecolor2[i], self.extraCurveVisibility2[i])
-                self.extraLCD2[i].setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background-color: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
+                self.updateLCDcolor(self.extraLCD2[i], 'sv')
         #hide the rest (just in case)
         for i in range(ndev,self.nLCDS):
             self.extraLCDframe1[i].setVisible(False)
@@ -11857,8 +12234,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.convMenu.setEnabled(True)
         self.saveGraphMenu.setEnabled(True)
         self.htmlAction.setEnabled(True)
-        if self.QtWebEngineSupport:
-            self.roastReportPDFAction.setEnabled(True)
+#        if self.QtWebEngineSupport:
+#            self.roastReportPDFAction.setEnabled(True)
         self.reportMenu.setEnabled(True)
         self.productionMenu.setEnabled(True)
         self.rankingMenu.setEnabled(True)
@@ -12071,6 +12448,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.foregroundShowFullflag = not self.qmc.foregroundShowFullflag
             self.autoAdjustAxis(background=self.qmc.background and (not len(self.qmc.timex) > 3), deltas=False)
             self.qmc.redraw_keep_view(recomputeAllDeltas=False)
+            if self.qmc.foregroundShowFullflag:
+                self.sendmessage(QApplication.translate('Message', 'Show full foreground curve ON'))
+            else:
+                self.sendmessage(QApplication.translate('Message', 'Show full foreground curve OFF'))
 
     def toggleBackroundShowfullFlag(self) -> None:
         if self.qmc.background and self.qmc.backgroundprofile is not None:
@@ -12081,6 +12462,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 self.autoAdjustAxis(background=(not len(self.qmc.timex) > 3), deltas=False)
                 self.qmc.redraw_keep_view(recomputeAllDeltas=False)
+            if self.qmc.backgroundShowFullflag:
+                self.sendmessage(QApplication.translate('Message', 'Show full background curve ON'))
+            else:
+                self.sendmessage(QApplication.translate('Message', 'Show full background curve OFF'))
 
     @pyqtSlot()
     def updatePlaybackIndicator(self) -> None:
@@ -12108,10 +12493,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.updatePlaybackIndicatorSignal.emit()
 
     def slideStyle(self, n:int) -> str:
+        dark = self.dark_canvas_p()
         if n == 4:
-            return artisan_slider_style.format(color=self.qmc.palette['title'])
+            return artisan_slider_style(dark, self.qmc.palette['title'])
         if 0 <= n < 4:
-            return artisan_slider_style.format(color=self.qmc.EvalueColor[n])
+            return artisan_slider_style(dark, self.qmc.EvalueColor[n])
         return ''
 
     def sliderLCDstyle(self, n:int) -> str:
@@ -12168,7 +12554,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if not self.processingKeyEvent and a0 is not None:
             try:
                 self.processingKeyEvent = True
-                k = int(a0.key())
+                k = a0.key()
                 k_txt = a0.text()
                 modifiers = a0.modifiers()
                 #Note: Windows only - PyQt will sometimes, but not always, interpret a shortcut k as a menu k.  For that
@@ -12176,12 +12562,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 control_modifier = modifiers == Qt.KeyboardModifier.ControlModifier # command/apple k on macOS, CONTROL on Windows
                 alt_modifier = modifiers == Qt.KeyboardModifier.AltModifier # OPTION on macOS, ALT on Windows
                 shift_modifier = modifiers == Qt.KeyboardModifier.ShiftModifier # SHIFT
+                keypad_modifier = modifiers == Qt.KeyboardModifier.KeypadModifier # keypad
                 control_alt_modifier = modifiers == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
                 control_shift_modifier = modifiers == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
-                #meta_modifier = modifiers == Qt.KeyboardModifier.MetaModifier # Control on macOS, Meta on Windows
+                no_modifier = modifiers == Qt.KeyboardModifier.NoModifier
+                meta_modifier = modifiers == Qt.KeyboardModifier.MetaModifier # Control on macOS, Meta on Windows
                 #uncomment next line to find the integer value of a k
                 #print(k,a0.text())
-                #_log.debug("PRINT key: %s",k)
+#                _log.debug("PRINT key: %s",k)
 
 #                numberkeys = [48,49,50,51,52,53,54,55,56,57] # keycodes for number keys 0,1,...,9
                 numberkeys = [
@@ -12189,9 +12577,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9
                     ] # keycodes for number keys 0,1,...,9
 
-                if k == Qt.Key.Key_F: # 70:                         #F (enters full screen mode)
+                if k == Qt.Key.Key_F and no_modifier: # 70:         #F (enters full screen mode)
                     self.toggleFullscreen()
-                elif k == Qt.Key.Key_G: # 71:                       #G (toggle time auto axis mode)
+                elif k == Qt.Key.Key_G and no_modifier: # 71:       #G (toggle time auto axis mode)
                     if not self.qmc.designerflag and not self.qmc.wheelflag:
                         if self.comparator is not None:
                             self.comparator.modeComboBox.setCurrentIndex((self.comparator.modeComboBox.currentIndex()+1) % 3)
@@ -12211,11 +12599,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.sendmessage(QApplication.translate('Message','Auto Axis Graph Mode is off'))
                 elif self.buttonpalette_shortcuts and control_modifier and k in numberkeys: # palette switch via COMMAND-NUM-Keys
                     self.setbuttonsfrom(numberkeys.index(Qt.Key(k)), only_non_empty=True)
-                elif k == Qt.Key.Key_J: # 74:                       #J (toggle Playback Events)
-                    self.togglePlaybackEvents()
-                elif k == Qt.Key.Key_I: # 73:                       #I (toggle foreground showfull flag)
+#                elif k == Qt.Key.Key_J and no_modifier: # 74:      #J (toggle Playback Events) # deactivated as it might be activated accidentally
+#                    self.togglePlaybackEvents()
+                elif k == Qt.Key.Key_I and no_modifier: # 73:       #I (toggle foreground showfull flag)
                     self.toggleForegroundShowfullFlag()
-                elif k == Qt.Key.Key_O: # 79:                       #O (toggle background showfull flag)
+                elif k == Qt.Key.Key_O and no_modifier: # 79:       #O (toggle background showfull flag)
                     self.toggleBackroundShowfullFlag()
                 elif k == Qt.Key.Key_H: # 72:                       #H  (load / delete background profile)
                     if self.comparator is None:
@@ -12226,11 +12614,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 self.autoAdjustAxis()
                             self.qmc.redraw()
                         # load background when there are no modifiers
-                        else:
-                            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Load Background'),ext='*.alog')
+                        elif no_modifier or control_modifier:
+                            # path
+                            path:str|None = None
+                            if self.qmc.backgroundprofile is not None and self.qmc.backgroundpath:
+                                # if a background profile is loaded we open the file selector using its path
+                                path = self.qmc.backgroundpath
+                            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Load Background Roast Template'),path =path, ext='*.alog')
                             if len(filename) != 0:
-                                self.loadBackgroundSignal.emit(filename)
-                elif k == Qt.Key.Key_L: # 76:                       #L (load alarms)
+                                self.loadBackgroundSignal.emit(filename, False, True)
+                elif k == Qt.Key.Key_L and no_modifier and self.ui_mode is not UI_MODE.PRODUCTION: # 76:       #L (load alarms)
                     if not self.qmc.designerflag and self.comparator is None:
                         filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Load Alarms'),ext='*.alrm')
                         if len(filename) == 0:
@@ -12239,7 +12632,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.loadAlarms(filename)
                         except Exception as e: # pylint: disable=broad-except
                             _log.exception(e)
-                elif k == Qt.Key.Key_P: # 80:                       #P
+                elif k == Qt.Key.Key_P and no_modifier: # 80:       #P
                     # switch PID mode
                     if self.qmc.device == 0 and self.qmc.Controlbuttonflag: # FUJI PID
                         # toggle mode: manual => RS => background
@@ -12266,7 +12659,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.sendmessage(QApplication.translate('Message','PID Mode: Ramp/Soak'))
                         elif  self.pidcontrol.svMode == 2:
                             self.sendmessage(QApplication.translate('Message','PID Mode: Background'))
-                elif k_txt == '-': #k == Qt.Key.Key_Minus: k == 45:          #- (decrease dpi, zoom out / decrease PID lookahead)
+                elif k_txt == '-' and no_modifier: #k == Qt.Key.Key_Minus: k == 45:          #- (decrease dpi, zoom out / decrease PID lookahead)
 #                    # the following does not work on US keyboards, we use shortcuts instead, see above self.zoomInShortcut()/self.zoomOutShortcut()
 #                    if control_modifier or control_shift_modifier:
 #                        self.setdpi(self.dpi-10)
@@ -12277,14 +12670,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     elif self.qmc.background_event_last_picked_ind is not None and self.qmc.background_event_last_picked_pos is not None:
                         # a background event is selected; move it up
                         self.qmc.move_custom_event(False, self.qmc.background_event_last_picked_ind, self.qmc.background_event_last_picked_pos, ystep=-1)
-                    elif not(control_modifier or control_shift_modifier):
-                        if self.qmc.device == 0 and self.qmc.Controlbuttonflag: # FUJI PID
-                            self.fujipid.lookahead = max(0,self.fujipid.lookahead-1)
-                            self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.fujipid.lookahead))
-                        elif self.qmc.Controlbuttonflag: # MODBUS hardware PID
-                            self.pidcontrol.svLookahead = max(0,self.pidcontrol.svLookahead-1)
-                            self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.pidcontrol.svLookahead))
-                elif k_txt == '+': #k == Qt.Key.Key_Plus: k == 43:         #+ (increase dpi, zoom in / increase PID lookahead)
+                    elif self.qmc.device == 0 and self.qmc.Controlbuttonflag and self.ui_mode is not UI_MODE.PRODUCTION: # FUJI PID
+                        self.fujipid.lookahead = max(0,self.fujipid.lookahead-1)
+                        self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.fujipid.lookahead))
+                    elif self.qmc.Controlbuttonflag and self.ui_mode is not UI_MODE.PRODUCTION: # MODBUS hardware PID
+                        self.pidcontrol.svLookahead = max(0,self.pidcontrol.svLookahead-1)
+                        self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.pidcontrol.svLookahead))
+                elif k_txt == '+'and no_modifier: #k == Qt.Key.Key_Plus: k == 43:         #+ (increase dpi, zoom in / increase PID lookahead)
 #                    # the following does not work on US keyboards, we use shortcuts instead, see above self.zoomInShortcut()/self.zoomOutShortcut()
 #                    if control_modifier or control_shift_modifier:
 #                        self.setdpi(self.dpi+10)
@@ -12295,30 +12687,34 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     elif self.qmc.background_event_last_picked_ind is not None and self.qmc.background_event_last_picked_pos is not None:
                         # a background event is selected; move it up
                         self.qmc.move_custom_event(False, self.qmc.background_event_last_picked_ind, self.qmc.background_event_last_picked_pos, ystep=1)
-                    elif not(control_modifier or control_shift_modifier):
-                        if self.qmc.device == 0 and self.qmc.Controlbuttonflag: # FUJI PID
-                            self.fujipid.lookahead = self.fujipid.lookahead+1
-                            self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.fujipid.lookahead))
-                        elif self.qmc.Controlbuttonflag: # MODBUS hardware PID
-                            self.pidcontrol.svLookahead = self.pidcontrol.svLookahead+1
-                            self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.pidcontrol.svLookahead))
-                elif k == Qt.Key.Key_Space: # 32:                       #SPACE (selects active button)
-                    if self.qmc.flagstart:
-                        if self.keyboardmoveflag:
-                            # if recording and manual keyboard move mode is on and
-                            # EVENT button is not enabled and all visible buttons are disabled (flat)
-                            # and selected button is NOT DROP (to enable undo DROP) nor the EVENT button
-                            if (all(not self.qmc.buttonvisibility[i] or b.isFlat() for i,b in enumerate(self.keyboardButtonList[:-1])) and
-                                self.keyboardmoveindex != 6) and (not self.eventsbuttonflag or self.keyboardmoveindex != 8):
-                                self.qmc.toggleRecorderSignal.emit()
+                    elif self.qmc.device == 0 and self.qmc.Controlbuttonflag and self.ui_mode is not UI_MODE.PRODUCTION: # FUJI PID
+                        self.fujipid.lookahead = self.fujipid.lookahead+1
+                        self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.fujipid.lookahead))
+                    elif self.qmc.Controlbuttonflag and self.ui_mode is not UI_MODE.PRODUCTION: # MODBUS hardware PID
+                        self.pidcontrol.svLookahead = self.pidcontrol.svLookahead+1
+                        self.sendmessage(QApplication.translate('Message','PID Lookahead: {0}').format(self.pidcontrol.svLookahead))
+                elif k == Qt.Key.Key_Space:
+                    if no_modifier: # 32:                       #SPACE (selects active button)
+                        if self.qmc.flagstart:
+                            if self.keyboardmoveflag:
+                                # if recording and manual keyboard move mode is on and
+                                # EVENT button is not enabled and all visible buttons are disabled (flat)
+                                # and selected button is NOT DROP (to enable undo DROP) nor the EVENT button
+                                if (all(not self.qmc.buttonvisibility[i] or b.isFlat() for i,b in enumerate(self.keyboardButtonList[:-1])) and
+                                    self.keyboardmoveindex != 6) and (not self.eventsbuttonflag or self.keyboardmoveindex != 8):
+                                    self.qmc.toggleRecorderSignal.emit()
+                                else:
+                                    self.moveKbutton('space')
                             else:
-                                self.moveKbutton('space')
-                        else:
-                            self.qmc.EventRecord()
-                    elif self.qmc.flagon:
-                        self.qmc.toggleRecorderSignal.emit()
+                                self.qmc.EventRecord()
+                        elif self.qmc.flagon:
+                            self.qmc.toggleRecorderSignal.emit()
+                    elif shift_modifier:
+                        self.dashboard.toggle_dashboard()
+                    elif meta_modifier:
+                        self.qmc.ToggleMonitor()
                 elif k in {Qt.Key.Key_Return,Qt.Key.Key_Enter}: # k in {16777220, 16777221}: #ENTER (turns ON/OFF keyboard moves; COMMAND+ENTER starts record, SHIFT+ENTER turns Artisan OFF)
-                    if self.quickEventShortCut and len(self.quickEventShortCut[1])>0:
+                    if self.quickEventShortCut and len(self.quickEventShortCut[1])>0 and (no_modifier or keypad_modifier):
                         # event entry active
                         eventNr = self.quickEventShortCut[0]
                         eventValueStr = self.quickEventShortCut[1]
@@ -12355,7 +12751,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.moveslider(eventNr,value)
                             self.recordsliderevent(eventNr)
                             focus_widget = QApplication.focusWidget()
-                            if focus_widget is not None and isinstance(focus_widget, QSlider): # pyrefly: ignore[invalid-argument]
+                            if focus_widget is not None and isinstance(focus_widget, SliderUnclickable):
                                 try:
                                     n:int = [self.slider1,self.slider2,self.slider3,self.slider4].index(focus_widget)
                                     self.quickEventShortCut = (n,'') # restart with the focused slider event type
@@ -12368,7 +12764,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         self.releaseminieditor()
                         self.moveKbutton('enter')
-                elif k == Qt.Key.Key_Backspace: # 16777219:              #BACKSPACE (deletes last picked event)
+                elif k == Qt.Key.Key_Backspace and no_modifier: # 16777219:          #BACKSPACE (deletes last picked event)
                     if self.quickEventShortCut and len(self.quickEventShortCut[1])>0:
                         eventNr = self.quickEventShortCut[0]
                         self.quickEventShortCut = (eventNr, self.quickEventShortCut[1][:-1])
@@ -12378,7 +12774,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.clear_last_picked_event_selection()
                         self.qmc.fileDirtySignal.emit()
                         self.qmc.redraw_keep_view(recomputeAllDeltas=False)
-                elif k == Qt.Key.Key_Escape: # 16777216:                 #ESCAPE (exists full screen mode / clears message line / resets event short cut / exits designer/wheel graph / releases minieditor)
+                elif k == Qt.Key.Key_Escape and no_modifier: # 16777216:             #ESCAPE
+                    # (exists full screen mode / clears message line / resets event short cut / exits designer/wheel graph / releases minieditor / toggles dashboard-graph)
                     if self.quickEventShortCut is not None:
                         eventNr = self.quickEventShortCut[0]
                         # if corresponding slider has focus we reset LCD color and value
@@ -12406,21 +12803,34 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         _log.exception(e)
                     if self.full_screen_mode_active or self.isFullScreen() or macfullscreen:
                         self.toggleFullscreen()
-                    else:
+                    elif self.qmc.designerflag:
                         #if designer ON
-                        if self.qmc.designerflag:
-                            string = QApplication.translate('Message','Exit Designer?')
-                            reply = QMessageBox.question(self, QApplication.translate('Message', 'Designer Mode ON'),string,QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-                            if reply == QMessageBox.StandardButton.Yes:
-                                self.stopdesigner()
-                            else:
-                                return
+#                        string = QApplication.translate('Message','Exit Designer?')
+#                        reply = QMessageBox.question(self, QApplication.translate('Message', 'Designer Mode ON'),string,QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
+#                        if reply == QMessageBox.StandardButton.Yes:
+#                            self.stopdesigner()
+#                        else:
+#                            return
+                        if artisan_question(self, self,
+                                QApplication.translate('Message','Exit Designer?')):
+                            self.stopdesigner()
+                        else:
+                            return
+                    elif self.qmc.wheelflag:
                         #if wheel graph ON
-                        elif self.qmc.wheelflag:
-                            self.graphwheel()
-                            self.wheeleditorAction.setChecked(self.qmc.wheelflag)
-                        self.releaseminieditor()
-                elif k == Qt.Key.Key_Left: # 16777234:            #LEFT (moves background left / moves button selection left)
+                        self.graphwheel()
+                        self.wheeleditorAction.setChecked(self.qmc.wheelflag)
+                    else:
+                        # toggle dashboard/graph view
+                        self.dashboard.toggle_dashboard()
+
+                    self.releaseminieditor()
+
+                    if self.qmc.foreground_event_last_picked_ind is not None or self.qmc.foreground_event_last_picked_pos is not None:
+                        self.qmc.clear_last_picked_event_selection()
+                        self.qmc.redraw_keep_view(recomputeAllDeltas=False)
+
+                elif k == Qt.Key.Key_Left and (no_modifier or keypad_modifier): # 16777234:    #LEFT (moves background left / moves button selection left)
                     if self.qmc.foreground_event_last_picked_ind is not None and self.qmc.foreground_event_last_picked_pos is not None:
                         # a foreground event is selected; move it up
                         self.qmc.move_custom_event(True, self.qmc.foreground_event_last_picked_ind, self.qmc.foreground_event_last_picked_pos, xstep=-1)
@@ -12431,7 +12841,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.moveKbutton('left')
                     elif self.qmc.background and self.qmc.backgroundKeyboardControlFlag:
                         self.qmc.moveBackgroundSignal.emit('left',self.qmc.backgroundmovespeed)
-                elif k == Qt.Key.Key_Right: # 16777236:            #RIGHT (moves background right / moves button selection right)
+                elif k == Qt.Key.Key_Right and (no_modifier or keypad_modifier): # 16777236:    #RIGHT (moves background right / moves button selection right)
                     if self.qmc.foreground_event_last_picked_ind is not None and self.qmc.foreground_event_last_picked_pos is not None:
                         # a foreground event is selected; move it up
                         self.qmc.move_custom_event(True, self.qmc.foreground_event_last_picked_ind, self.qmc.foreground_event_last_picked_pos, xstep=1)
@@ -12442,7 +12852,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.moveKbutton('right')
                     elif self.qmc.background and self.qmc.backgroundKeyboardControlFlag:
                         self.qmc.moveBackgroundSignal.emit('right',self.qmc.backgroundmovespeed)
-                elif k == Qt.Key.Key_Up: # 16777235:               #UP (moves background up)
+                elif k == Qt.Key.Key_Up and (no_modifier or keypad_modifier): # 16777235:       #UP (moves background up)
                     if self.qmc.foreground_event_last_picked_ind is not None and self.qmc.foreground_event_last_picked_pos is not None:
                         # a foreground event is selected; move it up
                         self.qmc.move_custom_event(True, self.qmc.foreground_event_last_picked_ind, self.qmc.foreground_event_last_picked_pos, ystep=1)
@@ -12451,7 +12861,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.move_custom_event(False, self.qmc.background_event_last_picked_ind, self.qmc.background_event_last_picked_pos, ystep=1)
                     elif self.qmc.background and self.qmc.backgroundKeyboardControlFlag:
                         self.qmc.moveBackgroundSignal.emit('up',self.qmc.backgroundmovespeed)
-                elif k == Qt.Key.Key_Down: # 16777237:             #DOWN (moves background down)
+                elif k == Qt.Key.Key_Down and (no_modifier or keypad_modifier): # 16777237:     #DOWN (moves background down)
                     if self.qmc.foreground_event_last_picked_ind is not None and self.qmc.foreground_event_last_picked_pos is not None:
                         # a foreground event is selected; move it up
                         self.qmc.move_custom_event(True, self.qmc.foreground_event_last_picked_ind, self.qmc.foreground_event_last_picked_pos, ystep=-1)
@@ -12460,10 +12870,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.move_custom_event(False, self.qmc.background_event_last_picked_ind, self.qmc.background_event_last_picked_pos, ystep=-1)
                     elif self.qmc.background and self.qmc.backgroundKeyboardControlFlag:
                         self.qmc.moveBackgroundSignal.emit('down',self.qmc.backgroundmovespeed)
-                elif k == Qt.Key.Key_A: # 65:                       #A (automatic save)
+                elif k == Qt.Key.Key_A and no_modifier: # 65:               #A (automatic save)
                     if not self.app.artisanviewerMode and self.qmc.flagon and not self.qmc.designerflag and self.comparator is None:
                         self.automaticsave()
-                elif k == Qt.Key.Key_D: # 68:                       #D (toggle xy coordinates between temp and RoR scale)
+                elif k == Qt.Key.Key_D and no_modifier: # 68:               #D (toggle xy coordinates between temp and RoR scale)
                     if not self.qmc.wheelflag:
                         if not self.qmc.fmt_data_ON:
                             self.qmc.fmt_data_ON = True
@@ -12479,16 +12889,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.qmc.zoom_follow_onET = False
 
                         self.ntb.update_message()
-                        # force redraw crosslines if active
-                        if self.qmc.crossmarker:
-                            try:
-                                self.ntb.mouse_move(mplLocationevent.lastevent) # type:ignore[attr-defined] # lastevent removed from MPL 3.10
-                            except Exception: # pylint: disable=broad-except
-                                pass
-                elif k == Qt.Key.Key_Z: # 90:                       #Z (toggle xy coordinates between 0: cursor, 1: BT, 2: ET, 3: BTB, 4: ETB)
+                elif k == Qt.Key.Key_Z and no_modifier: # 90:   #Z (toggle xy coordinates between 0: cursor, 1: BT, 2: ET, 3: BTB, 4: ETB)
                     if not self.qmc.designerflag and not self.qmc.wheelflag and self.comparator is None:
                         self.qmc.nextFmtDataCurve()
-                elif k == Qt.Key.Key_U and self.ui_mode is not UI_MODE.PRODUCTION: # 85:  #U (toggle running LCDs on/off)
+                elif k == Qt.Key.Key_U and no_modifier: # 85:   #U (toggle running LCDs on/off)
                     if not self.qmc.flagon:
                         if self.qmc.running_LCDs == 0 and self.curFile:
                             self.qmc.running_LCDs = 1
@@ -12511,52 +12915,53 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 idx=None) # show default OFF placeholders in LCDs
                         else:
                             self.ntb.update_message()
-                elif k == Qt.Key.Key_C: # 67:                          #C (toggle controls)
+                elif k == Qt.Key.Key_C and no_modifier: # 67:          #C (toggle controls)
                     if not self.qmc.wheelflag:
                         self.toggleControls()
-                elif k == Qt.Key.Key_X: # 88:                          #X (toggle readings)
+                elif k == Qt.Key.Key_X and no_modifier: # 88:          #X (toggle readings)
                     if not self.app.artisanviewerMode and not self.qmc.designerflag and not self.qmc.wheelflag:
                         self.toggleReadings()
-                elif k == Qt.Key.Key_Y: # 89:                          #Y (toggle minieditor)
+                elif k == Qt.Key.Key_Y and no_modifier: # 89:          #Y (toggle minieditor)
                     if not self.qmc.designerflag and not self.qmc.wheelflag:
                         self.toggle_minieventline()
-                elif k == Qt.Key.Key_S: # 83:                          #S (toggle sliders)
+                elif k == Qt.Key.Key_S and no_modifier: # 83:          #S (toggle sliders)
                     if not self.app.artisanviewerMode and not self.qmc.designerflag and not self.qmc.wheelflag:
                         self.toggleSliders()
-                elif k == Qt.Key.Key_T: # 84 and not self.qmc.flagon and self.ui_mode is not UI_MODE.PRODUCTION:  #T (toggle mouse cross)
-                    self.qmc.togglecrosslines()
-                elif k == Qt.Key.Key_Q: # 81:                          #Q (quick entry of custom event 1)
+                elif k == Qt.Key.Key_T and (no_modifier or control_shift_modifier):
+                    self.qmc.togglecrosslines()                        #T (toggle mouse cross)
+                elif k == Qt.Key.Key_Q and no_modifier: # 81:          #Q (quick entry of custom event 1)
                     if not self.qmc.designerflag and self.comparator is None:
                         self.quickEventShortCut = (0,'')
                         self.sendmessage(self.qmc.etypes[0], append=False)
-                elif k == Qt.Key.Key_W: # 87:                          #W (quick entry of custom event 2)
+                elif k == Qt.Key.Key_W and no_modifier: # 87:          #W (quick entry of custom event 2)
                     if not self.qmc.designerflag and self.comparator is None:
                         self.quickEventShortCut = (1,'')
                         self.sendmessage(self.qmc.etypes[1], append=False)
-                elif k == Qt.Key.Key_E: # 69:                          #E (quick entry of custom event 3)
+                elif k == Qt.Key.Key_E and no_modifier: # 69:          #E (quick entry of custom event 3)
                     if not self.qmc.designerflag and self.comparator is None:
                         self.quickEventShortCut = (2,'')
                         self.sendmessage(self.qmc.etypes[2], append=False)
-                elif k == Qt.Key.Key_R: # 82:                          #R (quick entry of custom event 4)
+                elif k == Qt.Key.Key_R and no_modifier: # 82:          #R (quick entry of custom event 4)
                     if not self.qmc.designerflag and self.comparator is None:
                         self.quickEventShortCut = (3,'')
                         self.sendmessage(self.qmc.etypes[3], append=False)
-                elif k == Qt.Key.Key_V: # 86:                          #V (set SV)
+                elif k == Qt.Key.Key_V and no_modifier: # 86:          #V (set SV)
                     if not self.qmc.designerflag and self.comparator is None:
                         self.quickEventShortCut = (4,'')
                         self.sendmessage('SV', append=False)
-                elif k == Qt.Key.Key_B: # 66:                          #B (hides/shows extra rows of event buttons / actives custom event button <nr> with ALT/CTRL+SHIFT modifier)
-                    if (alt_modifier and platform.system() != 'Windows') or (control_shift_modifier and platform.system() == 'Windows'):
+                elif k == Qt.Key.Key_B: # 66:          #B (hides/shows extra rows of event buttons / actives custom event button <nr> with ALT/CTRL+SHIFT modifier)
+                    if alt_modifier or control_shift_modifier:
                         # activate custom event button
                         self.quickEventShortCut = (-1,'')
                         self.sendmessage(f"{QApplication.translate('Label','Event button')}", append=False)
-                    elif not self.app.artisanviewerMode and not self.qmc.designerflag and not self.qmc.wheelflag:
+                    elif no_modifier and not self.app.artisanviewerMode and not self.qmc.designerflag and not self.qmc.wheelflag:
                         self.toggleextraeventrows()
-                elif k == Qt.Key.Key_M: # 77:                          #M (hides/shows standard buttons row)
-                    if self.qmc.flagstart:
-                        self.standardButtonsVisibility()
+# dangerous if you accidentally hit this and don't know how to make those visible again during a running roast!
+#                elif k == Qt.Key.Key_M and no_modifier: # 77:          #M (hides/shows standard buttons row)
+#                    if self.qmc.flagstart:
+#                        self.standardButtonsVisibility()
                 #Extra event buttons palette. Numerical keys [0,1,2,3,4,5,6,7,8,9]
-                elif k in numberkeys: # 47 < k < 58:
+                elif k in numberkeys and (no_modifier or keypad_modifier): # 47 < k < 58:
                     if not self.app.artisanviewerMode:
                         button = [48,49,50,51,52,53,54,55,56,57]
                         if self.quickEventShortCut:
@@ -12572,9 +12977,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.quickEventShortCut = (eventNr,eventValueStr)
                             self.outputQuickEventShortCutState()
                 # note Qt/PyQt maps the ';' and ',' keys reversed from the ASCII mapping
-                elif k_txt == ';' and not self.qmc.flagon and self.ui_mode is not UI_MODE.PRODUCTION: #k == Qt.Key.Key_Semicolon : k == 58    # ";" (application screenshots only if not sampling)
+                elif k_txt == ';' and no_modifier and not self.qmc.flagon and self.ui_mode is not UI_MODE.PRODUCTION: #k == Qt.Key.Key_Semicolon : k == 58    # ";" (application screenshots only if not sampling)
                     self.applicationscreenshot()
-                elif k_txt == ':' and not self.qmc.flagon and self.ui_mode is not UI_MODE.PRODUCTION:  #k == Qt.Key.Key_Colon:    k == 59    # ":" (desktop screenshots only if not sampling)
+                elif k_txt == ':' and no_modifier and not self.qmc.flagon and self.ui_mode is not UI_MODE.PRODUCTION:  #k == Qt.Key.Key_Colon:    k == 59    # ":" (desktop screenshots only if not sampling)
                     self.desktopscreenshot()
                 else:
                     QWidget.keyPressEvent(self, a0)
@@ -12629,24 +13034,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     def resetKeyboardButtonMarks(self) -> None:
         if self.qmc.flagon:
-            if self.simulator:
-                self.buttonONOFF.setStyleSheet(self.pushbuttonstyles_simulator['ON'])
-            else:
-                self.buttonONOFF.setStyleSheet(self.pushbuttonstyles['ON'])
-        elif self.simulator:
-            self.buttonONOFF.setStyleSheet(self.pushbuttonstyles_simulator['OFF'])
+            self.buttonONOFF.setStyleSheet(push_button_style(bool(self.simulator), 'ON',
+                min_height=self.main_button_min_height,
+                min_width=self.main_button_min_width,
+                font_size=self.button_font_size,
+                border_radius=self.button_border_radius))
         else:
-            self.buttonONOFF.setStyleSheet(self.pushbuttonstyles['OFF'])
+            self.buttonONOFF.setStyleSheet(push_button_style(bool(self.simulator), 'OFF',
+                min_height=self.main_button_min_height,
+                min_width=self.main_button_min_width,
+                font_size=self.button_font_size,
+                border_radius=self.button_border_radius))
         for b in [
-                self.buttonCHARGE,  # CHARGE
-                self.buttonDRY, # DRY END
-                self.buttonFCs,  # FCs
-                self.buttonFCe,  # FCe
-                self.buttonSCs,  # SCs
-                self.buttonSCe,  # SCe
-                self.buttonDROP,  # DROP
-                self.buttonCOOL, # COOL END
-                self.buttonEVENT  # EVENT
+                self.buttonCHARGE,
+                self.buttonDRY,
+                self.buttonFCs,
+                self.buttonFCe,
+                self.buttonSCs,
+                self.buttonSCe,
+                self.buttonDROP,
+                self.buttonCOOL,
+                self.buttonEVENT
                 ]:
             b.setSelected(False)
 
@@ -12667,7 +13075,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     # and enables/disables buttons depending if undo is applicable
     def onMarkMoveToNext(self, button:EventPushButton) -> None:
         try:
-            this_index = self.keyboardButtonList.index(button)
+            this_index = self.keyboardButtonList.index(button) # zuban:ignore[arg-type]
             if self.qmc.buttonvisibility[this_index]:
                 if button.isFlat():
                     if self.keyboardmoveflag:
@@ -12681,12 +13089,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         # if we found our button, move one more to the right
                         if this_index == self.keyboardmoveindex:
                             self.moveKbutton('right') # now to the next
+                    # if undo is disabled, we also disable the button at this_index
+                    if not self.qmc.main_event_buttons_undo_enabled:
+                        self.keyboardButtonList[this_index].setEnabled(False)
                     # disable all buttons before this_index until the previous registered event
                     for i in range(this_index-1,-1,-1):
                         self.keyboardButtonList[i].setEnabled(False)
                         if self.qmc.timeindex[i]>0:
                             # stop if already marked
                             break
+
+                    visible_and_enabled_buttons = [idx for idx, key in enumerate(self.keyboardButtonList) if key.isEnabled() and (self.qmc.buttonvisibility + [bool(self.eventsbuttonflag)])[idx]]
+                    if len(visible_and_enabled_buttons) == 0:
+                        # if no more button is visible and enabled we reset all button marks
+                        self.resetKeyboardButtonMarks()
+
                 else:
                     # an undo action
                     # enable all buttons before this_index until the previous registered event
@@ -12705,15 +13122,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if force or self.keyboardmoveflag == 0:
                 #turn on
                 self.keyboardmoveflag = 1
-                # deactivate slider keyboard control
-                self.setSliderFocusPolicy(Qt.FocusPolicy.NoFocus)
+#                # deactivate slider keyboard control
+#                self.setSliderFocusPolicy(Qt.FocusPolicy.NoFocus)
                 self.sendmessage(QApplication.translate('Message','Keyboard moves turned ON'))
                 self.keyboardmoveindex = self.ignoreFlatButtons(self.keyboardmoveindex) - 1
             elif self.keyboardmoveflag == 1:
                 # turn off
                 self.keyboardmoveflag = 0
-                # activate slider keyboard control
-                self.setSliderFocusPolicy(Qt.FocusPolicy.StrongFocus)
+#                # activate slider keyboard control
+#                self.setSliderFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 # clear all
                 self.sendmessage(QApplication.translate('Message','Keyboard moves turned OFF'))
                 self.resetKeyboardButtonMarks()
@@ -12729,16 +13146,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 else: # we ignore this event
                     return
             else:
-                if kcommand == 'left':
-                    nextcmd = self.previousActiveButton(self.keyboardmoveindex)
-                else:
-                    nextcmd = self.nextActiveButton(self.keyboardmoveindex)
-                # activate the button at index nextcmd
-                self.keyboardButtonList[nextcmd].setSelected(True)
-                self.keyboardButtonList[self.keyboardmoveindex].setSelected(False)
-                # update self.keyboardmoveindex
-                self.keyboardmoveindex = nextcmd
-        # we enable keyboard event processing again
+                visible_and_enabled_buttons = [idx for idx, key in enumerate(self.keyboardButtonList) if key.isEnabled() and (self.qmc.buttonvisibility + [bool(self.eventsbuttonflag)])[idx]]
+                if len(visible_and_enabled_buttons)>1:
+                    # only if there is more than one visible enabled button we move
+                    if kcommand == 'left':
+                        nextcmd = self.previousActiveButton(self.keyboardmoveindex)
+                    else:
+                        nextcmd = self.nextActiveButton(self.keyboardmoveindex)
+                    # activate the button at index nextcmd
+                    if not (self.keyboardButtonList[self.keyboardmoveindex].isFlat() and self.keyboardButtonList[nextcmd].isFlat()):
+                        # only move if source and destination are not both flat
+                        self.keyboardButtonList[nextcmd].setSelected(True)
+                        self.keyboardButtonList[self.keyboardmoveindex].setSelected(False)
+                        # update self.keyboardmoveindex
+                        self.keyboardmoveindex = nextcmd
 
     #sound feedback when pressing a push button
     @pyqtSlot()
@@ -12831,7 +13252,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 devtime_int = int(cp['DROP_time'] - cp['FCs_time'])
                 devtime = str(devtime_int)
                 m, s = divmod(devtime_int, 60)
-                devtime_long = f'{int(m):02.0f}_{int(s):02.0f}'
+                devtime_long = f'{m:02.0f}_{s:02.0f}'
                 dtr = f"{float2float(100 * (cp['DROP_time'] - cp['FCs_time'])/cp['DROP_time'],1)}"
             else:
                 devtime = '0'
@@ -12988,7 +13409,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 r'\1',fn) if (previewmode==2 or (previewmode==0 and not self.qmc.flagon)) else re.sub(fr'{offDelim}([^{offDelim}]+){offDelim}',r'',fn)
             #replace the fields with content
             for fi in fields:
-                fn = re.sub(fr'{fieldDelim}{fi[0]}', fr'{str(fi[1])}', fn, count=0, flags=_ignorecase)
+                fn = re.sub(fr'{fieldDelim}{fi[0]}', fr'{fi[1]}', fn, count=0, flags=_ignorecase)
 
             #cleaning is performed in generateFilename()
             #fn = self.removeDisallowedFilenameChars(str(fn))
@@ -13002,7 +13423,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def autosave(self, filename:str) -> None:
         if self.qmc.autosaveimageformat == 'PDF':
             self.saveVectorGraph(extension='.pdf',fname=filename)
-        elif self.qmc.autosaveimageformat == 'PDF Report' and self.QtWebEngineSupport:
+        elif self.qmc.autosaveimageformat == 'PDF Report':
             self.roastReport(pdf_filename=filename + '.pdf')
         elif self.qmc.autosaveimageformat == 'SVG':
             self.saveVectorGraph(extension='.svg',fname=filename)
@@ -13010,14 +13431,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.exportCSV(filename + '.csv')
         elif self.qmc.autosaveimageformat == 'JSON':
             self.exportJSON(filename + '.json')
+        elif self.qmc.autosaveimageformat == 'Excel':
+            self.exportExcel(filename + '.xlsx')
+        elif self.qmc.autosaveimageformat == 'Orbiter':
+            self.exportOrbiterROP(filename + '.zip')
         else:
             self.resizeImgToSize(0,0,self.qmc.autosaveimageformat,fname=filename)
 
     #automatation of filename when saving a file through keyboard shortcut. Speeds things up for batch roasting.
     # returns filename on success, None otherwise
     def automaticsave(self, interactive:bool = True) -> str|None:
+        filename:str|None = None
         try:
-            if self.qmc.autosavepath and self.qmc.autosaveflag:
+            if self.qmc.autosaveflag:
+                if self.qmc.autosavepath == '':
+                    # if autosave is ON and autosavepath is empty, we clean the file without saving anything if autosave has not been triggered manually
+                    if not interactive:
+                        self.qmc.fileCleanSignal.emit()
+                    return None
                 prefix = ''
                 if self.qmc.autosaveprefix != '':
                     prefix = self.qmc.autosaveprefix
@@ -13031,47 +13462,38 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 res = QDir.setCurrent(self.qmc.autosavepath)
                 if res:
                     #write
-                    pf = self.getProfile()
-                    sync_record_hash = plus.controller.updateSyncRecordHashAndSync()
-                    if sync_record_hash is not None:
-                        # we add the hash over the sync record to be able to detect offline changes
-                        hash_encoded = encodeLocal(sync_record_hash)
-                        if hash_encoded is not None:
-                            pf['plus_sync_record_hash'] = hash_encoded
+                    pf = self.getProfile(generate_hash=True)
+                    # pf should not be modified before saving anymore this would break its hash
                     self.plusAddPath(cast(dict[str, Any], pf), filename_path)
                     serialize(filename_path, cast(dict[str, Any], pf))
                     self.sendmessage(QApplication.translate('Message','Profile {0} saved in: {1}').format(filename,self.qmc.autosavepath))
                     self.setCurrentFile(filename_path,self.qmc.autosaveaddtorecentfilesflag)
                     self.qmc.fileCleanSignal.emit()
-
-                    if self.qmc.autosaveimage and not self.qmc.flagon:
-                        if self.qmc.autosavealsopath != '':
-                            other_filename_path = os.path.join(self.qmc.autosavealsopath,filename)
-                        else:
-                            other_filename_path = os.path.join(self.qmc.autosavepath,filename)
-                        if other_filename_path.endswith('.alog'):
-                            other_filename_path = other_filename_path[0:-5]
-                        self.autosave(other_filename_path)
-                    #restore dirs
-                    QDir.setCurrent(oldDir)
-                    # file might be autosaved but not uploaded to plus yet (no DROP registered). This needs to be indicated by a red plus icon
-                    try:
-                        self.updatePlusStatus()
-                    except Exception as e: # pylint: disable=broad-except
-                        _log.exception(e)
-
-                    return filename
-                self.sendmessage(QApplication.translate('Message','Autosave path does not exist. Autosave failed.'))
-                return None
-            if interactive:
-                self.sendmessage(QApplication.translate('Message','Empty path or box unchecked in Autosave'))
-                self.autosaveconf()
-                return None
+                else:
+                    self.sendmessage(QApplication.translate('Message','Autosave path does not exist. Autosave failed.'))
+                #restore dirs
+                QDir.setCurrent(oldDir)
+                # file might be autosaved but not uploaded to plus yet (no DROP registered). This needs to be indicated by a red plus icon
+                try:
+                    self.updatePlusStatus()
+                except Exception as e: # pylint: disable=broad-except
+                    _log.exception(e)
+                # autosave "other" (eg. PDF) even if autosavepath is empty
+                if self.qmc.autosaveimage and not self.qmc.flagon:
+                    if self.qmc.autosavealsopath != '':
+                        other_filename_path = os.path.join(self.qmc.autosavealsopath,filename)
+                    elif self.qmc.autosavepath != '':
+                        other_filename_path = os.path.join(self.qmc.autosavepath,filename)
+                    else:
+                        return None # no path set
+                    if other_filename_path.endswith('.alog'):
+                        other_filename_path = other_filename_path[0:-5]
+                    self.autosave(other_filename_path)
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message', 'Error:') + ' automaticsave() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-        return None
+        return filename
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -13121,10 +13543,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.fig.canvas.draw()
                 return
             if currentevent > lenevents:
-                self.eNumberSpinBox.setValue(int(lenevents))
+                self.eNumberSpinBox.setValue(lenevents)
                 return
             self.lineEvent.setText(self.qmc.specialeventsStrings[currentevent-1])
-            if self.qmc.timeindex[0] > -1 and len(self.qmc.timex) > self.qmc.timeindex[0]:
+            if -1 < self.qmc.timeindex[0] < len(self.qmc.timex):
                 timez = stringfromseconds(self.qmc.timex[self.qmc.specialevents[currentevent-1]]-self.qmc.timex[self.qmc.timeindex[0]])
             else:
                 timez = stringfromseconds(self.qmc.timex[self.qmc.specialevents[currentevent-1]])
@@ -13154,9 +13576,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if lenevents and  lenevents-1 < len(self.qmc.specialevents):
             try:
                 if self.qmc.timeindex[0] > -1:
-                    newtime = self.qmc.time2index(self.qmc.timex[self.qmc.timeindex[0]]+ stringtoseconds(str(self.etimeline.text())))
+                    newtime = self.qmc.time2index(self.qmc.timex[self.qmc.timeindex[0]]+ stringtoseconds(self.etimeline.text()))
                 else:
-                    newtime = self.qmc.time2index(stringtoseconds(str(self.etimeline.text())))
+                    newtime = self.qmc.time2index(stringtoseconds(self.etimeline.text()))
                 self.qmc.setEvent(lenevents-1,
                     newtime,
                     self.etypeComboBox.currentIndex(),
@@ -13192,11 +13614,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     @staticmethod
     def strippedName(fullFileName:str) -> str:
-        return str(QFileInfo(fullFileName).fileName())
+        return QFileInfo(fullFileName).fileName()
 
     @staticmethod
     def strippedDir(fullFileName:str) -> str:
-        return str(QFileInfo(fullFileName).dir().dirName())
+        return QFileInfo(fullFileName).dir().dirName()
 
     # fileNamePath holds the full path to the loaded profile
     def setCurrentFile(self, fileNamePath:str|None, addToRecent:bool = True) -> None:
@@ -13259,7 +13681,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             filepath_dir = QDir()
             filepath_dir.setPath(f)
             filepath_elements = filepath_dir.absolutePath().split('/')[:-1] # directories as QStrings (without the filename)
-            self.userprofilepath = str(freduce(lambda x,y: x + '/' + y, filepath_elements) + '/')
+            self.userprofilepath = freduce(lambda x,y: x + '/' + y, filepath_elements) + '/'
 
     def ArtisanOpenFilesDialog(self, msg:str|None = None,ext:str = '*', path:str|None = None) -> list[str]:
         if msg is None:
@@ -13269,7 +13691,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         with MenuShortCutsDisabled(self.main_menu_actions_with_shortcuts):
             res:list[str] = QFileDialog.getOpenFileNames(self,msg,path,ext)[0]
             if len(res) > 0:
-                self.setDefaultPath(str(res[0]))
+                self.setDefaultPath(res[0])
             return res
 
     #the central OpenFileDialog function that should always be called. Besides triggering the file dialog it
@@ -13282,7 +13704,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if path is None:
             path = self.getDefaultPath()
         with MenuShortCutsDisabled(self.main_menu_actions_with_shortcuts):
-            f:str = str(QFileDialog.getOpenFileName(self,caption=msg,directory=path,filter=ext)[0])
+            f:str = QFileDialog.getOpenFileName(self,caption=msg,directory=path,filter=ext)[0]
             if ext_alt is not None and not f.endswith(ext_alt):
                 return ''
             self.setDefaultPath(f)
@@ -13291,13 +13713,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def ArtisanOpenURLDialog(self,msg:str|None = None) -> QUrl|None:
         if msg is None:
             msg = QApplication.translate('Message','Open')
-        res = None
+        res:str|None = None
         dlg = ArtisanInputDialog(self,self,msg,QApplication.translate('Message', 'URL'))
         if dlg.exec():
-            res = dlg.url
+            res = dlg.text
         try: # sip not supported on older PyQt versions (RPi!)
             sip.delete(dlg)
             #print(sip.isdeleted(dlg))
+            del dlg
         except Exception: # pylint: disable=broad-except
             pass
         if res is not None:
@@ -13320,9 +13743,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 extension = ext.split('*')[-1].split(')')[0] if '*' in ext else ''
                 if extension and not filename.endswith(extension):
                     filename = filename + extension
-            f = str(filename)
-            self.setDefaultPath(f)
-            return f
+            self.setDefaultPath(filename)
+            return filename
 
     #the central ExistingDirectoryDialog function that should always be called. Besides triggering the file dialog it
     #reads and sets the actual directory
@@ -13332,7 +13754,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if path is None:
             path = self.getDefaultPath()
         with MenuShortCutsDisabled(self.main_menu_actions_with_shortcuts):
-            f = str(QFileDialog.getExistingDirectory(self,msg,path))
+            f = QFileDialog.getExistingDirectory(self,msg,path)
             if not copy:
                 self.setDefaultPath(f)
             return f
@@ -13364,10 +13786,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         #       START
         #########################################
 
-        # turn keepOn temporary off
-        tmpKeepON = self.qmc.flagKeepON
-        self.qmc.flagKeepON = False
-
         if self.qmc.flagstart:
             if self.qmc.timeindex[0] == -1:
                 self.sendmessage(QApplication.translate('Message','NEW ROAST canceled: incomplete profile lacking CHARGE and DROP found'))
@@ -13378,18 +13796,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.sendmessage(QApplication.translate('Message','NEW ROAST canceled: incomplete profile lacking DROP found'))
                 return False
             #invoke "OFF"
-            self.qmc.OffMonitor()
-
-            filename = self.automaticsave(interactive=False)
-            if self.qmc.reset():
-                #start new roast
-                self.qmc.ToggleRecorder()
-                if filename is not None:
-                    self.sendmessage(QApplication.translate('Message','{0} has been saved. New roast has started').format(filename))
+            self.qmc.monitorClosedDown.connect(self.startNewRoast)
+            self.qmc.OffMonitor(respectAlwaysON=False)
         elif len(self.qmc.timex) > 1 or self.qmc.reset():
             self.qmc.ToggleRecorder()
-        self.qmc.flagKeepON = tmpKeepON
         return True
+
+    @pyqtSlot()
+    def startNewRoast(self) -> None:
+        self.qmc.monitorClosedDown.disconnect(self.startNewRoast)
+        libtime.sleep(.3) # sleep a moment to ensure all serial devices have been disconnected
+        if self.qmc.reset():
+            #start new roast
+            self.qmc.ToggleRecorder()
+            self.sendmessage(QApplication.translate('Message','New roast has started'))
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -13409,7 +13829,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def loadFileSlot(self, filename:str) -> None:
         self.loadFile(filename)
 
-    #loads stored profiles. Called from file menu
+    #loads stored profiles. Called from file menu (NOTE: background profile is not loaded if quiet=True!)
     def loadFile(self, filename:str, quiet:bool = False) -> None:
         if self.comparator is not None or self.qmc.designerflag or self.qmc.wheelflag or self.qmc.ax is None:
             # only load a profile if not in Comparator/Designer/WheelChart/FlavorChart mode
@@ -13417,8 +13837,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         f:QFile|None = None
         try:
             f = QFile(filename)
-            if self.qmc.clearBgbeforeprofileload:
-                self.deleteBackground()
+            firstChar:str = ''
             if not f.open(QFile.OpenModeFlag.ReadOnly):
                 raise OSError(f.errorString())
             stream = QTextStream(f)
@@ -13427,17 +13846,32 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if firstChar != '{':
                 self.sendmessage(QApplication.translate('Message','Invalid artisan format'))
                 return
+            if self.qmc.clearBgbeforeprofileload:
+                self.deleteBackground()
             res = self.qmc.reset(redraw=False,soundOn=False)
             obj_dict = deserialize(filename)
             self.plusAddPath(obj_dict, filename)
-            obj = cast('ProfileData', obj_dict)
-            if 'extradevices' in obj:
-                org_obj_extra_devs = obj['extradevices'][:]
+
+            # fix broken data written by some very old Artisan versions
+            # some old broken profiles from 2013 had samplinginterval set to None which is not type correct
+            if 'samplinginterval' in obj_dict and obj_dict['samplinginterval'] is None:
+                del obj_dict['samplinginterval']
+            # some old broken profiles contain None in extramarkers1/extramarkers2 instead of 'None'
+            if 'extramarkers1' in obj_dict:
+                obj_dict['extramarkers1'] = [('None' if em is None else em) for em in obj_dict['extramarkers1']]
+            if 'extramarkers2' in obj_dict:
+                obj_dict['extramarkers2'] = [('None' if em is None else em) for em in obj_dict['extramarkers2']]
+
+            #
+            if 'extradevices' in obj_dict:
+                org_obj_extra_devs = obj_dict['extradevices'][:]
             else:
                 org_obj_extra_devs = []
             if res:
                 # we avoid the reset within setProfile as we just did a reset and do not want to confuse the ExtraDeviceSettingsBackup
-                res = self.setProfile(filename,obj,quiet=quiet,reset=False)
+                # if quite=True (eg on reloading profile after conversions) we don't validate the signature to allow the
+                #   reloading of non-valid profiles that have been loaded before the conversion
+                res = self.setProfileDict(filename,obj_dict,quiet=quiet,reset=False, validate_signature=not quiet)
             if res:
                 #order custom events
                 self.orderEvents()
@@ -13518,7 +13952,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.summarystats_startup = False
                     self.qmc.redraw(recomputeAllDeltas = False, re_smooth_foreground = False)
 
-
+                self.dashboard.update_dashboard()
                 self.qmc.redraw()
                 self.updatePhasesLCDs()
                 message = QApplication.translate('Message','{0}  loaded ').format(filename)
@@ -13526,20 +13960,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 _log.info('profile loaded: %s', filename)
 
                 # update plus data set modification date
-                self.qmc.plus_file_last_modified = plus.util.getModificationDate(filename)
+                self.qmc.plus_file_last_modified = plus_util.getModificationDate(filename)
                 self.updatePlusStatus()
-                if self.plus_account is not None and plus.config.uuid_tag in obj:
+                if self.plus_account is not None and plus.config.uuid_tag in obj_dict:
+                    import plus.schedule as plus_schedule
                     QTimer.singleShot(100, plus.sync.sync)
-                    QTimer.singleShot(700, lambda: plus.schedule.update_completed_item_from_loaded_profile(self))
+                    QTimer.singleShot(700, lambda: plus_schedule.update_completed_item_from_loaded_profile(self))
 
                 #check colors
                 self.checkColors(self.getcolorPairsToCheck())
-                #update menus
-                self.set_ui_mode(self.ui_mode)
 
         except OSError as ex:
             _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'IO Error:') + ' {0}: {1}').format(str(ex),str(filename)),getattr(exc_tb, 'tb_lineno', '?'))
+            self.qmc.adderror((QApplication.translate('Error Message', 'IO Error:') + ' {0}: {1}').format(str(ex), filename),getattr(exc_tb, 'tb_lineno', '?'))
             # remove file from the recent file list
             settings = QSettings()
             files = toStringList(settings.value('recentFileList'))
@@ -13562,47 +13995,49 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if f is not None:
                 f.close()
 
+
+
     def loadAlarmsFromProfile(self, filename:str, profile:'ProfileData') -> None:
         self.qmc.alarmsfile = filename
         self.qmc.alarmsetlabel = profile.get('alarmsetlabel', '')
         self.qmc.alarmflag = profile.get('alarmflag', [])
-        if 'alarmguard' in profile:
+        if 'alarmguard' in profile and len(profile['alarmguard']) == len(self.qmc.alarmflag):
             self.qmc.alarmguard = profile['alarmguard']
         else:
             self.qmc.alarmguard = [0]*len(self.qmc.alarmflag)
-        if 'alarmnegguard' in profile:
+        if 'alarmnegguard' in profile and len(profile['alarmnegguard']) == len(self.qmc.alarmflag):
             self.qmc.alarmnegguard = profile['alarmnegguard']
         else:
             self.qmc.alarmnegguard = [0]*len(self.qmc.alarmflag)
-        if 'alarmtime' in profile:
+        if 'alarmtime' in profile and len(profile['alarmtime']) == len(self.qmc.alarmflag):
             self.qmc.alarmtime = profile['alarmtime']
         else:
             self.qmc.alarmtime = [-1]*len(self.qmc.alarmflag)
-        if 'alarmoffset' in profile:
+        if 'alarmoffset' in profile and len(profile['alarmoffset']) == len(self.qmc.alarmflag):
             self.qmc.alarmoffset = profile['alarmoffset']
         else:
             self.qmc.alarmoffset = [0]*len(self.qmc.alarmflag)
-        if 'alarmcond' in profile:
+        if 'alarmcond' in profile and len(profile['alarmcond']) == len(self.qmc.alarmflag):
             self.qmc.alarmcond = profile['alarmcond']
         else:
             self.qmc.alarmcond = [1]*len(self.qmc.alarmflag)
-        if 'alarmsource' in profile:
+        if 'alarmsource' in profile and len(profile['alarmsource']) == len(self.qmc.alarmflag):
             self.qmc.alarmsource = profile['alarmsource']
         else:
             self.qmc.alarmsource = [1]*len(self.qmc.alarmflag)
-        if 'alarmtemperature' in profile:
+        if 'alarmtemperature' in profile and len(profile['alarmtemperature']) == len(self.qmc.alarmflag):
             self.qmc.alarmtemperature = profile['alarmtemperature']
         else:
             self.qmc.alarmtemperature = [500.]*len(self.qmc.alarmflag)
-        if 'alarmaction' in profile:
+        if 'alarmaction' in profile and len(profile['alarmaction']) == len(self.qmc.alarmflag):
             self.qmc.alarmaction = profile['alarmaction']
         else:
             self.qmc.alarmaction = [0]*len(self.qmc.alarmflag)
-        if 'alarmbeep' in profile:
+        if 'alarmbeep' in profile and len(profile['alarmbeep']) == len(self.qmc.alarmflag):
             self.qmc.alarmbeep = profile['alarmbeep']
         else:
             self.qmc.alarmbeep = [0]*len(self.qmc.alarmflag)
-        if 'alarmstrings' in profile:
+        if 'alarmstrings' in profile and len(profile['alarmstrings']) == len(self.qmc.alarmflag):
             self.qmc.alarmstrings = [decodeLocalStrict(x) for x in profile['alarmstrings']]
         else:
             self.qmc.alarmstrings = ['']*len(self.qmc.alarmflag)
@@ -13651,64 +14086,81 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.pidcontrol.pidSchedule2 = float(profile['pidSchedule2'])
             #
             if 'gain_scheduling' in profile:
-                self.pidcontrol.pidGainScheduling = bool(profile['gain_scheduling'])
+                self.pidcontrol.pidGainScheduling = profile['gain_scheduling']
             if 'gain_scheduling_on_SV' in profile:
-                self.pidcontrol.pidGainSchedulingSV = bool(profile['gain_scheduling_on_SV'])
+                self.pidcontrol.pidGainSchedulingSV = profile['gain_scheduling_on_SV']
             if 'gain_scheduling_quadratic' in profile:
-                self.pidcontrol.pidGainSchedulingQuadratic = bool(profile['gain_scheduling_quadratic'])
+                self.pidcontrol.pidGainSchedulingQuadratic = profile['gain_scheduling_quadratic']
             #
             if 'pidSource' in profile:
-                self.pidcontrol.pidSource = int(profile['pidSource'])
+                self.pidcontrol.pidSource = profile['pidSource']
             if 'svLookahead' in profile:
-                self.pidcontrol.svLookahead = int(profile['svLookahead'])
+                self.pidcontrol.svLookahead = profile['svLookahead']
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
     def loadRampSoakFromProfile(self, filename:str, profile:'ProfileData') -> None:
         self.qmc.rsfile = filename
         if 'svLabel' in profile:
-            self.pidcontrol.svLabel = str(profile['svLabel'])
+            self.pidcontrol.svLabel = profile['svLabel']
         if 'svValues' in profile:
             self.pidcontrol.svValues = [int(x) for x in profile['svValues']]
+            self.pidcontrol.svValues = self.pidcontrol.svValues[:self.pidcontrol.svLen]
+            self.pidcontrol.svValues = self.pidcontrol.svValues + [0.0]*(self.pidcontrol.svLen - len(self.pidcontrol.svValues))
         if 'svRamps' in profile:
-            self.pidcontrol.svRamps = [int(x) for x in profile['svRamps']]
+            self.pidcontrol.svRamps = profile['svRamps']
+            self.pidcontrol.svRamps = self.pidcontrol.svRamps[:self.pidcontrol.svLen]
+            self.pidcontrol.svRamps = self.pidcontrol.svRamps + [0]*(self.pidcontrol.svLen - len(self.pidcontrol.svRamps))
         if 'svSoaks' in profile:
-            self.pidcontrol.svSoaks = [int(x) for x in profile['svSoaks']]
+            self.pidcontrol.svSoaks = profile['svSoaks']
+            self.pidcontrol.svSoaks = self.pidcontrol.svSoaks[:self.pidcontrol.svLen]
+            self.pidcontrol.svSoaks = self.pidcontrol.svSoaks + [0]*(self.pidcontrol.svLen - len(self.pidcontrol.svSoaks))
         if 'svActions' in profile:
-            self.pidcontrol.svActions = [int(x) for x in profile['svActions']]
+            self.pidcontrol.svActions = profile['svActions']
+            self.pidcontrol.svActions = self.pidcontrol.svActions[:self.pidcontrol.svLen]
+            self.pidcontrol.svActions = self.pidcontrol.svActions + [-1]*(self.pidcontrol.svLen - len(self.pidcontrol.svActions))
         if 'svBeeps' in profile:
-            self.pidcontrol.svBeeps = [bool(x) for x in profile['svBeeps']]
+            self.pidcontrol.svBeeps = profile['svBeeps']
+            self.pidcontrol.svBeeps = self.pidcontrol.svBeeps[:self.pidcontrol.svLen]
+            self.pidcontrol.svBeeps = self.pidcontrol.svBeeps + [False]*(self.pidcontrol.svLen - len(self.pidcontrol.svBeeps))
         if 'svDescriptions' in profile:
-            self.pidcontrol.svDescriptions = [str(x) for x in profile['svDescriptions']]
+            self.pidcontrol.svDescriptions = profile['svDescriptions']
+            self.pidcontrol.svDescriptions = self.pidcontrol.svDescriptions[:self.pidcontrol.svLen]
+            self.pidcontrol.svDescriptions = self.pidcontrol.svDescriptions + ['']*(self.pidcontrol.svLen - len(self.pidcontrol.svDescriptions))
 
     def loadEnergyFromProfile(self, profile:'ProfileData') -> None:
-        if 'loadlabels' in profile:
-            self.qmc.loadlabels = [str(x) for x in profile['loadlabels']]
-        if 'loadratings' in profile:
+        if 'loadlabels' in profile and len(profile['loadlabels']) == 4:
+            self.qmc.loadlabels = profile['loadlabels']
+        if 'loadratings' in profile and len(profile['loadratings']) == 4:
             self.qmc.loadratings = [float(x) for x in profile['loadratings']]
-        if 'ratingunits' in profile:
-            self.qmc.ratingunits = [int(x) for x in profile['ratingunits']]
-        if 'sourcetypes' in profile:
-            self.qmc.sourcetypes = [int(x) for x in profile['sourcetypes']]
-        if 'load_etypes' in profile:
-            self.qmc.load_etypes = [int(x) for x in profile['load_etypes']]
-        if 'presssure_percents' in profile:
-            self.qmc.presssure_percents = [bool(x) for x in profile['presssure_percents']]
-        if 'loadevent_zeropcts' in profile:
-            self.qmc.loadevent_zeropcts = [int(x) for x in profile['loadevent_zeropcts']]
-        if 'loadevent_hundpcts' in profile:
-            self.qmc.loadevent_hundpcts = [int(x) for x in profile['loadevent_hundpcts']]
-        if 'meterlabels' in profile:
-            self.qmc.meterlabels = [str(x) for x in profile['meterlabels']]
-        if 'meterunits' in profile:
-            self.qmc.meterunits = [int(x) for x in profile['meterunits']]
-        if 'meterfuels' in profile:
-            self.qmc.meterfuels = [int(x) for x in profile['meterfuels']]
-        if 'metersources' in profile:
-            self.qmc.metersources = [int(x) for x in profile['metersources']]
-        if 'meterreads' in profile:
+        if 'ratingunits' in profile and len(profile['ratingunits']) == 4:
+            self.qmc.ratingunits = profile['ratingunits']
+        if 'sourcetypes' in profile and len(profile['sourcetypes']) == 4:
+            self.qmc.sourcetypes = profile['sourcetypes']
+        if 'load_etypes' in profile and len(profile['load_etypes']) == 4:
+            self.qmc.load_etypes = profile['load_etypes']
+        if 'presssure_percents' in profile and len(profile['presssure_percents']) == 4: # typo; kept for compatibility to legacy settings
+            self.qmc.pressure_percents = profile['presssure_percents']
+        if 'pressure_percents' in profile and len(profile['pressure_percents']) == 4:
+            self.qmc.pressure_percents = profile['pressure_percents']
+        if 'loadevent_zeropcts' in profile and len(profile['loadevent_zeropcts']) == 4:
+            self.qmc.loadevent_zeropcts = profile['loadevent_zeropcts']
+        if 'loadevent_hundpcts' in profile and len(profile['loadevent_hundpcts']) == 4:
+            self.qmc.loadevent_hundpcts = profile['loadevent_hundpcts']
+        #
+        if 'meterlabels' in profile and len(profile['meterlabels']) == 2:
+            self.qmc.meterlabels = profile['meterlabels']
+        if 'meterunits' in profile and len(profile['meterunits']) == 2:
+            self.qmc.meterunits = profile['meterunits']
+        if 'meterfuels' in profile and len(profile['meterfuels']) == 2:
+            self.qmc.meterfuels = profile['meterfuels']
+        if 'metersources' in profile and len(profile['metersources']) == 2:
+            self.qmc.metersources = profile['metersources']
+        #
+        if 'meterreads' in profile and len(profile['meterreads']) == 2:
             self.qmc.meterreads = profile['meterreads']
-        if 'co2kg_per_btu' in profile:
+        #
+        if 'co2kg_per_btu' in profile and len(profile['co2kg_per_btu']) == 3:
             self.qmc.CO2kg_per_BTU = [float(x) for x in profile['co2kg_per_btu']]
         else:
             self.qmc.CO2kg_per_BTU = self.qmc.CO2kg_per_BTU_default.copy()
@@ -13811,7 +14263,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         try:
             dirty = False
             for j,xd in enumerate(self.qmc.extradevices):
-                if xd == 25:  #virtual device
+                if xd in {25, 50}:  #virtual or dummy device
                     if len(self.qmc.extratimex[j]) > 0 and not update:  # move on if the virtual device already has data
                         continue
 
@@ -13857,8 +14309,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' calcVirtualdevices() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
         return False
 
-    def loadAndRedrawBackgroundUUID(self, filename:str|None = None, UUID:str|None = None, force_reload:bool=True) -> None:
-        if self.loadbackgroundUUID(filename, UUID, force_reload):
+    def loadAndRedrawBackgroundUUIDslot(self, filename:str, UUID:str) -> None:
+        self.loadAndRedrawBackgroundUUID(filename, UUID)
+
+    def loadAndRedrawBackgroundUUID(self, filename:str|None = None, UUID:str|None = None, force_reload:bool=True, verbose:bool=False) -> None:
+        if self.loadbackgroundUUID(filename, UUID, force_reload, verbose):
             try:
                 self.qmc.background = not self.qmc.hideBgafterprofileload
                 self.qmc.timealign(redraw=False)
@@ -13873,11 +14328,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     # tries to load background from the given path, if that fails try to deref the given UUID
     # returns True on success, Fail otherwise
-    def loadbackgroundUUID(self, filename:str|None = None, UUID:str|None = None, force_reload:bool=True) -> bool:
+    def loadbackgroundUUID(self, filename:str|None = None, UUID:str|None = None, force_reload:bool=True, verbose:bool=False) -> bool:
         if self.comparator is not None or self.qmc.designerflag or self.qmc.wheelflag or self.qmc.ax is None:
             # only load a background profile if not in Comparator/Designer/WheelChart/FlavorChart mode
             return False
-        if filename is not None and filename != '' and os.path.isfile(filename) and (force_reload or str(filename) != self.qmc.backgroundpath):
+        if filename is not None and filename != '' and os.path.isfile(filename) and (force_reload or filename != self.qmc.backgroundpath):
             try:
                 self.loadbackground(filename)
                 return True
@@ -13890,8 +14345,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.loadbackground(filepath)
                     return True
                 except Exception: # pylint: disable=broad-except
+                    if verbose:
+                        self.sendmessageSignal.emit(f"{QApplication.translate('Message', 'Loading background template failed')}: {filepath}",True,None)
                     return False
             else:
+                if verbose:
+                    self.sendmessageSignal.emit(f"{QApplication.translate('Message', 'Loading background template failed')}: {UUID}",True,None)
                 return False
         else:
             return False
@@ -13902,8 +14361,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.autoAdjustAxis()
         self.qmc.redraw()
 
-    @pyqtSlot(str)
-    def loadbackgroundRedraw(self, filename:str) -> None:
+    @pyqtSlot(str,bool,bool)
+    # if force_show is set, the background profile is in any case shown independent of the hideBgafterprofile flag
+    # In cases where a background profile is explicitly loaded (not as part of a foreground profiles) force_show should be True
+    def loadbackgroundRedraw(self, filename:str, quiet:bool, force_show:bool) -> None:
         if len(filename) == 0:
             return
         try:
@@ -13914,8 +14375,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             try:
                 self.sendmessage(QApplication.translate('Message','Reading background profile...'))
                 self.qmc.resetlinecountcaches()
-                self.loadbackground(filename)
-                self.qmc.background = not self.qmc.hideBgafterprofileload
+                self.loadbackground(filename, quiet=quiet)
+                self.qmc.background = force_show or not self.qmc.hideBgafterprofileload
                 self.qmc.timealign(redraw=False)
                 self.qmc.redraw()
 
@@ -13959,34 +14420,75 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     res[i] = self.qmc.get_etype_default(i, default_etypes_set)
         return res
 
-    # Loads background profile
-    # NOTE: this does NOT set the self.qmc.background flag to make the loaded background visible.
-    def loadbackground(self, filename:str) -> None:
+    @staticmethod
+    def loadableProfile(filename:str) -> bool:
         f:QFile|None = None
         try:
             f = QFile(filename)
             if not f.open(QIODevice.OpenModeFlag.ReadOnly):
                 raise OSError(f.errorString())
             stream = QTextStream(f)
-
-            firstChar = stream.read(1)
-            if firstChar == '{':
+            try:
+                firstChar = stream.read(1)
+                # if file is just a GoogleDrive/DropBox offline stubs firstChar==''
+                if firstChar == '{':
+                    return True
+            except Exception:
+                pass
+            finally:
                 f.close()
+            stream = QTextStream(f)
+            # we try again, hoping that the file is by now retrieved without timeout
+            try:
+                firstChar = stream.read(1)
+                # if file is just a GoogleDrive/DropBox offline stubs firstChar==''
+                if firstChar == '{':
+                    f.close()
+                    return True
+            except Exception:
+                pass
+            finally:
+                f.close()
+        except Exception:
+            pass
+        return False
+
+
+    # Loads background profile
+    # NOTE: this does NOT set the self.qmc.background flag to make the loaded background visible.
+    def loadbackground(self, filename:str, quiet:bool = True) -> None: # pyright: ignore[reportGeneralTypeIssues] # code to complex to analyze
+        if self.loadableProfile(filename):
+            try:
                 profile = deserialize(filename)
                 self.plusAddPath(profile, filename)
-                self.qmc.backgroundprofile = cast('ProfileData',profile)
-                tb = profile['timex']
-                t1 = profile['temp1']
-                t2 = profile['temp2']
+
+                # fix broken data written by some very old Artisan versions
+                # some old broken profiles from 2013 had samplinginterval set to None which is not type correct
+                if 'samplinginterval' in profile and profile['samplinginterval'] is None:
+                    del profile['samplinginterval']
+                # some old broken profiles contain None in extramarkers1/extramarkers2 instead of 'None'
+                if 'extramarkers1' in profile:
+                    profile['extramarkers1'] = [('None' if em is None else em) for em in profile['extramarkers1']]
+                if 'extramarkers2' in profile:
+                    profile['extramarkers2'] = [('None' if em is None else em) for em in profile['extramarkers2']]
+
+                self.qmc.backgroundprofile = self.validateProfileDict(profile, validate_signature=True, quiet=quiet)
+
+                tb:list[float] = profile['timex']
+                t1:list[float] = profile['temp1']
+                t2:list[float] = profile['temp2']
                 # ensure that timex, temp1 and temp2 are all of the same (minimal-)length
                 data_len:int = min(len(tb), len(t1), len(t2))
                 tb = tb[:data_len]
                 t1 = t1[:data_len]
                 t2 = t2[:data_len]
-
-                timex = profile['extratimex']
-                t1x = profile['extratemp1']
-                t2x = profile['extratemp2']
+                timex:list[list[float]] = profile.get('extratimex', [])
+                t1x:list[list[float]] = profile.get('extratemp1', [])
+                t1x_nonetemp:list[bool] = profile.get('extraNoneTempHint1', [])
+                t1x_nonetemp = (t1x_nonetemp + [False]*(len(t1x) - len(t1x_nonetemp)))[:len(t1x)]
+                t2x:list[list[float]] = profile.get('extratemp2', [])
+                t2x_nonetemp:list[bool] = profile.get('extraNoneTempHint2', [])
+                t2x_nonetemp = (t2x_nonetemp + [False]*(len(t2x) - len(t2x_nonetemp)))[:len(t2x)]
                 # ensure that number of extra device data is consistent
                 number_extra_devices = min(len(timex), len(t1x), len(t2x))
                 timex = timex[:number_extra_devices]
@@ -14000,10 +14502,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     if len(timex[c]) != data_len:
                         timex[c] = tb[:]
                     if len(t1x[c]) != data_len:
-                        t1x[c] = [-1]*data_len
+                        t1x[c].extend([-1]*(data_len - len(t1x[c])))
                     if len(t2x[c]) != data_len:
-                        t2x[c] = [-1]*data_len
-
+                        t2x[c].extend([-1]*(data_len - len(t2x[c])))
 
                 # reset the movebackground cache:
                 self.qmc.backgroundprofile_moved_x = 0
@@ -14023,30 +14524,36 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         t1 = [fromFtoCstrict(t) for t in t1]
                         t2 = [fromFtoCstrict(t) for t in t2]
                         for e, _ in enumerate(t1x):
-                            t1x[e] = [fromFtoCstrict(t) for t in t1x[e]]
-                            t2x[e] = [fromFtoCstrict(t) for t in t2x[e]]
+                            if not t1x_nonetemp[e]:
+                                t1x[e] = [fromFtoCstrict(t) for t in t1x[e]]
+                            if not t2x_nonetemp[e]:
+                                t2x[e] = [fromFtoCstrict(t) for t in t2x[e]]
                     if m == 'C' and self.qmc.mode == 'F':
                         # we have to convert all temperatures from C to F
                         t1 = [fromCtoFstrict(t) for t in t1]
                         t2 = [fromCtoFstrict(t) for t in t2]
                         for e,_ in enumerate(t1x):
-                            t1x[e] = [fromCtoFstrict(t) for t in t1x[e]]
-                            t2x[e] = [fromCtoFstrict(t) for t in t2x[e]]
+                            if not t1x_nonetemp[e]:
+                                t1x[e] = [fromCtoFstrict(t) for t in t1x[e]]
+                            if not t2x_nonetemp[e]:
+                                t2x[e] = [fromCtoFstrict(t) for t in t2x[e]]
 
-                names1x = [decodeLocalStrict(x) for x in profile['extraname1']]
-                names2x = [decodeLocalStrict(x) for x in profile['extraname2']]
-                self.qmc.temp1B,self.qmc.temp2B,self.qmc.timeB, self.qmc.temp1BX, self.qmc.temp2BX = t1,t2,tb,t1x,t2x
+                names1x = [decodeLocalStrict(x) for x in profile.get('extraname1',[])]
+                names2x = [decodeLocalStrict(x) for x in profile.get('extraname2',[])]
+                self.qmc.temp1B,self.qmc.temp2B,self.qmc.timeB, self.qmc.temp1BX, self.qmc.temp2BX = t1,t2,tb,[numpy.array(tx) for tx in t1x],[numpy.array(tx) for tx in t2x]
                 self.qmc.abs_timeB = tb.copy()  #invariant copy of timeB
                 self.qmc.extratimexB = timex
 
                 if 'extraDelta1' in profile:
-                    self.extraDelta1 = profile['extraDelta1']
+                    self.extraDelta1b = profile['extraDelta1'][:self.nLCDS]
+                    self.extraDelta1b = self.extraDelta1b + [False]*max(0,self.nLCDS-len(self.extraDelta1b))
                 else:
-                    self.extraDelta1 = [False]*len(names1x)
+                    self.extraDelta1b = self.extraDelta1[:] # by default use the same y-axis as the foreground extra devices
                 if 'extraDelta2' in profile:
-                    self.extraDelta2 = profile['extraDelta2']
+                    self.extraDelta2b = profile['extraDelta2'][:self.nLCDS]
+                    self.extraDelta2b = self.extraDelta2b + [False]*max(0,self.nLCDS-len(self.extraDelta2b))
                 else:
-                    self.extraDelta2 = [False]*len(names2x)
+                    self.extraDelta2b = self.extraDelta2[:] # by default use the same y-axis as the foreground extra devices
 
                 # we fill_gaps for all background curves on load, not to have to re-compute those on most redraws
                 if self.qmc.interpolateDropsflag:
@@ -14058,11 +14565,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                 # we resample the temperatures to regular interval timestamps
                 tb_lin:numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.double]]|None = None
-                if tb is not None and tb:
+                if tb:
                     tb_lin = cast(numpy.ndarray[tuple[Literal[1]]], numpy.linspace(tb[0],tb[-1],len(tb)))
                 decay_smoothing_p = not self.qmc.optimalSmoothing
-                b1 = self.qmc.smooth_list(tb,t1,window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin)
-                b2 = self.qmc.smooth_list(tb,t2,window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin)
+                b1 = smooth_list(tb,t1,window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,
+                    medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts)
+                b2 = smooth_list(tb,t2,window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,
+                    medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts)
 
                 self.qmc.extraname1B,self.qmc.extraname2B = names1x,names2x
                 b1x = []
@@ -14073,18 +14582,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 n4 = idx4 // 2
 
                 for i in range(min(len(t1x),len(t2x),len(timex))):
-# we smooth also that 3rd and 4th background courve only on redraw with the actual smoothing parameters
+# we smooth also that 3rd and 4th background curve only on redraw with the actual smoothing parameters
                     if (self.qmc.xtcurveidx > 0 and n3 == i) or (self.qmc.ytcurveidx > 0 and n4 == i): # this is the 3rd or 4th background curve to be drawn, we smooth it
                         tx=timex[i]
                         tx_lin:numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.double]]|None = None
-                        if tx is not None and tx:
+                        if tx:
                             tx_lin = cast(numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.double]], numpy.linspace(tx[0],tx[-1],len(tx)))
                         if (self.qmc.xtcurveidx > 0 and n3 == i and self.qmc.xtcurveidx % 2) or (self.qmc.ytcurveidx > 0 and n4 == i and self.qmc.ytcurveidx % 2):
-                            b1x.append(self.qmc.smooth_list(tx,t1x[i],window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin))
+                            b1x.append(smooth_list(tx,t1x[i],window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts))
                             b2x.append(numpy.array(t2x[i]))
                         else:
                             b1x.append(numpy.array(t1x[i]))
-                            b2x.append(self.qmc.smooth_list(tx,t2x[i],window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin))
+                            b2x.append(smooth_list(tx,t2x[i],window_len=self.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts))
                     else:
                         b1x.append(numpy.array(t1x[i]))
                         b2x.append(numpy.array(t2x[i]))
@@ -14097,8 +14608,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 # order background events
                 self.orderBackgroundEvents()
                 #
-                self.qmc.backgroundFlavors = profile['flavors']
-                self.qmc.titleB = decodeLocalStrict(profile['title'])
+                self.qmc.backgroundFlavors = profile.get('flavors', [])
+                self.qmc.titleB = decodeLocalStrict(profile.get('title', QApplication.translate('Scope Title', 'Roaster Scope')))
 
                 if 'roastbatchnr' in profile:
                     try:
@@ -14117,35 +14628,35 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
 # on request we load alarms from backgrounds, but keep in mind as this would overload the one of the foreground profile that automatically loads this background
                 if self.qmc.loadalarmsfrombackground:
-                    self.loadAlarmsFromProfile(filename, self.qmc.backgroundprofile) # pyrefly: ignore[bad-argument-type]
+                    self.loadAlarmsFromProfile(filename, self.qmc.backgroundprofile)
 
                 # Ramp/Soak Profiles
                 if self.pidcontrol.loadRampSoakFromBackground:
-                    self.loadRampSoakFromProfile(filename,self.qmc.backgroundprofile) # pyrefly: ignore[bad-argument-type]
+                    self.loadRampSoakFromProfile(filename,self.qmc.backgroundprofile)
 
                 # PID settings
                 if self.pidcontrol.loadpidfrombackground:
-                    self.loadPIDFromProfile(self.qmc.backgroundprofile) # pyrefly: ignore[bad-argument-type]
+                    self.loadPIDFromProfile(self.qmc.backgroundprofile)
 
 
                 #if old format < 0.5.0 version  (identified by numbers less than 1.). convert
-                if self.qmc.backgroundFlavors[0] < 1. and self.qmc.backgroundFlavors[-1] < 1.:
+                if len(self.qmc.backgroundFlavors)>0 and self.qmc.backgroundFlavors[0] < 1. and self.qmc.backgroundFlavors[-1] < 1.:
                     l = len(self.qmc.backgroundFlavors)
                     for i in range(l):
                         self.qmc.backgroundFlavors[i] *= 10.
                     self.qmc.backgroundFlavors = self.qmc.backgroundFlavors[:(l-1)]
                 if 'etypes' in profile:
-                    self.qmc.Betypes = self.get_profile_etypes(self.qmc.backgroundprofile) # pyrefly: ignore[bad-argument-type]
+                    self.qmc.Betypes = self.get_profile_etypes(self.qmc.backgroundprofile)
                 if 'timeindex' in profile:
                     self.qmc.timeindexB = [max(0,min(v,data_len-1)) if i>0 else max(-1,min(v,data_len-1)) for i,v in enumerate(profile['timeindex'])]          #if new profile found with variable timeindex
                     if self.qmc.phasesfromBackgroundflag:
                         # adjust phases by DryEnd and FCs events from background profile
                         if self.qmc.timeindexB[1] and len(self.qmc.timeindexB) > 1 and len(self.qmc.temp2B) > self.qmc.timeindexB[1]:
                             val = self.qmc.temp2B[self.qmc.timeindexB[1]]
-                            self.qmc.phases[1] = int(round(val))
+                            self.qmc.phases[1] = round(val)
                         if self.qmc.timeindexB[2] and len(self.qmc.timeindexB) > 2 and len(self.qmc.temp2B) > self.qmc.timeindexB[2]:
                             val = self.qmc.temp2B[self.qmc.timeindexB[2]]
-                            self.qmc.phases[2] = int(round(val))
+                            self.qmc.phases[2] = round(val)
                 elif 'startend' in profile:
                     startendB = profile['startend']
                     varCB = profile['cracks']
@@ -14185,33 +14696,48 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 #  - scheduler is not active
                 if self.qmc.setBatchSizeFromBackground and (self.qmc.flagon or not self.curFile) and self.schedule_window is None:
                     self.qmc.weight = (profile['weight'][0],self.qmc.weight[1],profile['weight'][2])
-
+                    self.qmc.end_weight_est = 1 # this weight out is an estimate as it was not measure nor manual set
 
                 message = QApplication.translate('Message', 'Background {0} loaded successfully {1}').format(filename, '')
                 self.sendmessage(message)
-                self.qmc.backgroundpath = str(filename)
+                self.qmc.backgroundpath = filename
                 self.qmc.backgroundUUID = profile.get('roastUUID', None)
                 _log.info('background profile loaded: %s', filename)
-            else:
-                self.sendmessage(QApplication.translate('Message', 'Invalid artisan format'))
-        except OSError as e:
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'IO Error:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-            return
 
-        except ValueError as e:
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'Value Error:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-            return
+                # update profile section of dashboard
+                self.dashboard.update_profile_section()
+            except OSError as e:
+                _, _, exc_tb = sys.exc_info()
+                self.qmc.adderror((QApplication.translate('Error Message', 'IO Error:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+                return
 
-        except Exception as e: # pylint: disable=broad-except
-            _log.exception(e)
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-            return
-        finally:
-            if f is not None:
-                f.close()
+            except (ValidationError) as e:
+                # pydantic validation against ProfileData TypedDict failed
+                self.sendmessage(f"{QApplication.translate('Message','Invalid artisan format')}: {filename}")
+                _log.error(e)
+
+            except (InvalidSignature) as e:
+                # pydantic validation against ProfileData TypedDict failed
+                self.sendmessage(f"{QApplication.translate('Message','Not a genuine artisan profile')}: {filename}")
+                _log.error(e)
+
+            except (InvalidProfileHash) as e:
+                # pydantic validation against ProfileData TypedDict failed
+                self.sendmessage(f"{QApplication.translate('Message','Modified artisan profile')}: {filename}")
+                _log.error(e)
+
+            except ValueError as e:
+                _, _, exc_tb = sys.exc_info()
+                self.qmc.adderror((QApplication.translate('Error Message', 'Value Error:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+                return
+
+            except Exception as e: # pylint: disable=broad-except
+                _log.exception(e)
+                _, _, exc_tb = sys.exc_info()
+                self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' loadbackground() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+                return
+        else:
+            self.sendmessage(QApplication.translate('Message', 'Invalid artisan format'))
 
 
     def addSerialPort(self) -> None:
@@ -14249,14 +14775,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extramathexpression2.append('')
 
             # ensure that the curves and LCDs of the new device are visible:
-            self.extraLCDvisibility1[n-1] = True
-            self.extraLCDvisibility2[n-1] = True
-            self.extraCurveVisibility1[n-1] = True
-            self.extraCurveVisibility2[n-1] = True
-            self.extraDelta1[n-1] = False
-            self.extraDelta2[n-1] = False
-            self.extraFill1[n-1] = 0
-            self.extraFill2[n-1] = 0
+            if len(self.extraLCDvisibility1)>n-1:
+                self.extraLCDvisibility1[n-1] = True
+            if len(self.extraLCDvisibility2)>n-1:
+                self.extraLCDvisibility2[n-1] = True
+            if len(self.extraCurveVisibility1)>n-1:
+                self.extraCurveVisibility1[n-1] = True
+            if len(self.extraCurveVisibility2)>n-1:
+                self.extraCurveVisibility2[n-1] = True
+            if len(self.extraDelta1)>n-1:
+                self.extraDelta1[n-1] = False
+            if len(self.extraDelta2)>n-1:
+                self.extraDelta2[n-1] = False
+            if len(self.extraFill1)>n-1:
+                self.extraFill1[n-1] = 0
+            if len(self.extraFill2)>n-1:
+                self.extraFill2[n-1] = 0
 
             #create new serial port (but don't open it yet). Store initial settings
             self.addSerialPort()
@@ -14308,6 +14842,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if self.qmc.ax is not None:
                 self.qmc.extratemp1lines.append(self.qmc.ax.plot(self.qmc.extratimex[l], self.qmc.extratemp1[l],color=self.qmc.extradevicecolor1[l],markersize=self.qmc.extramarkersizes1[l],marker=self.qmc.extramarkers1[l],linewidth=self.qmc.extralinewidths1[l],linestyle=self.qmc.extralinestyles1[l],drawstyle=self.qmc.extradrawstyles1[l],label=self.qmc.extraname1[l])[0])
                 self.qmc.extratemp2lines.append(self.qmc.ax.plot(self.qmc.extratimex[l], self.qmc.extratemp2[l],color=self.qmc.extradevicecolor2[l],markersize=self.qmc.extramarkersizes2[l],marker=self.qmc.extramarkers2[l],linewidth=self.qmc.extralinewidths2[l],linestyle=self.qmc.extralinestyles2[l],drawstyle=self.qmc.extradrawstyles2[l],label=self.qmc.extraname2[l])[0])
+                self.qmc.extrafill1lines.append(None)
+                self.qmc.extrafill2lines.append(None)
 
             self.updateLCDproperties()
         except Exception as e: # pylint: disable=broad-except
@@ -14320,13 +14856,26 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 from json import dump as json_dump
                 json_dump(self.getProfile(), outfile, indent=None, separators=(',', ':'), ensure_ascii=False)
                 outfile.write('\n')
-            self.sendmessage(f"{QApplication.translate('Message','Artisan JSON file saved successfully')} ({filename})")
+            self.sendmessage(f"{QApplication.translate('Message','{} file saved successfully').format('artisan JSON')} ({filename})")
             return True
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' exportJSON() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
             return False
+
+    def exportOrbiterROP(self, filename:str) -> bool:
+        from artisanlib.orbiter import saveOrbiterROP
+        try:
+            res:bool = saveOrbiterROP(filename, self.getProfile())
+            if res:
+                self.sendmessage(f"{QApplication.translate('Message','{} file saved successfully').format('Orbiter')} ({filename})")
+                return True
+        except Exception as ex: # pylint: disable=broad-except
+            _log.exception(ex)
+            _, _, exc_tb = sys.exc_info()
+            self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' exportOrbiterROP() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+        return False
 
     def indent(self, elem:'XMLElement', level:int = 0) -> None:
         i = '\r\n' + level*'  ' # Windows line ending (as Pilot is only available on Windows)
@@ -14344,216 +14893,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         elif level and (not elem_tail or not elem_tail.strip()):
             elem.tail = i
 
-    def exportPilot(self, filename:str) -> bool:
-        try:
-            # warning popup if filename contains more than one _
-            # only contain one _ followed by an index number like Name_0.xml
-            s = filename.split('_')
-            if (len(s) < 2 or len(s) > 2):
-                QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                    QApplication.translate('Message', 'Warning'),QApplication.translate('Message', 'The Probat Shop Pilot Software expects files named <Name>_<Index>.xml like in Test_0.xml on import'))
-
-            import xml.etree.ElementTree as ET
-            tree = ET.Element('recipe')
-
-            charge = ET.SubElement(tree, 'charge')
-            charge.text = str(float2float(convertWeight(self.qmc.weight[0],weight_units.index(self.qmc.weight[2]),1)))
-
-            beans = ET.SubElement(tree, 'coffeetype')
-            if self.qmc.beans and self.qmc.beans != '':
-                beans.text = self.qmc.beans
-
-            color = ET.SubElement(tree, 'coffeecolor')
-            if self.qmc.ground_color:
-                color.text = str(self.qmc.ground_color)
-
-            endtemperature = ET.SubElement(tree, 'endtemperature')
-            endtime = ET.SubElement(tree, 'endtime')
-            cooling = ET.SubElement(tree, 'coolingtime')
-
-            roaster = ET.SubElement(tree, 'roaster')
-            if self.qmc.roastertype and self.qmc.roastertype != '':
-                roaster.text = self.qmc.roastertype
-
-            notes = ET.SubElement(tree, 'notes')
-            if self.qmc.roastingnotes and self.qmc.roastingnotes != '':
-                notes.text = self.qmc.roastingnotes
-
-            roasttype = ET.SubElement(tree, 'roasttype')
-            roasttype.text = '0' # 0: global, 1: time, 2: temp
-
-            recipedata = ET.SubElement(tree, 'recipedata_temp_unit')
-            recipedata.text = self.qmc.mode
-
-            diagrampoints = ET.SubElement(tree, 'diagrampoints')
-
-            time_tag = 'sTime'
-            temp_tag = 'nTemperature'
-            burner_tag = 'nBurnercapacity'
-            rising_tag = 'bRising'
-
-            # if CHARGE is defined, only export from CHARGE
-            # if DROP is defined only export until DROP
-            end_temp = None
-            end_time = None
-            idx = 1
-            for i, tx in enumerate(self.qmc.timex):
-                if (self.qmc.timeindex[0] < 0 or i >= self.qmc.timeindex[0]) and (self.qmc.timeindex[6] == 0 or i <= self.qmc.timeindex[6]):
-                    data = ET.SubElement(diagrampoints, 'data', index=str(idx))
-                    t = tx
-                    if self.qmc.timeindex[0] > -1:
-                        t = t - self.qmc.timex[self.qmc.timeindex[0]]
-                    time = ET.SubElement(data,time_tag)
-                    di, mo = divmod(t,60)
-                    time.text = f'{di:02.0f}:{mo:02.0f}'
-                    end_time = time.text
-                    temp = ET.SubElement(data,temp_tag)
-                    temp.text = str(int(round(self.qmc.temp2[i])))
-                    end_temp = temp.text
-                    burner = ET.SubElement(data,burner_tag)
-                    if len(self.qmc.extradevices) > 0:
-                        burner.text = str(max(0,int(round(self.qmc.extratemp1[0][i]))))
-                    else:
-                        burner.text = '0'
-                    rising = ET.SubElement(data,rising_tag)
-                    delta2i = self.qmc.delta2[i]
-                    if delta2i is not None and delta2i > 0:
-                        rising.text = 'true'
-                    else:
-                        rising.text = 'false'
-                    idx = idx + 1
-
-            if end_temp:
-                endtemperature.text = end_temp
-
-            if end_temp:
-                endtime.text = end_time
-
-            if self.qmc.timeindex[7]:
-                t = self.qmc.timex[self.qmc.timeindex[7]] - self.qmc.timex[self.qmc.timeindex[6]]
-                di,mo = divmod(t,60)
-                cooling.text = f'{di:02.0f}:{mo:02.0f}'
-            else:
-                cooling.text = '00:00'
-
-            switchpoints = ET.SubElement(tree, 'switchpoints')
-            # take data from 2nd extra event type
-            idx = 1
-            for i, spe in enumerate(self.qmc.specialevents):
-                if self.qmc.specialeventstype[i] == 3 and (self.qmc.timeindex[0] < 0 or spe >= self.qmc.timeindex[0]) and (self.qmc.timeindex[6] == 0 or spe <= self.qmc.timeindex[6]):
-                    data = ET.SubElement(switchpoints, 'data', index=str(idx))
-                    if self.qmc.timeindex[0] > -1 and len(self.qmc.timex) > self.qmc.timeindex[0]:
-                        timez = stringfromseconds(self.qmc.timex[spe]-self.qmc.timex[self.qmc.timeindex[0]])
-                    else:
-                        timez = stringfromseconds(self.qmc.timex[spe])
-                    t = spe
-                    if self.qmc.timeindex[0] > -1:
-                        t = t - self.qmc.timeindex[0]
-                    time = ET.SubElement(data,time_tag)
-                    time.text = timez
-                    temp = ET.SubElement(data,temp_tag)
-                    temp.text = str(int(round(self.qmc.temp2[spe])))
-                    burner = ET.SubElement(data,burner_tag)
-                    b = self.qmc.eventsInternal2ExternalValue(self.qmc.specialeventsvalue[i])
-                    burner.text = str(int(round(b)))
-                    rising = ET.SubElement(data,rising_tag)
-                    delta2i = self.qmc.delta2[i]
-                    if delta2i is not None and delta2i > 0:
-                        rising.text = 'true'
-                    else:
-                        rising.text = 'false'
-                    idx = idx + 1
-            self.indent(tree)
-            ET.ElementTree(tree).write(filename,encoding='utf-8', xml_declaration=True)
-            return True
-        except Exception as ex: # pylint: disable=broad-except
-            _log.exception(ex)
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' exportPilot() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
-            return False
-
-    #Write readings to RoastLogger CSV file
-    def exportRoastLogger(self, filename:str) -> bool:
-        import csv
-        try:
-            with open(filename, 'w', encoding='utf-8') as outfile:
-                outfile.write('Log created at 09:00:00 '+ self.qmc.roastdate.date().toString("dd'/'MM'/'yyyy") + '\n')
-                outfile.write('Use Options|Set template for new log to modify this template.\n')
-                outfile.write('------------------------------------------------------\n')
-                outfile.write('Bean/Blend name:\n')
-                outfile.write('\n')
-                outfile.write('Profile description:\n')
-                outfile.write('\n')
-                outfile.write('Roast notes:\n')
-                outfile.write('\n')
-                outfile.write('Cupping results:\n')
-                outfile.write('\n')
-                outfile.write('Roast Logger Copyright ? T. R. Coxon (GreenBean TMC).\n')
-                outfile.write('Roast started at 09:00:00 ' + self.qmc.roastdate.date().toString("dd'/'MM'/'yyyy") + '\n')
-                if len(self.qmc.timex) > 0:
-                    CHARGE = self.qmc.timex[self.qmc.timeindex[0]]
-                else:
-                    CHARGE = 0
-                writer= csv.writer(outfile,delimiter=',')
-                writer.writerow(['Elapsed time ',' T1 ',' T2 ',' Event type'])
-                for i, _ in enumerate(self.qmc.timex):
-                    if i == self.qmc.timeindex[0]:
-                        kind = 'Beans loaded'
-                    elif i!=0 and i == self.qmc.timeindex[2]:
-                        kind = 'First crack start'
-                    elif i!=0 and i == self.qmc.timeindex[3]:
-                        kind = 'First crack end'
-                    elif i!=0 and i == self.qmc.timeindex[4]:
-                        kind = 'Second crack start'
-                    elif i!=0 and i == self.qmc.timeindex[6]:
-                        kind = 'Beans ejected'
-                    else:
-                        kind = 'timer'
-                    writer.writerow([stringfromseconds(self.qmc.timex[i]-CHARGE),f'{self.qmc.temp2[i]:.1f}',f'{self.qmc.temp1[i]:.1f}',kind])
-                outfile.write('\n')
-                outfile.write('@actionT1Table\n')
-                outfile.write('120|null|30\n')
-                outfile.write('178|65|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('\n')
-                outfile.write('@actionSecsFCTable\n')
-                outfile.write('60|50|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('null|null|null\n')
-                outfile.write('\n')
-                outfile.write('@actionResetTable\n')
-                outfile.write('100|0\n')
-                outfile.write('\n')
-                outfile.write('@loadBeansTable\n')
-                outfile.write('146\n')
-                outfile.write('\n')
-            return True
-        except Exception as ex: # pylint: disable=broad-except
-            _log.exception(ex)
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' exportRoastLogger() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
-            return False
-
-    def importJSON(self, filename:str) -> None:
+    def importJSON(self, filename:str) -> bool:
         try:
             from json import load as json_load
             with open(filename, encoding='utf-8') as infile:
                 obj = json_load(infile)
-                res = self.setProfile(filename,obj)
+                res = self.setProfileDict(filename, obj, validate_signature=True, quiet=False)
             if res:
                 #update etypes combo box
                 self.etypeComboBox.clear()
@@ -14561,15 +14906,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.fileDirtySignal.emit()
                 self.autoAdjustAxis()
                 self.qmc.redraw()
-                self.sendmessage(f"{QApplication.translate('Message','Artisan JSON file loaded successfully')} ({filename})")
+                self.sendmessage(f"{QApplication.translate('Message','artisan JSON file loaded successfully')} ({filename})")
+                return True
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' importJSON() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+        return False
 
 
     #read Artisan CSV
-    def importCSV(self, filename:str) -> None:
+    def importCSV(self, filename:str) -> bool:
         try:
             with open(filename, encoding='utf-8') as infile:
                 obj = csv_load(infile)
@@ -14581,26 +14928,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.fileDirtySignal.emit()
                 self.autoAdjustAxis()
                 self.qmc.redraw()
-                self.sendmessage(f"{QApplication.translate('Message','Artisan JSON file loaded successfully')} ({filename})")
+                self.sendmessage(f"{QApplication.translate('Message','artisan JSON file loaded successfully')} ({filename})")
+                return True
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' importCSV() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+        return False
 
-    def importRoastLogger(self, filename:str) -> None:
-        self.resetExtraDevices()
-        # the RoastLogger file might be in utf-8 or latin1 encoding, we cannot know so let's test both
-        try:
-            try:
-                self.importRoastLoggerEnc(filename,'utf-8')
-            except Exception: # pylint: disable=broad-except
-                self.importRoastLoggerEnc(filename,'latin1')
-            self.qmc.fileDirtySignal.emit()
-            self.sendmessage(f"{QApplication.translate('Message','RoastLogger file loaded successfully')} ({filename})")
-        except Exception as ex: # pylint: disable=broad-except
-            _log.exception(ex)
-            _, _, exc_tb = sys.exc_info()
-            self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' importRoastLogger() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
     def resetExtraDevices(self) -> None:
         try:
@@ -14615,6 +14950,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extractimex1,self.qmc.extractimex2 = [],[]
             self.qmc.extractemp1,self.qmc.extractemp2 = [],[]
             self.qmc.extratemp1lines,self.qmc.extratemp2lines = [],[]
+            self.qmc.extrafill1lines,self.qmc.extrafill2lines = [],[]
             self.qmc.extralinestyles1,self.qmc.extralinestyles2 = [],[]
             self.qmc.extradrawstyles1,self.qmc.extradrawstyles2 = [],[]
             self.qmc.extralinewidths1,self.qmc.extralinewidths2 = [],[]
@@ -14638,271 +14974,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' resetExtraDevices(): {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
 
-    def importRoastLoggerEnc(self, filename:str, enc:str = 'utf-8') -> None:
-        import csv
-        roastlogger_action_section = ''
-        # use io.open instead of open to have encoding support on Python 2
-        with open(filename, encoding=enc) as infile:
-            obj:ProfileData = ProfileData()
-            obj['mode'] = 'C'
-            obj['title'] = str(QFileInfo(filename).fileName())
-            roastdate_str = encodeLocal(QDate.currentDate().toString())
-            if roastdate_str is not None:
-                obj['roastdate'] = roastdate_str
-            # read roastdate from file
-            while True:
-                l = infile.readline()
-                if l.startswith('Roast started at '):
-                    #extract roast date
-                    roastdate = QDateTime(QDate.fromString(l.split(' ')[-1][0:10],"dd'/'MM'/'yyyy"), QTime())
-                    if not roastdate.isNull():
-                        roastdate_str = encodeLocal(roastdate.date().toString())
-                        if roastdate_str is not None:
-                            obj['roastdate'] = roastdate_str
-                    break
-                if l == '':
-                    break
-            timeindex:list[int] = [-1,0,0,0,0,0,0,0]
-            timex:list[float] = []
-            temp1:list[float] = []
-            temp2:list[float] = []
-            data = csv.reader(infile,delimiter=',')
-            #read file header
-            next(data) # we do not use the labels
-            #header = list(map(lambda s:s.strip(),next(data)))
-            while True:
-                fields = next(data)
-                if len(fields) == 0:
-                    break
-                try:
-                    timex.append(float(stringtoseconds(fields[0])))
-                    try:
-                        t1 = float(fields[1])
-                    except Exception: # pylint: disable=broad-except
-                        t1 = -1
-                    temp1.append(t1)
-                    try:
-                        t2 = float(fields[2])
-                    except Exception: # pylint: disable=broad-except
-                        t2 = -1
-                    temp2.append(t2)
-                    event = fields[3]
-                    if event == 'Beans loaded':
-                        timeindex[0] = max(-1,len(timex) - 1)
-                    elif event == 'First crack start':
-                        timeindex[2] = max(0,len(timex) - 1)
-                    elif event == 'First crack end':
-                        timeindex[3] = max(0,len(timex) - 1)
-                    elif event == 'Second crack start':
-                        timeindex[4] = max(0,len(timex) - 1)
-                    elif event == 'Beans ejected':
-                        timeindex[6] = max(0,len(timex) - 1)
-                except Exception: # pylint: disable=broad-except
-                    pass # stringtoseconds might have detected an invalid timestamp thus we skip this row
-            obj['timeindex'] = timeindex
-            obj['timex'] = timex
-            obj['temp1'] = temp2
-            obj['temp2'] = temp1
-
-            if len(obj['timex']) > 2:
-                obj['samplinginterval'] = (obj['timex'][-1] - obj['timex'][0])/(len(obj['timex']) - 1)
-
-            res = self.setProfile(filename,obj)
-
-            error_msg:str = ''
-            try:
-                if self.qmc.loadalarmsfromprofile:
-                    self.qmc.alarmsfile = filename
-                    roastlogger_action_section = 'No actions loaded'
-
-                    #Find sliders - exact names of the sliders must be defined
-                    slider_power = -1
-                    slider_fan = -1
-                    try:
-                        slider_power=self.qmc.etypes.index('Power')
-                    except Exception: # pylint: disable=broad-except
-                        pass
-                    try:
-                        slider_fan=self.qmc.etypes.index('Fan')
-                    except Exception: # pylint: disable=broad-except
-                        pass
-                    #load only "Power" and "Fan" events
-                    if slider_power != -1 and slider_fan != -1:
-                        data_action = csv.reader(infile,delimiter='|')
-
-                        self.qmc.alarmsetlabel = ''
-                        self.qmc.alarmflag = []
-                        self.qmc.alarmguard = []
-                        self.qmc.alarmnegguard = []
-                        self.qmc.alarmtime = []
-                        self.qmc.alarmoffset = []
-                        self.qmc.alarmcond = []
-                        self.qmc.alarmstate = []
-                        self.qmc.alarmsource = []
-                        self.qmc.alarmtemperature = []
-                        self.qmc.alarmaction = []
-                        self.qmc.alarmbeep = []
-                        self.qmc.alarmstrings = []
-
-                        while True:
-                            fields_action = next(data_action)
-                            if len(fields_action) == 0:
-                                pass
-                            elif len(fields_action) == 1 and fields_action[0].startswith('@'):
-                                roastlogger_action_section=fields_action[0]
-                            #process items in the section
-                            elif roastlogger_action_section.startswith('@actionT1Table'):
-                                if len(fields_action) == 3 and fields_action[0] != 'null':
-                                    #add temp alarm - POWER
-                                    self.qmc.alarmflag.append(1)
-                                    self.qmc.alarmguard.append(-1)
-                                    self.qmc.alarmnegguard.append(-1)
-                                    self.qmc.alarmtime.append(8)        #after TP
-                                    self.qmc.alarmoffset.append(0)
-                                    self.qmc.alarmcond.append(1)
-                                    self.qmc.alarmstate.append(-1)
-                                    self.qmc.alarmsource.append(1)    #BT
-                                    self.qmc.alarmtemperature.append(float(fields_action[0]))
-                                    self.qmc.alarmaction.append(3+slider_power)    #SLIDER POWER
-                                    self.qmc.alarmbeep.append(0)
-                                    self.qmc.alarmstrings.append(QApplication.translate('Label',fields_action[1]))
-
-                                    #add temp alarm - FAN
-                                    self.qmc.alarmflag.append(1)
-                                    self.qmc.alarmguard.append(-1)
-                                    self.qmc.alarmnegguard.append(-1)
-                                    self.qmc.alarmtime.append(8)        #after TP
-                                    self.qmc.alarmoffset.append(0)
-                                    self.qmc.alarmcond.append(1)
-                                    self.qmc.alarmstate.append(-1)
-                                    self.qmc.alarmsource.append(1)    #BT
-                                    self.qmc.alarmtemperature.append(int(fields_action[0]))
-                                    self.qmc.alarmaction.append(3+slider_fan)    #SLIDER FAN
-                                    self.qmc.alarmbeep.append(0)
-                                    self.qmc.alarmstrings.append(QApplication.translate('Label',fields_action[2]))
-
-                            elif roastlogger_action_section.startswith('@actionSecsFCTable'):
-                                if len(fields_action) == 3 and fields_action[0] != 'null':
-
-                                    #add time alarm - POWER
-                                    self.qmc.alarmflag.append(1)
-                                    self.qmc.alarmguard.append(-1)
-                                    self.qmc.alarmnegguard.append(-1)
-                                    self.qmc.alarmtime.append(2)        #after FC
-                                    self.qmc.alarmoffset.append(int(fields_action[0]))
-                                    self.qmc.alarmcond.append(1)
-                                    self.qmc.alarmstate.append(-1)
-                                    self.qmc.alarmsource.append(-3)       #no source - this is time alarm
-                                    self.qmc.alarmtemperature.append(0)
-                                    self.qmc.alarmaction.append(3+slider_power)    #SLIDER POWER
-                                    self.qmc.alarmbeep.append(0)
-                                    self.qmc.alarmstrings.append(QApplication.translate('Label',fields_action[1]))
-
-                                    #add time alarm - FAN
-                                    self.qmc.alarmflag.append(1)
-                                    self.qmc.alarmguard.append(-1)
-                                    self.qmc.alarmnegguard.append(-1)
-                                    self.qmc.alarmtime.append(2)        #after FC
-                                    self.qmc.alarmoffset.append(int(fields_action[0]))
-                                    self.qmc.alarmcond.append(1)
-                                    self.qmc.alarmstate.append(-1)
-                                    self.qmc.alarmsource.append(-3)       #no source - this is time alarm
-                                    self.qmc.alarmtemperature.append(0)
-                                    self.qmc.alarmaction.append(3+slider_fan)    #SLIDER FAN
-                                    self.qmc.alarmbeep.append(0)
-                                    self.qmc.alarmstrings.append(QApplication.translate('Label',fields_action[2]))
-
-                            elif roastlogger_action_section.startswith('@actionResetTable'):
-                                if len(fields_action) == 2 and fields_action[0] != 'null':
-
-                                    #add temp alarm - POWER
-                                    self.qmc.alarmflag.insert(0,1)
-                                    self.qmc.alarmguard.insert(0,-1)
-                                    self.qmc.alarmnegguard.insert(0,-1)
-                                    self.qmc.alarmtime.insert(0,9)        #after ON
-                                    self.qmc.alarmoffset.insert(0,0)
-                                    self.qmc.alarmcond.insert(0,1)
-                                    self.qmc.alarmstate.insert(0,-1)
-                                    self.qmc.alarmsource.insert(0,1)    #BT
-                                    self.qmc.alarmtemperature.insert(0,0)
-                                    self.qmc.alarmaction.insert(0,3+slider_power)    #SLIDER POWER
-                                    self.qmc.alarmbeep.insert(0,0)
-                                    self.qmc.alarmstrings.insert(0,QApplication.translate('Label',fields_action[0]))
-
-                                    #add temp alarm - FAN
-                                    self.qmc.alarmflag.insert(0,1)
-                                    self.qmc.alarmguard.insert(0,-1)
-                                    self.qmc.alarmnegguard.insert(0,-1)
-                                    self.qmc.alarmtime.insert(0,9)        #after ON
-                                    self.qmc.alarmoffset.insert(0,0)
-                                    self.qmc.alarmcond.insert(0,1)
-                                    self.qmc.alarmstate.insert(0,-1)
-                                    self.qmc.alarmsource.insert(0,1)    #BT
-                                    self.qmc.alarmtemperature.insert(0,0)
-                                    self.qmc.alarmaction.insert(0,3+slider_fan)    #SLIDER POWER
-                                    self.qmc.alarmbeep.insert(0,0)
-                                    self.qmc.alarmstrings.insert(0,QApplication.translate('Label',fields_action[1]))
-
-                            elif roastlogger_action_section.startswith('@loadBeansTable'):
-                                if len(fields_action) == 1 and fields_action[0] != 'null':
-
-                                    #add START TRIGGER - 10 DEG before charge temp
-                                    self.qmc.alarmflag.insert(2,1)
-                                    self.qmc.alarmguard.insert(2,-1)
-                                    self.qmc.alarmnegguard.insert(2,-1)
-                                    self.qmc.alarmtime.insert(0,9)        #after ON
-                                    self.qmc.alarmoffset.insert(2,0)
-                                    self.qmc.alarmcond.insert(2,1)
-                                    self.qmc.alarmstate.insert(2,-1)
-                                    self.qmc.alarmsource.insert(2,1)    #BT
-                                    self.qmc.alarmtemperature.insert(2,float(fields_action[0])-10)
-                                    self.qmc.alarmaction.insert(2,7)    #initiate 7 (START)
-                                    self.qmc.alarmbeep.insert(2,0)
-                                    self.qmc.alarmstrings.insert(2,QApplication.translate('Label','Start recording'))
-
-                                    #add CHARGE alarm
-                                    self.qmc.alarmflag.insert(3,1)
-                                    self.qmc.alarmguard.insert(3,-1)
-                                    self.qmc.alarmnegguard.insert(3,-1)
-                                    self.qmc.alarmtime.insert(3,-1)        #after START
-                                    self.qmc.alarmoffset.insert(3,0)
-                                    self.qmc.alarmcond.insert(3,1)
-                                    self.qmc.alarmstate.insert(3,-1)
-                                    self.qmc.alarmsource.insert(3,1)    #BT
-                                    self.qmc.alarmtemperature.insert(3,float(fields_action[0]))
-                                    self.qmc.alarmaction.insert(3,0)    #POPUP
-                                    self.qmc.alarmbeep.insert(3,1)      #do beep for charge
-                                    self.qmc.alarmstrings.insert(3,QApplication.translate('Label','Charge the beans'))
-                                break
-                    else:
-                        if slider_power == -1:
-                            error_msg += "Could not find slider named 'Power' "
-                        if slider_fan == -1:
-                            error_msg += "Could not find slider named 'Fan' "
-                        error_msg += 'Please rename sliders in Config - Events menu'
-
-            except Exception as e: # pylint: disable=broad-except
-                _log.exception(e)
-                if roastlogger_action_section == 'No actions loaded':
-                    error_msg += 'Roastlogger file does not contain actions.  Alarms will not be loaded.'
-                else:
-                    error_msg += "Roastlogger actions are not complete. Last loaded section is '" + roastlogger_action_section + "'"
-
-            finally:
-                if res:
-                    self.autoAdjustAxis()
-                    self.qmc.redraw()
-
-            if error_msg != '':
-                self.qmc.adderror(QApplication.translate('Error Message','Roastlogger log file exception: ' + error_msg))
-
 
     #Write readings to Artisan csv file
     def exportCSV(self, filename:str) -> bool:
         try:
             if exportProfile2CSV(filename, self.getProfile()):
-                self.sendmessage(f"{QApplication.translate('Message','Artisan CSV file saved successfully')} ({filename})")
+                self.sendmessage(f"{QApplication.translate('Message','{} file saved successfully').format('artisan CSV')} ({filename})")
                 return True
+            self.sendmessage(f"{QApplication.translate('Message','Empty {} file not saved').format('artisan CSV')} ({filename})")
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
@@ -14994,12 +15073,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         row1_cell = ws.cell(row=1,column=f+1)
                         if not isinstance(row1_cell, MergedCell):
                             row1_cell.value = fe[0]
-                        ws.cell(row=1,column=f+1).font = bf
+                        ws.cell(row=1,column=f+1).font = bf # pyrefly:ignore[bad-assignment]
                         row2_cell = ws.cell(row=2,column=f+1)
                         if not isinstance(row2_cell, MergedCell):
                             row2_cell.value = fe[1]
-                        ws.cell(row=1,column=f+1).alignment = Alignment(horizontal='center')
-                        ws.cell(row=2,column=f+1).alignment = Alignment(horizontal='center')
+                        ws.cell(row=1,column=f+1).alignment = Alignment(horizontal='center')  # pyrefly:ignore[bad-assignment]
+                        ws.cell(row=2,column=f+1).alignment = Alignment(horizontal='center')  # pyrefly:ignore[bad-assignment]
 
                     #profile data
                     fieldlist = [
@@ -15010,7 +15089,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         [deltaLabelUTF8 + 'BT','self.qmc.delta2[i]'],
                         ['Event',  'event'             ],
                         ]
-                    extraslist = list(zip(self.qmc.extraname1[0:len(self.qmc.extradevices)], self.qmc.extraname2[0:len(self.qmc.extradevices)], strict=True)) # ty:ignore
+                    extraslist = list(zip(self.qmc.extraname1[0:len(self.qmc.extradevices)], self.qmc.extraname2[0:len(self.qmc.extradevices)], strict=True))
 
                     r = 4  #starting row number
                     c = 0  #starting col number
@@ -15021,25 +15100,25 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         c += 1
                         try:
                             # error: Cannot assign to attribute "value" for class "MergedCell" "str" is not assignable to "None"
-                            ws.cell(row=r,column=c).value = el[0] # pyright:ignore[reportAttributeAccessIssue] # pyrefly: ignore[bad-assignment]
+                            ws.cell(row=r,column=c).value = el[0] # zuban:ignore[misc,assignment] # pyright:ignore[reportAttributeAccessIssue] # pyrefly: ignore[bad-assignment]
                         except Exception:
                             pass
                         c += 1
                         try:
                             # error: Cannot assign to attribute "value" for class "MergedCell" "str" is not assignable to "None"
-                            ws.cell(row=r,column=c).value = el[1] # pyright:ignore[reportAttributeAccessIssue] # pyrefly: ignore[bad-assignment]
+                            ws.cell(row=r,column=c).value = el[1] # zuban:ignore[assignment,misc] # pyright:ignore[reportAttributeAccessIssue] # pyrefly: ignore[bad-assignment]
                         except Exception:
                             pass
 
                     for i in range(ws.max_column):
-                        ws.cell(row=r,column=i+1).font = bf
-                        ws.cell(row=r,column=i+1).alignment = Alignment(horizontal='center')
+                        ws.cell(row=r,column=i+1).font = bf  # pyrefly:ignore[bad-assignment]
+                        ws.cell(row=r,column=i+1).alignment = Alignment(horizontal='center')  # pyrefly:ignore[bad-assignment]
                     r += 1
 
                     last_time:str|None = None
                     for i, tx in enumerate(self.qmc.timex):
                         if tx >= CHARGE > 0:
-                            di,mo = divmod(tx - CHARGE, 60)
+                            di,mo = divmod(math.floor(tx - CHARGE + 0.5), 60)
                             time2 = f'{di:02.0f}:{mo:02.0f}'  #@UnusedVariable # pylint: disable=unused-variable # noqa: F841
                         else:
                             time2 = '' #@UnusedVariable #@UnusedVariable # pylint: disable=unused-variable # noqa: F841
@@ -15060,7 +15139,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     else:
                                         event += self.qmc.etypesf(self.qmc.specialeventstype[n])[0] + self.qmc.eventsvalues(self.qmc.specialeventsvalue[n])
 
-                        di,mo = divmod(tx,60)
+                        di,mo = divmod(math.floor(tx + 0.5),60)
                         time1 = f'{di:02.0f}:{mo:02.0f}'
                         if last_time is None or last_time != time1:
                             extratemps:list[float] = []
@@ -15076,12 +15155,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                             for j in range(6):
                                 try:
-                                    ws.cell(row=r+i, column=j+1).value = eval(fieldlist[j][1]) # pylint: disable=eval-used
+                                    ws.cell(row=r+i, column=j+1).value = eval(fieldlist[j][1]) # zuban:ignore[misc] # pylint: disable=eval-used
                                 except Exception: # pylint: disable=broad-except
                                     pass
 
                             for j, etemp in enumerate(extratemps):
-                                ws.cell(row=r+i, column=7+j).value = etemp # pyrefly:ignore[bad-assignment] # pyright:ignore[reportAttributeAccessIssue]
+                                ws.cell(row=r+i, column=7+j).value = etemp # zuban:ignore[assignment,misc] # pyrefly:ignore[bad-assignment] # pyright:ignore[reportAttributeAccessIssue]
 
                         last_time = time1
 
@@ -15121,6 +15200,49 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.qmc.extradevicecolor1 = self.qmc.extradevicecolor1 + ['#000000']*max(0,len(self.qmc.extradevices)-len(self.qmc.extradevicecolor1))
         self.qmc.extradevicecolor2 = self.qmc.extradevicecolor2[:len(self.qmc.extradevices)]
         self.qmc.extradevicecolor2 = self.qmc.extradevicecolor2 + ['#000000']*max(0,len(self.qmc.extradevices)-len(self.qmc.extradevicecolor2))
+        # with fixed length of self.nLCDS:
+        self.extraLCDvisibility1 = self.extraLCDvisibility1[:self.nLCDS]
+        self.extraLCDvisibility1 = self.extraLCDvisibility1 + [False]*max(0,self.nLCDS-len(self.extraLCDvisibility1))
+        self.extraLCDvisibility2 = self.extraLCDvisibility2[:self.nLCDS]
+        self.extraLCDvisibility2 = self.extraLCDvisibility2 + [False]*max(0,self.nLCDS-len(self.extraLCDvisibility2))
+        self.extraCurveVisibility1 = self.extraCurveVisibility1[:self.nLCDS]
+        self.extraCurveVisibility1 = self.extraCurveVisibility1 + [True]*max(0,self.nLCDS-len(self.extraCurveVisibility1))
+        self.extraCurveVisibility2 = self.extraCurveVisibility2[:self.nLCDS]
+        self.extraCurveVisibility2 = self.extraCurveVisibility2 + [True]*max(0,self.nLCDS-len(self.extraCurveVisibility2))
+        self.extraDelta1 = self.extraDelta1[:self.nLCDS]
+        self.extraDelta1 = self.extraDelta1 + [False]*max(0,self.nLCDS-len(self.extraDelta1))
+        self.extraDelta2 = self.extraDelta2[:self.nLCDS]
+        self.extraDelta2 = self.extraDelta2 + [False]*max(0,self.nLCDS-len(self.extraDelta2))
+        self.extraFill1 = self.extraFill1[:self.nLCDS]
+        self.extraFill1 = self.extraFill1 + [0]*max(0,self.nLCDS-len(self.extraFill1))
+        self.extraFill2 = self.extraFill2[:self.nLCDS]
+        self.extraFill2 = self.extraFill2 + [0]*max(0,self.nLCDS-len(self.extraFill2))
+        #
+        self.qmc.extralinestyles1 = self.qmc.extralinestyles1[:len(self.qmc.extradevices)]
+        self.qmc.extralinestyles1 = self.qmc.extralinestyles1 + [self.qmc.linestyle_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extralinestyles1))
+        self.qmc.extralinestyles2 = self.qmc.extralinestyles2[:len(self.qmc.extradevices)]
+        self.qmc.extralinestyles2 = self.qmc.extralinestyles2 + [self.qmc.linestyle_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extralinestyles2))
+        #
+        self.qmc.extradrawstyles1 = self.qmc.extradrawstyles1[:len(self.qmc.extradevices)]
+        self.qmc.extradrawstyles1 = self.qmc.extradrawstyles1 + [self.qmc.drawstyle_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extradrawstyles1))
+        self.qmc.extradrawstyles2 = self.qmc.extradrawstyles2[:len(self.qmc.extradevices)]
+        self.qmc.extradrawstyles2 = self.qmc.extradrawstyles2 + [self.qmc.drawstyle_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extradrawstyles2))
+        #
+        self.qmc.extralinewidths1 = self.qmc.extralinewidths1[:len(self.qmc.extradevices)]
+        self.qmc.extralinewidths1 = self.qmc.extralinewidths1 + [self.qmc.extra_linewidth_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extralinewidths1))
+        self.qmc.extralinewidths2 = self.qmc.extralinewidths2[:len(self.qmc.extradevices)]
+        self.qmc.extralinewidths2 = self.qmc.extralinewidths2 + [self.qmc.extra_linewidth_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extralinewidths2))
+        #
+        self.qmc.extramarkers1 = self.qmc.extramarkers1[:len(self.qmc.extradevices)]
+        self.qmc.extramarkers1 = self.qmc.extramarkers1 + [self.qmc.marker_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extramarkers1))
+        self.qmc.extramarkers2 = self.qmc.extramarkers2[:len(self.qmc.extradevices)]
+        self.qmc.extramarkers2 = self.qmc.extramarkers2 + [self.qmc.marker_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extramarkers2))
+        #
+        self.qmc.extramarkersizes1 = self.qmc.extramarkersizes1[:len(self.qmc.extradevices)]
+        self.qmc.extramarkersizes1 = self.qmc.extramarkersizes1 + [self.qmc.markersize_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extramarkersizes1))
+        self.qmc.extramarkersizes2 = self.qmc.extramarkersizes2[:len(self.qmc.extradevices)]
+        self.qmc.extramarkersizes2 = self.qmc.extramarkersizes2 + [self.qmc.markersize_default]*max(0,len(self.qmc.extradevices)-len(self.qmc.extramarkersizes2))
+
 
     def saveExtradeviceSettings(self) -> None:
         self.org_extradevicesettings = cast('ExtraDeviceSettings', {
@@ -15150,7 +15272,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 'extramarkersizes1'      : self.qmc.extramarkersizes1,
                 'extramarkersizes2'      : self.qmc.extramarkersizes2,
                 'default_etypes_set'     : self.qmc.default_etypes_set,
-                'etypes'                 : self.qmc.etypes
+                'etypes'                 : self.qmc.etypes,
+                'eventsliderunits'       : self.eventsliderunits
                 })
 
     def restoreExtradeviceSettings(self) -> None:
@@ -15182,9 +15305,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extramarkersizes2    = self.org_extradevicesettings['extramarkersizes2']
             self.qmc.default_etypes_set   = self.org_extradevicesettings['default_etypes_set']
             self.qmc.etypes               = self.org_extradevicesettings['etypes']
-            self.updateExtradeviceSettings()
+            self.eventsliderunits         = self.org_extradevicesettings['eventsliderunits']
+            self.updateExtradeviceSettings(clear_data=True)
 
-    def updateExtradeviceSettings(self) -> None:
+    def updateExtradeviceSettings(self, clear_data:bool) -> None:
         ndevices = len(self.qmc.extradevices)
         if ndevices != len(self.qmc.extralinestyles1) or \
            ndevices != len(self.qmc.extralinestyles2) or \
@@ -15206,21 +15330,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extramarkers2 = [self.qmc.marker_default]*ndevices
             self.qmc.extramarkersizes1 = [self.qmc.markersize_default]*ndevices
             self.qmc.extramarkersizes2 = [self.qmc.markersize_default]*ndevices
-        self.qmc.extratemp1 = []
-        self.qmc.extratemp2 = []
-        self.qmc.extratimex = []
-        self.qmc.extrastemp1 = []
-        self.qmc.extrastemp2 = []
-        for _ in range(len(self.qmc.extradevices)):
-            self.qmc.extratemp1.append([])
-            self.qmc.extratemp2.append([])
-            self.qmc.extratimex.append([])
-            self.qmc.extrastemp1.append([])
-            self.qmc.extrastemp2.append([])
-            self.qmc.extractimex1.append([])
-            self.qmc.extractimex2.append([])
-            self.qmc.extractemp1.append([])
-            self.qmc.extractemp2.append([])
+        if clear_data:
+            self.qmc.extratemp1 = []
+            self.qmc.extratemp2 = []
+            self.qmc.extratimex = []
+            self.qmc.extrastemp1 = []
+            self.qmc.extrastemp2 = []
+            for _ in range(len(self.qmc.extradevices)):
+                self.qmc.extratemp1.append([])
+                self.qmc.extratemp2.append([])
+                self.qmc.extratimex.append([])
+                self.qmc.extrastemp1.append([])
+                self.qmc.extrastemp2.append([])
+                self.qmc.extractimex1.append([])
+                self.qmc.extractimex2.append([])
+                self.qmc.extractemp1.append([])
+                self.qmc.extractemp2.append([])
         #extra LCDs and other LCDs visibility
         self.updateLCDproperties()
 
@@ -15328,6 +15453,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     settings.setValue('default_etypes_set',self.qmc.default_etypes_set)
                     settings.setValue('etypes',self.qmc.etypes)
                     settings.endGroup()
+
+                    #save custom slider event units
+                    settings.beginGroup('Sliders')
+                    settings.setValue('eventsliderunits',self.eventsliderunits)
+                    settings.endGroup()
+
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -15343,6 +15474,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     def getExtraDeviceSettings(self, settings:QSettings) -> None:
         self.qmc.extradevices = [toInt(x) for x in toList(settings.value('extradevices',self.qmc.extradevices))]
+        # not in the device ids are shifted by relative to the (zero-based) positions in self.qmc.device as the first entry is idx=1 (idx=0 is reserved for FUJI PID)
+        self.qmc.extradevices = [(x if (DEVICE_ID_MIN < x <= DEVICE_ID_MAX and x != DEVICE_ID_NONE) else DEVICE_ID_VIRTUAL) for x in self.qmc.extradevices] # if out of range (note index is shifted by 1) or NONE, set to VIRTUAL
         self.qmc.extraname1 = list(map(str,list(toStringList(settings.value('extraname1',self.qmc.extraname1)))))
         self.qmc.extraname2 = list(map(str,list(toStringList(settings.value('extraname2',self.qmc.extraname2)))))
         self.qmc.extramathexpression1 = list(map(str,list(toStringList(settings.value('extramathexpression1',self.qmc.extramathexpression1)))))
@@ -15393,10 +15526,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.extraser = [serialport(self) for _ in range(lenextraports)]
         #populate self.extraser
         for i in range(lenextraports):
-            self.extraser[i].comport = str(self.extracomport[i])
+            self.extraser[i].comport = self.extracomport[i]
             self.extraser[i].baudrate = self.extrabaudrate[i]
             self.extraser[i].bytesize = self.extrabytesize[i]
-            self.extraser[i].parity = str(self.extraparity[i])
+            self.extraser[i].parity = self.extraparity[i]
             self.extraser[i].stopbits = self.extrastopbits[i]
             self.extraser[i].timeout = self.extratimeout[i]
 
@@ -15418,7 +15551,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                     # ensure that extra list length are of the size of the extradevices:
                     self.ensureCorrectExtraDeviceListLength()
-                    self.updateExtradeviceSettings()
+                    self.updateExtradeviceSettings(clear_data=True)
 
                     settings.beginGroup('ExtraComm')
                     self.getExtraDeviceCommSettings(settings)
@@ -15428,6 +15561,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.qmc.default_etypes_set = [toInt(x) for x in toList(settings.value('default_etypes_set',self.qmc.default_etypes_set))]
                     self.qmc.etypes = toStringList(settings.value('etypes',self.qmc.etypes))
                     settings.endGroup()
+
+                    settings.beginGroup('Sliders')
+                    self.eventsliderunits = toStringList(settings.value('eventsliderunits',self.eventsliderunits))
+                    settings.endGroup()
+
+
                     # now remove the settings file
                     self.clearExtraDeviceSettingsBackup(filename)
 
@@ -15456,9 +15595,84 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.qmc.specialeventsStrings = self.makeListLength(self.qmc.specialeventsStrings, special_events_length, '')
         self.qmc.specialeventsvalue = self.makeListLength(self.qmc.specialeventsvalue, special_events_length, 0)
 
-    #called by fileLoad() and various import functions
+    def getProfileDataTypeAdapter(self) -> TypeAdapter[ProfileData]:
+        if self.profile_data_type_adapter is None:
+            self.profile_data_type_adapter = TypeAdapter(ProfileData)
+            from plus.stock import BlendList, Blend # noqa: F401 # pylint: disable=unused-import # import needed for the pydantic type adapter
+            self.profile_data_type_adapter.rebuild()
+        return self.profile_data_type_adapter
+
+    # returns either the given dict as a ProfileData TypedDict or raises an exception
+    # if validate_signature the signature is used to validate that the profile data was generated by an official Artisan build
+    # if not silent and the validation of the signature failed the user is consulted allowing him to allow the loading anyhow or cancel the operation
+    def validateProfileDict(self, profile_dict:dict[str,Any], quiet:bool=True, validate_signature:bool = False) -> ProfileData:
+        ta:TypeAdapter[ProfileData] = self.getProfileDataTypeAdapter()
+        profile:ProfileData = ta.validate_python(profile_dict, strict = True) # strict: disable automatic pydantic type conversions like 1 => True
+        if self.official_build and validate_signature and ('version' not in profile or QVersionNumber.fromString(profile['version'])[0] >= QVersionNumber(4,2,0)):
+#        # testing:
+#        if validate_signature and 'version' in profile and 'signature' in profile:
+            # official builds validate all profile signatures for files generated by Artisan versions >= v4.2
+            # we validate the signature
+            try:
+                with open(f'{getResourcePath()}artisan_public_key.pem', 'rb') as f:
+                    public_key:ed25519.Ed25519PublicKey = cast(ed25519.Ed25519PublicKey, serialization.load_pem_public_key(f.read()))
+                    version = profile['version'] # pyright:ignore # version not required field in TypedDict ProfileData; we want it here to fail if not available
+                    revision = profile['revision'] # pyright: ignore[reportTypedDictNotRequiredAccess]
+                    artisan_os = profile['artisan_os'] # pyright: ignore[reportTypedDictNotRequiredAccess]
+                    message:bytes = signature_message(version, revision, artisan_os)
+                    signature:bytes = bytes.fromhex(profile['signature']) # pyright: ignore[reportTypedDictNotRequiredAccess]
+                    public_key.verify(signature, message)
+            except Exception: # pylint: disable=broad-except
+                _log.error('profile signature invalid')
+#                if not quiet:
+#                    reply = QMessageBox.question(self,
+#                                QApplication.translate('Message', 'Load profile?'),
+#                                QApplication.translate('Message', 'Not a genuine Artisan profile. Load it anyway?'),
+#                                QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
+#                    if reply == QMessageBox.StandardButton.Yes:
+#                        return profile
+                if not quiet and artisan_question(self, self,
+                        QApplication.translate('Message', 'Not a genuine Artisan profile. Load it anyway?'),
+                        QApplication.translate('Message', 'Load Profile')):
+                    return profile
+                raise # let the profile loading fail
+
+            if 'hash' in profile:
+                import hashlib
+                profile_hash:str = profile['hash']
+                del profile['hash']
+                computed_hash = hashlib.sha256(json.dumps(rec_int_to_float(profile), sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode()).hexdigest()
+                if profile_hash != computed_hash:
+                    _log.error('profile hash invalid')
+#                    if not quiet:
+#                        reply = QMessageBox.question(self,
+#                                    QApplication.translate('Message', 'Load profile'),
+#                                    QApplication.translate('Message', 'Modified Artisan profile. Load it anyway?'),
+#                                    QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
+#                        if reply == QMessageBox.StandardButton.Yes:
+#                            return profile
+                    if not quiet and artisan_question(self, self,
+                            QApplication.translate('Message', 'Modified Artisan profile. Load it anyway?'),
+                            QApplication.translate('Message', 'Load Profile')):
+                        return profile
+                    raise InvalidProfileHash
+
+        return profile
+
+    # validates profile as type correctProfileData, optional as from an official Artisan build and calls setProfile on success to establish this data
+    # called by loadFile(), importJSON(), ..
+    # if validate_signature the signature is used to validate that the profile data was generated by an official Artisan build
+    def setProfileDict(self, filename:str|None, profile_dict:dict[str,Any], quiet:bool = False, reset:bool = True, validate_signature:bool = False) -> bool:
+        try:
+            return self.setProfile(filename, self.validateProfileDict(profile_dict, quiet, validate_signature), quiet, reset)
+        except Exception as e: # pylint: disable=broad-except
+            self.sendmessage(f"{QApplication.translate('Message','Invalid artisan format')}: {filename}")
+            _log.error(e)
+        return False
+
+    #called by various import functions
     # we assume that before a reset action was issues and among others timeindex got initialized to its defaults
-    # returns False if action was canceled, True otherwise
+    # returns False if action was canceled or failed, True otherwise
     def setProfile(self, filename:str|None, profile:'ProfileData', quiet:bool = False, reset:bool = True) -> bool: # pyright: ignore [reportGeneralTypeIssues] # Code is too complex to analyze; reduce complexity by refactoring into subroutines or reducing conditional code paths
         try:
             updateRender = False
@@ -15470,7 +15684,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     # check for difference in the Data values between the profile and current settings
                     settingdev = ''.join([str(self.qmc.extradevices), str([encodeLocal(n) for n in self.qmc.extraname1]), str([encodeLocal(n) for n in self.qmc.extraname2]),
                                         str([encodeLocal(x) for x in self.qmc.extramathexpression1]), str([encodeLocal(x) for x in self.qmc.extramathexpression2]),
-                                        str([encodeLocal(x) for x in self.qmc.etypes[:4]])
+                                        str([encodeLocal(x) for x in self.qmc.etypes[:4]]),
+                                        str([encodeLocal(x) for x in self.eventsliderunits[:self.eventsliders]])
                                         ])
                     # fix missing extramathexpression arrays on import
                     if 'extramathexpression1' not in profile:
@@ -15480,7 +15695,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     try:
                         profiledev = ''.join([str(profile['extradevices']), str(profile['extraname1']), str(profile['extraname2']),
                                             str(profile['extramathexpression1']), str(profile['extramathexpression2']),
-                                            str(profile_etypes[:4])
+                                            str(profile_etypes[:4]),
+                                            str(profile['eventsliderunits'])
                                             ])
                     except Exception: # pylint: disable=broad-except
                         profiledev = ''
@@ -15500,8 +15716,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             if quiet:
                                 reply = QMessageBox.StandardButton.Yes
                             else:
-                                reply = QMessageBox.question(self, QApplication.translate('Message', 'Found a different set of extra devices'), string,
-                                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.No)
+#                                reply = QMessageBox.question(self, QApplication.translate('Message', 'Found a different set of extra devices'), string,
+#                                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.No)
+                                reply = artisan_yes_no_cancel_dialog(self, self, QApplication.translate('Message', 'Found a different set of extra devices'), string)
 
                         if reply == QMessageBox.StandardButton.Yes:
                             if not reset or self.qmc.reset(redraw=False): # operation not canceled by the user in the save dirty state dialog
@@ -15590,39 +15807,48 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.extradevicecolor1 = [decodeLocalStrict(x, '#000000') for x in profile['extradevicecolor1']]
                     if 'extradevicecolor2' in profile:
                         self.qmc.extradevicecolor2 = [decodeLocalStrict(x, '#000000') for x in profile['extradevicecolor2']]
-
+                    ## lists of fixed length (self.nLCDS)
                     if 'extraLCDvisibility1' in profile:
-                        self.extraLCDvisibility1 = profile['extraLCDvisibility1']
+                        self.extraLCDvisibility1 = profile['extraLCDvisibility1'][:self.nLCDS]
+                        self.extraLCDvisibility1 = self.extraLCDvisibility1 + [False]*max(0,self.nLCDS-len(self.extraLCDvisibility1))
                     else:
                         self.extraLCDvisibility1 = [False]*self.nLCDS
                     if 'extraLCDvisibility2' in profile:
-                        self.extraLCDvisibility2 = profile['extraLCDvisibility2']
+                        self.extraLCDvisibility2 = profile['extraLCDvisibility2'][:self.nLCDS]
+                        self.extraLCDvisibility2 = self.extraLCDvisibility2 + [False]*max(0,self.nLCDS-len(self.extraLCDvisibility2))
                     else:
                         self.extraLCDvisibility2 = [False]*self.nLCDS
                     if 'extraCurveVisibility1' in profile:
-                        self.extraCurveVisibility1 = profile['extraCurveVisibility1']
+                        self.extraCurveVisibility1 = profile['extraCurveVisibility1'][:self.nLCDS]
+                        self.extraCurveVisibility1 = self.extraCurveVisibility1 + [True]*max(0,self.nLCDS-len(self.extraCurveVisibility1))
                     else:
-                        self.extraCurveVisibility1 = [False]*self.nLCDS
+                        self.extraCurveVisibility1 = [True]*self.nLCDS
                     if 'extraCurveVisibility2' in profile:
-                        self.extraCurveVisibility2 = profile['extraCurveVisibility2']
+                        self.extraCurveVisibility2 = profile['extraCurveVisibility2'][:self.nLCDS]
+                        self.extraCurveVisibility2 = self.extraCurveVisibility2 + [True]*max(0,self.nLCDS-len(self.extraCurveVisibility2))
                     else:
-                        self.extraCurveVisibility2 = [False]*self.nLCDS
+                        self.extraCurveVisibility2 = [True]*self.nLCDS
                     if 'extraDelta1' in profile:
-                        self.extraDelta1 = profile['extraDelta1']
+                        self.extraDelta1 = profile['extraDelta1'][:self.nLCDS]
+                        self.extraDelta1 = self.extraDelta1 + [False]*max(0,self.nLCDS-len(self.extraDelta1))
                     else:
                         self.extraDelta1 = [False]*self.nLCDS
                     if 'extraDelta2' in profile:
-                        self.extraDelta2 = profile['extraDelta2']
+                        self.extraDelta2 = profile['extraDelta2'][:self.nLCDS]
+                        self.extraDelta2 = self.extraDelta2 + [False]*max(0,self.nLCDS-len(self.extraDelta2))
                     else:
                         self.extraDelta2 = [False]*self.nLCDS
                     if 'extraFill1' in profile:
-                        self.extraFill1 = profile['extraFill1']
+                        self.extraFill1 = profile['extraFill1'][:self.nLCDS]
+                        self.extraFill1 = self.extraFill1 + [0]*max(0,self.nLCDS-len(self.extraFill1))
                     else:
                         self.extraFill1 = [0]*self.nLCDS
                     if 'extraFill2' in profile:
-                        self.extraFill2 = profile['extraFill2']
+                        self.extraFill2 = profile['extraFill2'][:self.nLCDS]
+                        self.extraFill2 = self.extraFill2 + [0]*max(0,self.nLCDS-len(self.extraFill2))
                     else:
                         self.extraFill2 = [0]*self.nLCDS
+                    ##
                     if 'extramarkersizes1' in profile:
                         self.qmc.extramarkersizes1 = [max(self.qmc.markersize_min, float(ms)) for ms in profile['extramarkersizes1']]
                     else:
@@ -15670,10 +15896,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.updateLCDproperties()
 
             self.recording_version = profile.get('recording_version', 'unknown')
-            if 'recording_revision' in profile:
-                self.recording_revision = profile['recording_revision']
-            else:
-                self.recording_revision = 'unknown'
+            self.recording_revision = profile.get('recording_revision', 'unknown')
             self.recording_build = profile.get('recording_build', 'unknown')
 
 # if auto-adjusted is ticked phases will automatically adjust to the set values in the profile
@@ -15700,10 +15923,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.flavoraspect = min(2.0, max(0.5, float(profile['flavoraspect'])))
             else:
                 self.qmc.flavoraspect = 1.
+            self.qmc.title = QApplication.translate('Scope Title', 'Roaster Scope')
             if 'title' in profile:
-                self.qmc.title = decodeLocalStrict(profile['title'], 'Roaster Scope')
-            else:
-                self.qmc.title = QApplication.translate('Scope Title', 'Roaster Scope')
+                self.qmc.title = decodeLocalStrict(profile['title'], self.qmc.title)
 
 #PLUS
             if 'plus_store' in profile:
@@ -15746,37 +15968,71 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.beans = decodeLocalStrict(profile['beans'])
             else:
                 self.qmc.beans = ''
-            if 'weight' in profile:
+            #
+            weight_unit_idx = 0
+            # we keep the user selected weight unit and convert the profiles weights accordingly
+            try:
+                current_weight_unit_idx = weight_units.index(self.qmc.weight[2])
+            except ValueError:
+                current_weight_unit_idx = 0
+            if 'weight' in profile and len(profile['weight']) == 3:
                 weight = profile['weight']
-                self.qmc.weight = (float(weight[0]),float(weight[1]),decodeLocalStrict(weight[2], 'g'))
+                unit = decodeLocalStrict(weight[2], 'g').lower()
+                try:
+                    weight_unit_idx = weight_units_lower.index(unit)
+                except ValueError:
+                    weight_unit_idx = 0
+                self.qmc.weight = (
+                    convertWeight(float(weight[0]), weight_unit_idx, current_weight_unit_idx),
+                    convertWeight(float(weight[1]), weight_unit_idx, current_weight_unit_idx),
+                    self.qmc.weight[2])
+                self.qmc.end_weight_est = profile.get('end_weight_est', 0)
             else:
-                self.qmc.weight = (0,0,'g')
+                self.qmc.weight = (0., 0., self.qmc.weight[2])
+                self.qmc.end_weight_est = 0
+            #
             if 'defects_weight' in profile:
                 defects = profile['defects_weight']
-                self.qmc.roasted_defects_weight = min(self.qmc.weight[1], max(0.,float(defects)))
+                self.qmc.roasted_defects_weight = convertWeight(min(self.qmc.weight[1], max(0.,float(defects))), weight_unit_idx, current_weight_unit_idx)
             else:
-                self.qmc.roasted_defects_weight = 0
-            if 'volume' in profile:
+                self.qmc.roasted_defects_weight = 0.
+            #
+            if 'volume' in profile and len(profile['volume']) == 3:
                 volume = profile['volume']
-                self.qmc.volume = (float(volume[0]),float(volume[1]),decodeLocalStrict(volume[2], 'l'))
+                unit = decodeLocalStrict(volume[2], 'l')
+                try:
+                    volume_unit_idx = volume_units.index(unit)
+                except ValueError:
+                    volume_unit_idx = 0
+                # we keep the user selected volume unit and convert the profiles volume accordingly
+                try:
+                    current_volume_unit_idx = volume_units.index(self.qmc.volume[2])
+                except ValueError:
+                    current_volume_unit_idx = 0
+                self.qmc.volume = (
+                    convertVolume(float(volume[0]), volume_unit_idx, current_volume_unit_idx),
+                    convertVolume(float(volume[1]), volume_unit_idx, current_volume_unit_idx),
+                    self.qmc.volume[2])
             else:
-                self.qmc.volume = (0,0,'l')
-            if 'density' in profile:
+                self.qmc.volume = (0. ,0., self.qmc.volume[2])
+            #
+
+            if 'density' in profile and len(profile['density']) == 4:
                 density = profile['density']
                 self.qmc.density = (float(density[0]),decodeLocalStrict(density[1], 'g'),float(density[2]),decodeLocalStrict(density[3], 'l'))
             else:
-                self.qmc.density = (0,'g',1,'l')
+                self.qmc.density = (0., 'g', 1., 'l')
             if 'density_roasted' in profile:
                 density_roasted = profile['density_roasted']
                 self.qmc.density_roasted = (float(density_roasted[0]),decodeLocalStrict(density_roasted[1], 'g'),float(density_roasted[2]),decodeLocalStrict(density_roasted[3], 'l'))
             else:
-                self.qmc.density_roasted = (0,'g',1,'l')
+                self.qmc.density_roasted = (0., 'g', 1.,'l')
             if 'roastertype' in profile:
                 self.qmc.roastertype = decodeLocalStrict(profile['roastertype'])
             else:
                 self.qmc.roastertype = ''
-            self.qmc.roastersize = profile.get('roastersize', 0)
-            self.qmc.roasterheating = profile.get('roasterheating', 0)
+            self.qmc.roastersize = max(0,profile.get('roastersize', 0))
+            self.qmc.roasterheating = min(3, max(0, profile.get('roasterheating', 0)))
             if 'operator' in profile:
                 self.qmc.operator = decodeLocalStrict(profile['operator'])
             else:
@@ -15792,15 +16048,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if 'beansize' in profile:
                 # we map beansize in mm to beansize_max in 1/64"
                 try:
-                    self.qmc.beansize_max = int(round(float(profile['beansize']) * 0.0393701 * 61))
+                    self.qmc.beansize_max = round(float(profile['beansize']) * 0.0393701 * 61)
                 except Exception: # pylint: disable=broad-except
                     pass
             if 'beansize_min' in profile:
-                self.qmc.beansize_min = int(round(float(profile['beansize_min']))) # compatible with legacy profiles holding beansize_min as floats
+                self.qmc.beansize_min = max(0, round(float(profile['beansize_min']))) # compatible with legacy profiles holding beansize_min as floats
             else:
                 self.qmc.beansize_min = 0
             if 'beansize_max' in profile:
-                self.qmc.beansize_max = int(round(float(profile['beansize_max']))) # compatible with legacy profiles holding beansize_max as floats
+                self.qmc.beansize_max = max(0, round(float(profile['beansize_max']))) # compatible with legacy profiles holding beansize_max as floats
             else:
                 self.qmc.beansize_max = 0
             if 'heavyFC' in profile:
@@ -15838,7 +16094,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if 'roastdate' in profile:
                 try:
                     date = QDate.fromString(decodeLocalStrict(profile['roastdate']))
-                    if not date.isValid(): # ty:ignore[no-matching-overload]
+                    if not date.isValid():
                         date = QDate.currentDate()
                     if 'roasttime' in profile:
                         try:
@@ -15854,12 +16110,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if 'roastisodate' in profile:
                 try:
                     date = QDate.fromString(decodeLocalStrict(profile['roastisodate']),Qt.DateFormat.ISODate)
-                    if not date.isValid(): # ty:ignore[no-matching-overload]
+                    if not date.isValid():
                         date = QDate.currentDate()
                     if 'roasttime' in profile:
                         try:
                             time = QTime.fromString(decodeLocalStrict(profile['roasttime']))
-                            if not time.isValid(): # ty:ignore[no-matching-overload]
+                            if not time.isValid():
                                 time = QTime().currentTime()
                             self.qmc.roastdate = QDateTime(date,time)
                         except Exception: # pylint: disable=broad-except
@@ -15889,7 +16145,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.scheduleDate = None
             if 'roastbatchnr' in profile:
                 try:
-                    self.qmc.roastbatchnr = int(profile['roastbatchnr'])
+                    self.qmc.roastbatchnr = profile['roastbatchnr']
                 except Exception: # pylint: disable=broad-except
                     pass
                 try:
@@ -15897,7 +16153,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 except Exception: # pylint: disable=broad-except
                     pass
                 try:
-                    self.qmc.roastbatchpos = int(profile['roastbatchpos'])
+                    self.qmc.roastbatchpos = max(0, profile['roastbatchpos'])
                 except Exception: # pylint: disable=broad-except
                     pass
             self.qmc.specialevents = profile.get('specialevents', [])
@@ -15909,10 +16165,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.qmc.specialeventsStrings = []
             self.consolidateSpecialEvents() # we ensure that all 4 lists holding the special events are of equal length
 
-            if 'default_etypes_set' in profile:
+            if 'default_etypes_set' in profile and len(profile['default_etypes_set']) == 5:
                 self.qmc.default_etypes_set = profile['default_etypes_set']
             if 'etypes' in profile:
                 self.qmc.etypes = profile_etypes
+            if 'eventsliderunits' in profile:
+                self.eventsliderunits = [decodeLocalStrict(u) for u in profile['eventsliderunits']]
 
             if updateRender:
                 # etypes might have been changed thus we need to update the slider labels
@@ -15963,7 +16221,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extraNoneTempHint1 = profile.get('extraNoneTempHint1', [])[:self.nLCDS]
             self.qmc.extraNoneTempHint2 = profile.get('extraNoneTempHint2', [])[:self.nLCDS]
 
-            m = str(profile['mode']) if 'mode' in profile else self.qmc.mode
+            m = profile.get('mode', self.qmc.mode)
             if 'ambientTemp' in profile:
                 self.qmc.ambientTemp = profile['ambientTemp']
             self.qmc.greens_temp = profile.get('greens_temp', 0.0)
@@ -16017,13 +16275,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             elif self.qmc.loadaxisfromprofile:
                 # only if the temperature mode of the profile equals to our current mode, and loadfromprofile is ticked, we respect the temp/RoR axis limits
                 if 'zmax' in profile:
-                    self.qmc.zlimit = min(int(profile['zmax']),self.qmc.zlimit_max)
+                    self.qmc.zlimit = min(profile['zmax'], self.qmc.zlimit_max)
                 if 'zmin' in profile:
-                    self.qmc.zlimit_min = max(min(int(profile['zmin']),self.qmc.zlimit),self.qmc.zlimit_min_max)
+                    self.qmc.zlimit_min = max(min(profile['zmin'], self.qmc.zlimit), self.qmc.zlimit_min_max)
                 if 'ymax' in profile:
-                    self.qmc.ylimit = min(int(profile['ymax']),self.qmc.ylimit_max)
+                    self.qmc.ylimit = max(min(profile['ymax'],self.qmc.ylimit_max), self.qmc.ylimit_min_max)
                 if 'ymin' in profile:
-                    self.qmc.ylimit_min = max(min(int(profile['ymin']),self.qmc.ylimit),self.qmc.ylimit_min_max)
+                    self.qmc.ylimit_min = max(min(profile['ymin'], self.qmc.ylimit), self.qmc.ylimit_min_max)
             if not self.qmc.locktimex and self.qmc.loadaxisfromprofile:
                 # otherwise don't let the users y/z min/max axis limits be overwritten by loading a profile
                 if 'xmin' in profile:
@@ -16042,7 +16300,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             # only load annotations position if the temperature mode did not change
             if 'anno_positions' in profile and self.qmc.mode == m:
-                self.qmc.setAnnoPositions(profile['anno_positions'])
+                self.qmc.setAnnoPositions(profile['anno_positions']) # zuban:ignore[arg-type]
             else:
                 self.qmc.l_annotations_pos_dict = {}
             if 'flag_positions' in profile and self.qmc.mode == m:
@@ -16069,12 +16327,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 #                self.ser.externalprogram = decodeLocal(profile["externalprogram"])
 #            if "externaloutprogram" in profile:
 #                self.ser.externaloutprogram = decodeLocal(profile["externaloutprogram"])
-            if 'samplinginterval' in profile:
+            if 'samplinginterval' in profile and profile['samplinginterval'] > 0:
                 # derive self.qmc.deltaBTsamples from self.qmc.deltaBTspan and the sampling interval of the profile
                 self.qmc.profile_sampling_interval = profile['samplinginterval']
             elif len(self.qmc.timex)>2:
-                self.qmc.profile_sampling_interval = (self.qmc.timex[-1] - self.qmc.timex[0])/(len(self.qmc.timex) -1)
+                self.qmc.profile_sampling_interval = max(0.1, (self.qmc.timex[-1] - self.qmc.timex[0])/(len(self.qmc.timex) -1))
             self.qmc.updateDeltaSamples()
+
             # Ramp/Soak Profiles
             if self.pidcontrol.loadRampSoakFromProfile and filename is not None:
                 self.loadRampSoakFromProfile(filename,profile)
@@ -16087,7 +16346,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             if 'timeindex' in profile:
                 # ensure that no timeindex points outside of timex
-                self.qmc.timeindex = [max(0,min(v,data_len-1)) if i>0 else max(-1,min(v,data_len-1)) for i,v in enumerate(profile['timeindex'])]
+                timeindex_len = len(self.qmc.timeindex)
+                self.qmc.timeindex = [max(0,min(v,data_len-1)) if i>0 else max(-1,min(v,data_len-1)) for i,v in enumerate(profile['timeindex'][:timeindex_len])]
+                self.qmc.timeindex = self.qmc.timeindex + [0]*(max(0, timeindex_len - len(self.qmc.timeindex))) # ensure correct len
+
+                # disable out-of-order event indices from timeindex by setting them to zero
+                def remove_invalid_indices(l:list[int]) -> list[int]:
+                    prev_max_idx:int = -1
+                    res:list[int] = []
+                    for e in l:
+                        res.append(e if e == 0 or e >= prev_max_idx else 0)
+                        prev_max_idx = max(e, prev_max_idx)
+                    return res
+                self.qmc.timeindex = remove_invalid_indices(self.qmc.timeindex)
 
                 if self.qmc.locktimex:
                     if self.qmc.timeindex[0] != -1:
@@ -16102,14 +16373,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if self.qmc.phasesbuttonflag:
                 # adjust phases by DryEnd and FCs events
                 if self.qmc.timeindex[1]:
-                    self.qmc.phases[1] = int(round(self.qmc.temp2[self.qmc.timeindex[1]]))
+                    self.qmc.phases[1] = round(self.qmc.temp2[self.qmc.timeindex[1]])
                 if self.qmc.timeindex[2]:
-                    self.qmc.phases[2] = int(round(self.qmc.temp2[self.qmc.timeindex[2]]))
+                    self.qmc.phases[2] = round(self.qmc.temp2[self.qmc.timeindex[2]])
             # ensure that timeindex has the proper length
             self.qmc.timeindex = self.qmc.timeindex + [0 for _ in range(8-len(self.qmc.timeindex))]
+
             # reset linecount caches
             self.qmc.resetlinecountcaches()
             # try to reload background profile
+            org_background_path = self.qmc.backgroundpath
             if (not quiet) and 'backgroundpath' in profile and decodeLocal(profile['backgroundpath']) != '':
                 self.qmc.backgroundpath = decodeLocalStrict(profile['backgroundpath'])
                 if os.path.isfile(self.qmc.backgroundpath):
@@ -16138,6 +16411,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.deleteBackground() # delete a loaded background if any
                 else:
                     self.deleteBackground() # delete a loaded background if any
+            if org_background_path == self.qmc.backgroundpath:
+                # if background did not change (which triggers a dashboard update, we have to do it here
+                self.dashboard.update_dashboard()
             self.autoAdjustAxis()
             if 'devices' in profile:
                 self.qmc.profile_meter = decodeLocalStrict(profile['devices'][0], 'Unknown')
@@ -16149,8 +16425,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             # we don't report errors on settingsLoad
-            _, _, exc_tb = sys.exc_info()
-            QMessageBox.information(self, QApplication.translate('Error Message', 'Exception:') + ' setProfile()',str(ex) + '@line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            _, _, exc_tb = sys.exc_info()
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Exception:') + ' setProfile()',str(ex) + '@line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
             return False
 
     def profileQuality(self, profileMode:str = '',checkDebugLevel:bool = False) -> str:
@@ -16176,7 +16452,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                 # Count the number of decimal places in a float
                 def ndec(num:float) -> int:
-                    return len(re.sub(r'(?:[{0}]+$)', '', str(num)).split('.')[1])
+                    try:
+                        return len(re.sub(r'(?:[{0}]+$)', '', str(num)).split('.')[1])
+                    except Exception: # pylint: disable=broad-except
+                        return 0
 
                 # Total number of samples
                 totalSamples = len(self.qmc.timex)
@@ -16285,7 +16564,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 output = 'Metrics not available: profile is zero length.'
 
             # Find some BBP data
-            if ( len(self.qmc.timeindex)>0 and self.qmc.timeindex[0]>-1 and len(self.qmc.timex)>self.qmc.timeindex[0] and
+            if (len(self.qmc.timeindex) > 0 and -1 < self.qmc.timeindex[0] < len(self.qmc.timex) and
                     ( self.qmc.timex[self.qmc.timeindex[0]] > 0 ) and ( self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[0] >= 60 ) ):  #greater than 1 minute
                 try:
                     # fake the events
@@ -16339,53 +16618,61 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.bbp_dropevents = []
         self.bbp_drop_to_end = 0
 
+        # clear bbpPrevRoast
+        self.qmc.bbpPrevRoast = {}
+
 
     #TODO Decide where else to display BBP metrics # pylint: disable=fixme
     # bbpCache holds data from the previous roast.  Set in cacheforBbp() which is called from OffRecorder()
-    # Needs to be called from somewhere betw CHARGE and OFF
-    def calcBBPMetrics(self,checkCache:bool=False) -> None:
+    # At CHARGE+5 the bbpCache data is copied to bbpPrevRoast
+    def calcBBPMetrics(self) -> None:
         try:
             #TODO revisit these preset times  # pylint: disable=fixme
             maxAllowedTime_fromPrevEnd_toStart = 60 #seconds, max gap time between roast recordings
             minBbpTime = 90 #seconds, the minimum amount of time recorded in the current roast before CHARGE
             # is there data from a prev roast?
-            if (self.qmc.bbpCache and checkCache and
-                    'end_roastepoch_msec' in self.qmc.bbpCache and
-                    'drop_to_end' in self.qmc.bbpCache and
-                    'drop_bt' in self.qmc.bbpCache and
-                    'drop_et' in self.qmc.bbpCache and
-                    'end_events' in self.qmc.bbpCache and
-                    'drop_events' in self.qmc.bbpCache and
-                    'drop_to_end' in self.qmc.bbpCache):
-                #_log.debug('bbpCache exists')
-                bbpGap = self.qmc.roastepoch - (self.qmc.bbpCache['end_roastepoch_msec']/1000)
-                # did the prev roast end shortly before this roast began?  If not clear bbpCache
+            if (self.qmc.bbpPrevRoast and
+                    'end_roastepoch_msec' in self.qmc.bbpPrevRoast and
+                    'drop_to_end' in self.qmc.bbpPrevRoast and
+                    'drop_bt' in self.qmc.bbpPrevRoast and
+                    'drop_et' in self.qmc.bbpPrevRoast and
+                    'end_events' in self.qmc.bbpPrevRoast and
+                    'drop_events' in self.qmc.bbpPrevRoast and
+                    'drop_to_end' in self.qmc.bbpPrevRoast):
+                bbpGap = self.qmc.roastepoch - (self.qmc.bbpPrevRoast['end_roastepoch_msec']/1000)
+                # did the prev roast end shortly before this roast began?  If not clear qmc.bbpPrevRoast
                 if bbpGap < maxAllowedTime_fromPrevEnd_toStart:
-                    self.bbp_time_added_from_prev = bbpGap + self.qmc.bbpCache['drop_to_end']
+                    self.bbp_time_added_from_prev = bbpGap + self.qmc.bbpPrevRoast['drop_to_end']
                     self.bbp_begin = 'DROP'
-                    self.bbp_dropbt = self.qmc.bbpCache['drop_bt']
-                    self.bbp_dropet = self.qmc.bbpCache['drop_et']
-                    self.bbp_endroast_epoch_msec = self.qmc.bbpCache['end_roastepoch_msec']
-                    self.bbp_endevents = self.qmc.bbpCache['end_events']
-                    self.bbp_dropevents = self.qmc.bbpCache['drop_events']
-                    self.bbp_drop_to_end = self.qmc.bbpCache['drop_to_end']
+                    self.bbp_dropbt = self.qmc.bbpPrevRoast['drop_bt']
+                    self.bbp_dropet = self.qmc.bbpPrevRoast['drop_et']
+                    self.bbp_endroast_epoch_msec = self.qmc.bbpPrevRoast['end_roastepoch_msec']
+                    self.bbp_endevents = self.qmc.bbpPrevRoast['end_events']
+                    self.bbp_dropevents = self.qmc.bbpPrevRoast['drop_events']
+                    self.bbp_drop_to_end = self.qmc.bbpPrevRoast['drop_to_end']
                 else:
-                    self.qmc.bbpCache = {}  # make empty to use as easy test later, "if self.qmc.bbpCache:"
-                    _log.debug('clearing bbpCache')
+                    self.qmc.bbpPrevRoast = {}  # make empty to use as easy test later, "if self.qmc.bbpPrevRoast:"
+
             # now calculate all the bbp data
             # does the current profile have the minimum time for bbp?
-            if (len(self.qmc.timeindex) > 0 and len(self.qmc.timex) > self.qmc.timeindex[0] > -1 and (self.qmc.timex[self.qmc.timeindex[0]] > 0) and
-                (self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[0] >= minBbpTime)):
+            if (len(self.qmc.timeindex) > 0 and
+                len(self.qmc.timex) > self.qmc.timeindex[0] > -1 and
+                (self.qmc.timex[self.qmc.timeindex[0]] > 0)):
+
+                # calculate the total BBP time
                 self.bbp_total_time = self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[0] + self.bbp_time_added_from_prev
-                # fake the events to use with findTPint
-                bbp_timeindex = [0, 0, self.qmc.timeindex[0], 0, 0, 0, self.qmc.timeindex[0], 0]
-                bbp_tpidx = findTPint(bbp_timeindex, self.qmc.timex, self.qmc.temp2)
-                if bbp_tpidx > 0:
-                    self.bbp_bottom_temp = self.qmc.temp2[bbp_tpidx]
-                    self.bbp_begin_to_bottom_time = self.qmc.timex[bbp_tpidx] - self.qmc.timex[0] + self.bbp_time_added_from_prev
-                    self.bbp_bottom_to_charge_time = self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[bbp_tpidx]
-                    self.bbp_begin_to_bottom_ror = 60 * (self.bbp_bottom_temp - self.qmc.temp2[0]) / (self.qmc.timex[bbp_tpidx] - self.qmc.timex[0] + self.bbp_time_added_from_prev)
-                    self.bbp_bottom_to_charge_ror = 60 * (self.qmc.temp2[self.qmc.timeindex[0]] - self.bbp_bottom_temp) / (self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[bbp_tpidx])
+
+                # calculate current roast metrics
+                if self.bbp_total_time >= minBbpTime:
+                    # fake the events to use with findTPint
+                    bbp_timeindex = [0, 0, self.qmc.timeindex[0], 0, 0, 0, self.qmc.timeindex[0], 0]
+                    bbp_tpidx = findTPint(bbp_timeindex, self.qmc.timex, self.qmc.temp2)
+                    if bbp_tpidx > 0:
+                        self.bbp_bottom_temp = self.qmc.temp2[bbp_tpidx]
+                        self.bbp_begin_to_bottom_time = self.qmc.timex[bbp_tpidx] - self.qmc.timex[0] + self.bbp_time_added_from_prev
+                        self.bbp_bottom_to_charge_time = self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[bbp_tpidx]
+                        self.bbp_begin_to_bottom_ror = 60 * (self.bbp_bottom_temp - self.qmc.temp2[0]) / (self.qmc.timex[bbp_tpidx] - self.qmc.timex[0] + self.bbp_time_added_from_prev)
+                        self.bbp_bottom_to_charge_ror = 60 * (self.qmc.temp2[self.qmc.timeindex[0]] - self.bbp_bottom_temp) / (self.qmc.timex[self.qmc.timeindex[0]] - self.qmc.timex[bbp_tpidx])
             #TODO now deal with the special events from the previous roast  # pylint: disable=fixme
 
         except Exception as e: # pylint: disable=broad-except
@@ -16403,8 +16690,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         DRY_time_idx = None
         TP_index = 0
         try:
+            ######### CHARGE #########
             if self.qmc.timeindex[0] != -1:
-                start = self.qmc.timex[self.qmc.timeindex[0]]
+                start = self.qmc.timex[self.qmc.timeindex[0]] # start of roast (CHARGE)
+                computedProfile['CHARGE_time'] = float2float(start) # seconds after recording started
                 computedProfile['CHARGE_ET'] = float2float(self.qmc.temp1[self.qmc.timeindex[0]])
                 computedProfile['CHARGE_BT'] = float2float(self.qmc.temp2[self.qmc.timeindex[0]])
             else:
@@ -16510,15 +16799,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         ######### ETBTarea #########
         try:
             ts,tse,tsb,_ = self.ts(self.qmc.timeindex[0],self.qmc.timeindex[6])
-            computedProfile['total_ts'] = int(round(ts,0))
-            computedProfile['total_ts_ET'] = int(round(tse,0))
-            computedProfile['total_ts_BT'] = int(round(tsb,0))
+            computedProfile['total_ts'] = round(ts,0)
+            computedProfile['total_ts_ET'] = round(tse,0)
+            computedProfile['total_ts_BT'] = round(tsb,0)
         except Exception: # pylint: disable=broad-except
             pass
         ######### AUC area #########
         try:
             _,_,tsb,_ = self.ts()
-            computedProfile['AUC'] = int(round(tsb,0))
+            computedProfile['AUC'] = round(tsb,0)
             computedProfile['AUCbegin'] = ''
             computedProfile['AUCbase'] = float2float(self.qmc.AUCbase,0)
             computedProfile['AUCfromeventflag'] = int(self.qmc.AUCbaseFlag)
@@ -16542,17 +16831,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _log.exception(e)
         try:
             _,_,ts1b,_ = self.ts(self.qmc.timeindex[0],DRY_time_idx)
-            computedProfile['dry_phase_AUC'] = int(round(ts1b,0))
+            computedProfile['dry_phase_AUC'] = round(ts1b,0)
         except Exception: # pylint: disable=broad-except
             pass
         try:
             _,_,ts2b,_ = self.ts(DRY_time_idx,self.qmc.timeindex[2])
-            computedProfile['mid_phase_AUC'] = int(round(ts2b,0))
+            computedProfile['mid_phase_AUC'] = round(ts2b,0)
         except Exception: # pylint: disable=broad-except
             pass
         try:
             _,_,ts3b,_ = self.ts(self.qmc.timeindex[2],self.qmc.timeindex[6])
-            computedProfile['finish_phase_AUC'] = int(round(ts3b,0))
+            computedProfile['finish_phase_AUC'] = round(ts3b,0)
         except Exception: # pylint: disable=broad-except
             pass
         ######### Weight, Volume, Defects, Loss, Gain, Density #########
@@ -16597,8 +16886,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 roasted_defects_weight = float2float(convertWeight(self.qmc.roasted_defects_weight, weight_units.index(self.qmc.weight[2]),0),1) # in g
             computedProfile['roast_defects_weight'] = roasted_defects_weight
             if weightin != 0.0:
-                res_weight = (weightin - self.qmc.roasted_defects_weight if weightout == 0 else weightout - self.qmc.roasted_defects_weight)
-                computedProfile['total_yield'] = float2float(convertWeight(res_weight,weight_units.index(self.qmc.weight[2]),0),1) # in g
+                # weightin/weightout in g
+                defects_weight = convertWeight(self.qmc.roasted_defects_weight, weight_units.index(self.qmc.weight[2]),0) # in g
+                res_weight = (weightin - defects_weight if weightout == 0 else weightout - defects_weight) # in g
+                computedProfile['total_yield'] = float2float(res_weight,1) # in g
                 total_loss = self.weight_loss(weightin,res_weight)
                 if total_loss:
                     computedProfile['total_loss'] = float2float(total_loss, self.percent_decimals)
@@ -16704,21 +16995,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         ######### RETURN #########
         return computedProfile
 
-    #used by filesave()
+    #used by filesave(), automaticsave() and roast:getRoast()
     #wrap values in unicode(.) if and only if those are of type string
-    def getProfile(self) -> 'ProfileData':
+    # if 'copy' is set a fresh roastUUID is generated
+    # if 'generate_hash' is set the 'plus_sync_record_hash' and the 'hash' over the profile is set
+    #    not that calling getProfile with generate_hash=True from roast:getRoast() generates a non-terminating loop and has to be prevented
+    #    thus this flag should only be set on generating profile data for saving into a file (by filesave() and automaticsave()), but not for internal use!
+    def getProfile(self, copy:bool = False, generate_hash:bool = False) -> 'ProfileData':
         try:
             profile = ProfileData()
             profile['recording_version'] = self.recording_version
             profile['recording_revision'] = self.recording_revision
             profile['recording_build'] = self.recording_build
-            profile['version'] = str(__version__)
-            profile['revision'] = str(__revision__)
-            profile['build'] = str(__build__)
+            profile['version'] = __version__
+            profile['revision'] = __revision__
+            profile['build'] = __build__
+            profile['signature'] = __signature__
             os_name,os_version,os_arch = self.get_os()
             profile['artisan_os'] = os_name
             profile['artisan_os_version'] = os_version
             profile['artisan_os_arch'] = os_arch
+            #
             profile['mode'] = self.qmc.mode
             profile['viewerMode'] = self.app.artisanviewerMode
             profile['timeindex'] = self.qmc.timeindex
@@ -16750,6 +17047,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             profile['beans'] = encodeLocalStrict(self.qmc.beans)
             profile['weight'] = [self.qmc.weight[0],self.qmc.weight[1],encodeLocalStrict(self.qmc.weight[2], 'g')]
+            profile['end_weight_est'] = self.qmc.end_weight_est
             profile['defects_weight'] = self.qmc.roasted_defects_weight
             profile['volume'] = [self.qmc.volume[0],self.qmc.volume[1],encodeLocalStrict(self.qmc.volume[2], 'l')]
             profile['density'] = [self.qmc.density[0],encodeLocalStrict(self.qmc.density[1], 'g'),self.qmc.density[2],encodeLocalStrict(self.qmc.density[3], 'l')]
@@ -16774,8 +17072,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             profile['whole_color'] = float2float(self.qmc.whole_color)
             profile['ground_color'] = float2float(self.qmc.ground_color)
             profile['color_system'] = self.qmc.color_systems[self.qmc.color_system_idx]
-            profile['volumeCalcWeightIn'] = str(self.qmc.volumeCalcWeightInStr)
-            profile['volumeCalcWeightOut'] = str(self.qmc.volumeCalcWeightOutStr)
+            profile['volumeCalcWeightIn'] = self.qmc.volumeCalcWeightInStr
+            profile['volumeCalcWeightOut'] = self.qmc.volumeCalcWeightOutStr
             # write roastdate that respects locale and potential cannot be read in under a different locale (just for compatibility to older versions)
             try:
                 profile['roastdate'] = encodeLocalStrict(self.qmc.roastdate.date().toString())
@@ -16789,17 +17087,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             # write roast time
             try:
                 profile['roasttime'] = encodeLocalStrict(self.qmc.roastdate.time().toString())
-                profile['roastepoch'] = int(self.qmc.roastdate.toSecsSinceEpoch())
+                profile['roastepoch'] = self.qmc.roastdate.toSecsSinceEpoch()
                 profile['roasttzoffset'] = self.qmc.roasttzoffset
             except Exception: # pylint: disable=broad-except
                 pass
             profile['roastbatchnr'] = self.qmc.roastbatchnr
             profile['roastbatchprefix'] = encodeLocalStrict(self.qmc.roastbatchprefix)
             profile['roastbatchpos'] = self.qmc.roastbatchpos
-            if self.qmc.roastUUID is None:
+            if copy:
+                # if the copy flag is set, we generate a new roastUUID
                 import uuid
-                self.qmc.roastUUID = uuid.uuid4().hex # generate UUID
-            profile['roastUUID'] = self.qmc.roastUUID
+                profile['roastUUID'] = uuid.uuid4().hex # generate UUID
+            else:
+                if self.qmc.roastUUID is None:
+                    import uuid
+                    self.qmc.roastUUID = uuid.uuid4().hex # generate UUID
+                profile['roastUUID'] = self.qmc.roastUUID
             if self.qmc.scheduleID is not None:
                 profile['scheduleID'] = self.qmc.scheduleID
             if self.qmc.scheduleDate is not None:
@@ -16815,16 +17118,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             profile['default_etypes'] = [item == self.qmc.etypesdefault[i] for i, item in enumerate(self.qmc.etypes)]
             profile['default_etypes_set'] = self.qmc.default_etypes_set
             profile['etypes'] = [encodeLocalStrict(et) for et in self.qmc.etypes[:]]
+            profile['eventsliderunits'] = [encodeLocalStrict(esu) for esu in self.eventsliderunits[:]]
             profile['roastingnotes'] = encodeLocalStrict(self.qmc.roastingnotes)
             profile['cuppingnotes'] = encodeLocalStrict(self.qmc.cuppingnotes)
             profile['timex'] = [float2float(x,10) for x in self.qmc.timex]
             profile['temp1'] = [float2float(x,8) for x in self.qmc.temp1]
             profile['temp2'] = [float2float(x,8) for x in self.qmc.temp2]
             profile['phases'] = self.qmc.phases
-            profile['zmax'] = int(self.qmc.zlimit)
-            profile['zmin'] = int(self.qmc.zlimit_min)
-            profile['ymax'] = int(self.qmc.ylimit)
-            profile['ymin'] = int(self.qmc.ylimit_min)
+            profile['zmax'] = self.qmc.zlimit
+            profile['zmin'] = self.qmc.zlimit_min
+            profile['ymax'] = self.qmc.ylimit
+            profile['ymin'] = self.qmc.ylimit_min
             profile['xmin'] = float(self.qmc.startofx)
             profile['xmax'] = float(self.qmc.endofx)
             profile['ambientTemp'] = self.qmc.ambientTemp
@@ -16833,6 +17137,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             profile['moisture_greens'] = self.qmc.moisture_greens
             profile['greens_temp'] = self.qmc.greens_temp
             profile['moisture_roasted'] = self.qmc.moisture_roasted
+            self.ensureCorrectExtraDeviceListLength() # make sure that all extra device structures have consistent length
             profile['extradevices'] = self.qmc.extradevices
             profile['extraname1'] = [encodeLocalStrict(n, 'Extra 1') for n in self.qmc.extraname1]
             profile['extraname2'] = [encodeLocalStrict(n, 'Extra 2') for n in self.qmc.extraname2]
@@ -16916,7 +17221,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             try:
                 ds = list(self.qmc.extradevices)
                 ds.insert(0,self.qmc.device)
-                profile['devices'] = [('PID' if d==0 else self.qmc.devices[d-1]) for d in ds]
+                profile['devices'] = [('PID' if d<=0 else (get_device_name(DEVICE_ID_VIRTUAL) if d > DEVICE_ID_MAX else get_device_name(d))) for d in ds]
             except Exception: # pylint: disable=broad-except
                 pass
             profile['elevation'] = self.qmc.elevation
@@ -16940,7 +17245,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 profile['ratingunits'] = self.qmc.ratingunits
                 profile['sourcetypes'] = self.qmc.sourcetypes
                 profile['load_etypes'] = self.qmc.load_etypes
-                profile['presssure_percents'] = self.qmc.presssure_percents
+                profile['pressure_percents'] = self.qmc.pressure_percents
                 profile['loadevent_zeropcts'] = self.qmc.loadevent_zeropcts
                 profile['loadevent_hundpcts'] = self.qmc.loadevent_hundpcts
                 profile['meterlabels'] = self.qmc.meterlabels
@@ -16979,6 +17284,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 _, _, exc_tb = sys.exc_info()
                 self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' getProfile(): {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
+            if generate_hash:
+                # set sync_record_hash if any
+                sync_record_hash = plus_controller.updateSyncRecordHashAndSync()
+                if sync_record_hash is not None:
+                    # we add the hash over the sync record to be able to detect offline changes
+                    srh = encodeLocal(sync_record_hash)
+                    if srh is not None:
+                        profile['plus_sync_record_hash'] = srh
+
+                # add hash
+                import hashlib
+                profile['hash'] = hashlib.sha256(json.dumps(rec_int_to_float(profile), sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode()).hexdigest()
 
             return profile
         except Exception as ex: # pylint: disable=broad-except
@@ -17011,7 +17328,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if not filename:
                 path = QDir()
                 path.setPath(self.getDefaultPath())
-                if self.qmc.batchcounter > -1 and self.qmc.roastbatchnr > 0 and self.qmc.autosaveprefix == '':
+                if self.qmc.roastbatchnr > 0 and self.qmc.roastbatchprefix != '' and self.qmc.autosaveprefix == '':
+                    # we are saving a file which already has batch prefix and counter assigned, we keep that as default prefix
+                    prefix = self.qmc.roastbatchprefix + str(self.qmc.roastbatchnr)
+                elif self.qmc.batchcounter > -1 and self.qmc.roastbatchnr > 0 and self.qmc.autosaveprefix == '':
                     prefix = self.qmc.batchprefix + str(self.qmc.roastbatchnr)
                 elif self.qmc.roastbatchprefix != '' and self.qmc.autosaveprefix == '':
                     prefix = self.qmc.roastbatchprefix
@@ -17021,19 +17341,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Save Profile'), path=fname)
             if filename:
                 #write
-                pf = self.getProfile()
+                pf = self.getProfile(copy, generate_hash=True)
+                # pf should not be modified before saving anymore this would break its hash
                 if pf:
-                    # if the copy flag is set, we generate a new roastUUID
-                    if copy:
-                        import uuid
-                        pf['roastUUID'] = uuid.uuid4().hex # generate UUID
-
-                    sync_record_hash = plus.controller.updateSyncRecordHashAndSync()
-                    if sync_record_hash is not None:
-                        # we add the hash over the sync record to be able to detect offline changes
-                        srh = encodeLocal(sync_record_hash)
-                        if srh is not None:
-                            pf['plus_sync_record_hash'] = srh
 
                     # we save the file and set the filename
                     self.plusAddPath(cast(dict[str,Any], pf), filename)
@@ -17046,7 +17356,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.fileCleanSignal.emit()
 
                     # update plus data set modification date
-                    self.qmc.plus_file_last_modified = plus.util.getModificationDate(filename)
+                    self.qmc.plus_file_last_modified = plus_util.getModificationDate(filename)
 
                     if self.qmc.autosaveimage and not self.qmc.flagon:
                         #
@@ -17090,29 +17400,40 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileExportExcel(self, _:bool = False) -> None:
-        self.fileExport(QApplication.translate('Message', 'Export Excel'),'*.xlsx',self.exportExcel)
+        self.fileExport(QApplication.translate('Message', 'Export {}').format('Excel'),'*.xlsx',self.exportExcel)
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileExportCSV(self, _:bool = False) -> None:
-        self.fileExport(QApplication.translate('Message', 'Export CSV'),'*.csv',self.exportCSV)
+        self.fileExport(QApplication.translate('Message', 'Export {}').format('CSV'),'*.csv',self.exportCSV)
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileExportJSON(self, _:bool = False) -> None:
-        self.fileExport(QApplication.translate('Message', 'Export JSON'),'*.json',self.exportJSON)
+        self.fileExport(QApplication.translate('Message', 'Export {}').format('JSON'),'*.json',self.exportJSON)
 
     @pyqtSlot()
     @pyqtSlot(bool)
-    def fileExportRoastLogger(self, _:bool = False) -> None:
-        self.fileExport(QApplication.translate('Message', 'Export RoastLogger'),'*.csv',self.exportRoastLogger)
+    def fileExportOrbiter(self, _:bool = False) -> None:
+        self.fileExport(QApplication.translate('Message', 'Export {}').format('Orbiter'),'*.rop.zip',self.exportOrbiterROP)
 
-    @pyqtSlot()
-    @pyqtSlot(bool)
-    def fileExportPilot(self, _:bool = False) -> None:
-        self.fileExport(QApplication.translate('Message', 'Export Probat Pilot'),'*.xml',self.exportPilot)
+#    @pyqtSlot()
+#    @pyqtSlot(bool)
+#    def fileExportRoastLogger(self, _:bool = False) -> None:
+#        self.fileExport(QApplication.translate('Message', 'Export RoastLogger'),'*.csv',self.exportRoastLogger)
+#
+#    @pyqtSlot()
+#    @pyqtSlot(bool)
+#    def fileExportPilot(self, _:bool = False) -> None:
+#        self.fileExport(QApplication.translate('Message', 'Export Probat Pilot'),'*.xml',self.exportPilot)
 
 #--
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def convertFromAillio(self, _:bool = False) -> None:
+        from artisanlib.aillio_r1 import extractProfileAillioCSV
+        self.fileConvertFrom('*.csv', extractProfileAillioCSV)
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -17140,6 +17461,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     @pyqtSlot()
     @pyqtSlot(bool)
+    def convertFromKaleido(self, _:bool = False) -> None:
+        from artisanlib.kaleido import extractProfileKaleidoCSV
+        self.fileConvertFrom('*.csv', extractProfileKaleidoCSV)
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
     def convertFromLoring(self, _:bool = False) -> None:
         from artisanlib.loring import extractProfileLoringCSV
         self.fileConvertFrom('*.csv', extractProfileLoringCSV)
@@ -17152,6 +17479,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     @pyqtSlot()
     @pyqtSlot(bool)
+    def convertFromOrbiter(self, _:bool = False) -> None:
+        from artisanlib.orbiter import extractProfileOrbiterROP
+        self.fileConvertFrom('(*.rop *.zip)', extractProfileOrbiterROP)
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
     def convertFromROEST(self, _:bool = False) -> None:
         from artisanlib.roest import extractProfileRoestCSV
         self.fileConvertFrom('*.csv', extractProfileRoestCSV)
@@ -17161,6 +17494,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def convertFromRubase(self, _:bool = False) -> None:
         from artisanlib.rubasse import extractProfileRubasseCSV
         self.fileConvertFrom('*.csv', extractProfileRubasseCSV)
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def convertFromRoastPath(self, _:bool = False) -> None:
+        from artisanlib.roastpath import extractProfileRoastPath
+        self.fileConvertFrom('*.xlsx', extractProfileRoastPath)
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -17191,12 +17530,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 progress.show()
                 i = 1
                 flag_temp = self.qmc.roastpropertiesflag
+                os_name,os_version,os_arch = self.get_os()
                 for f in files:
                     try:
                         progress.setValue(i)
                         QApplication.processEvents()
-                        fname = str(QFileInfo(f).fileName())
-                        fconv = str(QDir(outdir).filePath(f'{fname}.alog'))
+                        fname = QFileInfo(f).fileName()
+                        fconv = QDir(outdir).filePath(f'{fname}.alog')
                         if not os.path.exists(fconv):
                             self.qmc.reset(redraw=False,soundOn=False)
                             pd = extractor(f,
@@ -17206,11 +17546,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     self.qmc.eventsExternal2InternalValue)
                             if pd is not None:
                                 self.plusAddPath(cast(dict[str,Any], pd), fconv)
+                                # add creator information
+                                pd['version'] = __version__
+                                pd['revision'] = __revision__
+                                pd['build'] = __build__
+                                pd['signature'] = __signature__
+                                pd['artisan_os'] = os_name
+                                pd['artisan_os_version'] = os_version
+                                pd['artisan_os_arch'] = os_arch
+                                # serialize to file
                                 serialize(fconv, cast(dict[str,Any], pd))
                             else:
-                                self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(ext)))
+                                self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + ext))
                         else:
-                            self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(ext)))
+                            self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + ext))
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
                     i += 1
@@ -17242,18 +17591,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     try:
                         progress.setValue(i)
                         QApplication.processEvents()
-                        fname = str(QFileInfo(f).fileName())
-                        fconv = str(QDir(outdir).filePath(f'{fname}{ext}'))
+                        fname = QFileInfo(f).fileName()
+                        fconv = QDir(outdir).filePath(f'{fname}{ext}')
                         if not os.path.exists(fconv):
                             self.qmc.reset(redraw=False,soundOn=False)
                             profile = deserialize(f)
                             self.plusAddPath(profile, f)
-                            pd = cast('ProfileData', profile)
-                            self.setProfile(f,pd,quiet=True)
-                            self.qmc.redraw() # we need to redraw to ensure populated delta lines
-                            dumper(fconv)
+                            res = self.setProfileDict(f,profile,quiet=True)
+                            if res:
+                                self.qmc.redraw() # we need to redraw to ensure populated delta lines
+                                dumper(fconv)
                         else:
-                            self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(ext)))
+                            self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + ext))
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
                     i += 1
@@ -17283,13 +17632,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     @pyqtSlot()
     @pyqtSlot(bool)
-    def fileConvertRoastLogger(self, _:bool = False) -> None:
-        self.fileConvert('.csv',self.exportRoastLogger)
+    def fileConvertOrbiter(self, _:bool = False) -> None:
+        self.fileConvert('.zip',self.exportOrbiterROP)
 
-    @pyqtSlot()
-    @pyqtSlot(bool)
-    def fileConvertPilot(self, _:bool = False) -> None:
-        self.fileConvert('.xml',self.exportPilot)
+#    @pyqtSlot()
+#    @pyqtSlot(bool)
+#    def fileConvertRoastLogger(self, _:bool = False) -> None:
+#        self.fileConvert('.csv',self.exportRoastLogger)
+#
+#    @pyqtSlot()
+#    @pyqtSlot(bool)
+#    def fileConvertPilot(self, _:bool = False) -> None:
+#        self.fileConvert('.xml',self.exportPilot)
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -17322,26 +17676,26 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     try:
                         progress.setValue(i)
                         QApplication.processEvents()
-                        fname = str(QFileInfo(f).fileName())
-                        fconv = str(QDir(outdir).filePath(fname + str(fileext)))
+                        fname = QFileInfo(f).fileName()
+                        fconv = QDir(outdir).filePath(fname + str(fileext))
                         if not os.path.exists(fconv):
                             self.qmc.reset(redraw=False,soundOn=False)
                             profile = deserialize(f)
                             self.plusAddPath(profile, f)
-                            pd = cast('ProfileData', profile)
-                            self.setProfile(f,pd,quiet=False)
-                            self.qmc.redraw()
-                            image = self.qmc.canvas.grab()
-                            if filetype in {'JPEG', 'PNG'}:
-                                # transparences are not supported by those file types and are rendered in black by default.
-                                white_img = QPixmap(image.size()) # pyright:ignore[reportUnknownArgumentType]
-                                white_img.fill() # fills by default with Qt.GlobalColor.white
-                                painter = QPainter(white_img)
-                                painter.drawPixmap(0,0,image.width(),image.height(),image) # pyright:ignore[reportUnknownArgumentType]
-                                image = white_img
-                                painter.end()
-                                del painter
-                            image.save(fconv,filetype)
+                            res = self.setProfileDict(f,profile,quiet=True)
+                            if res:
+                                self.qmc.redraw()
+                                image = self.qmc.canvas.grab()
+                                if filetype in {'JPEG', 'PNG'}:
+                                    # transparences are not supported by those file types and are rendered in black by default.
+                                    white_img = QPixmap(image.size()) # pyright:ignore[reportUnknownArgumentType]
+                                    white_img.fill() # fills by default with Qt.GlobalColor.white
+                                    painter = QPainter(white_img)
+                                    painter.drawPixmap(0,0,image.width(),image.height(),image) # pyright:ignore[reportUnknownArgumentType]
+                                    image = white_img
+                                    painter.end()
+                                    del painter
+                                image.save(fconv,filetype)
                         else:
                             self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(fileext)))
                     except Exception as e: # pylint: disable=broad-except
@@ -17385,25 +17739,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 try:
                     progress.setValue(i)
                     QApplication.processEvents()
-                    fname = str(QFileInfo(f).fileName())
-                    fconv = str(QDir(outdir).filePath(fname + str(ext)))
+                    fname = QFileInfo(f).fileName()
+                    fconv = QDir(outdir).filePath(fname + ext)
                     if not os.path.exists(fconv):
                         self.qmc.reset(redraw=False,soundOn=False)
                         profile = deserialize(f)
                         self.plusAddPath(profile, f)
-                        pd = cast('ProfileData', profile)
-                        self.setProfile(f,pd,quiet=True)
-                        self.qmc.redraw()
-                        self.roastReport(pdf_filename=fconv, batch_process=True)
+                        res = self.setProfileDict(f,profile,quiet=True)
+                        if res:
+                            self.qmc.redraw()
+                            self.roastReport(pdf_filename=fconv)
                     else:
-                        self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(ext)))
+                        self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + ext))
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
                 i += 1
                 self.qmc.fileCleanSignal.emit()
                 self.qmc.reset(soundOn=False)
                 self.restoreExtradeviceSettings()
-            self.releaseQWebEngineView()
             if loaded_profile:
                 self.loadFile(loaded_profile, quiet=True)
             self.qmc.roastpropertiesflag = flag_temp
@@ -17427,18 +17780,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 try:
                     progress.setValue(i)
                     QApplication.processEvents()
-                    fname = str(QFileInfo(f).fileName())
-                    fconv = str(QDir(outdir).filePath(fname + str(ext)))
+                    fname = QFileInfo(f).fileName()
+                    fconv = QDir(outdir).filePath(fname + ext)
                     if not os.path.exists(fconv):
                         self.qmc.reset(redraw=False,soundOn=False)
                         profile = deserialize(f)
                         self.plusAddPath(profile, f)
-                        pd = cast('ProfileData',profile)
-                        self.setProfile(f,pd,quiet=True)
-                        self.qmc.redraw()
-                        self.qmc.fig.savefig(fconv,transparent=True,facecolor='none', edgecolor='none') # transparent=True is need to get the delta curves and legend drawn
+                        res = self.setProfileDict(f,profile,quiet=True)
+                        if res:
+                            self.qmc.redraw()
+                            self.qmc.fig.savefig(fconv,transparent=True,facecolor='none', edgecolor='none') # transparent=True is need to get the delta curves and legend drawn
                     else:
-                        self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + str(ext)))
+                        self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname + ext))
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
                 i += 1
@@ -17454,14 +17807,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileConvertToFahrenheit(self, _:bool = False) -> None:
-        self.fileConverToTemp('F')
+        self.fileConvertToTemp('F')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileConvertToCelsius(self, _:bool = False) -> None:
-        self.fileConverToTemp('C')
+        self.fileConvertToTemp('C')
 
-    def fileConverToTemp(self, t:str) -> None:
+    def fileConvertToTemp(self, t:str) -> None:
         files = self.ArtisanOpenFilesDialog(ext='*.alog')
         if files and len(files) > 0:
             self.saveExtradeviceSettings()
@@ -17480,16 +17833,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     try:
                         progress.setValue(i)
                         QApplication.processEvents()
-                        fname = str(QFileInfo(f).fileName())
-                        fconv = str(QDir(outdir).filePath(fname))
+                        fname = QFileInfo(f).fileName()
+                        fconv = QDir(outdir).filePath(fname)
                         if not os.path.exists(fconv):
                             self.qmc.reset(redraw=False,soundOn=False)
                             profile = deserialize(f)
                             self.plusAddPath(profile, f)
-                            pd = cast('ProfileData', profile)
-                            self.setProfile(f,pd,quiet=True)
-                            self.qmc.convertTemperature(t,True)
-                            self.fileSave(fconv)
+                            res = self.setProfileDict(f,profile, validate_signature=True, quiet=True)
+                            if res:
+                                self.qmc.convertTemperature(t,True)
+                                self.fileSave(fconv)
                         else:
                             self.sendmessage(QApplication.translate('Message','Target file {0} exists. {1} not converted.').format(fconv,fname))
                     except Exception as e: # pylint: disable=broad-except
@@ -17504,14 +17857,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 progress.cancel()
                 del progress
 
-    def fileImport(self, msg:str, loader:Callable[[str], None], reset:bool = False, ext:str = '*') -> None:
+    def fileImport(self, msg:str, loader:Callable[[str], bool], reset:bool = False, ext:str = '*') -> None:
         try:
             filename = self.ArtisanOpenFileDialog(msg=msg, ext=ext)
             if filename:
                 res = self.qmc.reset(True, False) if reset else True
                 if res:
-                    loader(filename)
-                    self.sendmessage(QApplication.translate('Message','Readings imported'))
+                    res = loader(filename)
+                    if res:
+                        self.sendmessage(QApplication.translate('Message','Readings imported'))
+                    else:
+                        self.sendmessage(QApplication.translate('Message','Import failed'))
                     return
             self.sendmessage(QApplication.translate('Message','Cancelled'))
         except Exception as ex: # pylint: disable=broad-except
@@ -17519,8 +17875,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message', 'Exception:') + ' fileImport(): {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
-    @staticmethod
-    def artisanURLextractor(url:QUrl,
+    def artisanURLextractor(self, url:QUrl,
             _etypesdefault:list[str],
             _alt_etypesdefault:list[str],
             _artisanflavordefaultlabels:list[str],
@@ -17533,7 +17888,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 headers={'Accept-Encoding' : 'gzip'},
     #            verify=False
                 )
-            return cast('ProfileData', ast.literal_eval(r.text))
+            import ast
+            return self.validateProfileDict(ast.literal_eval(r.text), validate_signature=True, quiet=False)
         except Exception: # pylint: disable=broad-except
             return None
 
@@ -17541,24 +17897,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def urlImport(self, _:bool = False) -> None:
         try:
-            self.importExternalURL(self.artisanURLextractor, QApplication.translate('Message','Import Artisan URL'))
+            self.importExternalURL(self.artisanURLextractor, QApplication.translate('Message','Import {}').format('artisan URL'))
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileImportCSV(self, _:bool = False) -> None:
-        self.fileImport(QApplication.translate('Message', 'Import CSV'),self.importCSV,True)
+        self.fileImport(QApplication.translate('Message', 'Import {}').format('CSV'),self.importCSV,True)
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def fileImportJSON(self, _:bool = False) -> None:
-        self.fileImport(QApplication.translate('Message', 'Import JSON'),self.importJSON,True)
-
-    @pyqtSlot()
-    @pyqtSlot(bool)
-    def fileImportRoastLogger(self, _:bool = False) -> None:
-        self.fileImport(QApplication.translate('Message', 'Import RoastLogger'),self.importRoastLogger,True)
+        self.fileImport(QApplication.translate('Message', 'Import {}').format('JSON'),self.importJSON,True)
 
     @pyqtSlot(bool)
     def notificationsSetEnabled(self, enabled:bool) -> None:
@@ -17584,6 +17935,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def kaleidoSendMessage(self, target:str, value:str) -> None:
         if self.kaleido is not None:
             self.kaleido.send_msg(target, value)
+
+    # orbiterSendMessage() just sends out the message to the machine without waiting for a response
+    @pyqtSlot(bytes,bytes,bytes,int)
+    def orbiterSendMessage(self, cmd:bytes, data:bytes, param:bytes, time:int) -> None:
+        if self.orbiter is not None:
+            self.orbiter.send_msg_await(cmd, data, param, time)
+
+    # sr900SendMessage() just sends out the message to the machine without waiting for a response
+    @pyqtSlot(str,int)
+    def sr900SendMessage(self, target:str, value:int) -> None:
+        if self.sr900 is not None:
+            self.sr900.send_msg(target, value)
+
+    # lebrewSendMessage() just sends out the message to the RoastSee NEXT device without waiting for a response
+    @pyqtSlot(str)
+    def lebrewSendMessage(self, msg:str) -> None:
+        if self.lebrew_roastseeNEXT is not None:
+            self.lebrew_roastseeNEXT.send_message(msg)
 
     # if record is True, an event is added during recording, otherwise only the slider is moved
     # if fire_slider_action is True, the slider action is fired
@@ -17652,7 +18021,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 else:
                                     self.setExtraEventButtonStyleSignal.emit(lastbuttonpressed, 'normal')
                         elif etype>-1:
-                            new_value = int(round(float(res)))
+                            new_value = round(float(res))
                             self.addEventSignal.emit(new_value, etype, True, False, False)
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
@@ -17675,9 +18044,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def settingsLoad(self, filename:str|None = None, theme:bool = False, machine:bool = False, redraw:bool = True) -> bool: # pyright: ignore [reportGeneralTypeIssues] # Code is too complex to analyze; reduce complexity by refactoring into subroutines or reducing
         res = False
         settings:QSettings|None = None
+        first_start:bool = False
         #remember swaplcds and swapdeltalcds
         old_swaplcds = self.qmc.swaplcds
         old_swapdeltalcds = self.qmc.swapdeltalcds
+        canvas_color_changed:bool = False # used to avoid unnecessary (expensive) call to updateCanvasColors()
+        graphfont_changed:bool = False # used to avoid unnecessary (expensive) call to setFonts()
         try:
             updateBatchCounter = True
             if filename is not None:
@@ -17687,8 +18059,32 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                 # a proper artisan-settings.aset file needs at least to contain a Mode tag
                 if not (theme or machine) and not settings.contains('Mode'):
-                    self.qmc.adderror(QApplication.translate('Error Message','Exception: {} not a valid settings file').format(str(filename)))
+                    self.qmc.adderror(QApplication.translate('Error Message','Exception: {} not a valid settings file').format(filename))
                     return False
+
+                # check signature if official build and settings 'artisan_version' is >= 4.2
+                if (self.official_build and not debugLogLevelActive() and
+                        settings.contains('System/artisan_version') and
+                        QVersionNumber.fromString(settings.value('System/artisan_version'))[0] >= QVersionNumber(4,2,0) and
+                        QVersionNumber.fromString(settings.value('artisan_version',__version__))[0] >= QVersionNumber(4,2,0)):
+#                # testing:
+#                if (self.official_build and not debugLogLevelActive() and
+#                        settings.contains('System/artisan_version') and settings.contains('System/artisan_signature')):
+                    # we validate the signature
+                    try:
+                        with open(f'{getResourcePath()}artisan_public_key.pem', 'rb') as f:
+                            public_key:ed25519.Ed25519PublicKey = cast(ed25519.Ed25519PublicKey, serialization.load_pem_public_key(f.read()))
+                            version = settings.value('System/artisan_version','')
+                            revision = settings.value('System/artisan_revision','')
+                            artisan_os = settings.value('System/artisan_os','')
+                            message:bytes = signature_message(version, revision, artisan_os)
+                            signature:bytes = bytes.fromhex(settings.value('System/artisan_signature','')) # pyright: ignore[reportTypedDictNotRequiredAccess]
+                            public_key.verify(signature, message)
+                    except Exception: # pylint: disable=broad-except
+                        _log.error('settings signature invalid')
+                        self.qmc.adderror(QApplication.translate('Error Message','Exception: {} not a Genuine Artisan settings file').format(filename))
+                        return False
+
 
                 if self.qmc.neverUpdateBatchCounter or self.app.artisanviewerMode:
                     updateBatchCounter = False
@@ -17707,8 +18103,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 string = QApplication.translate('Message','Your batch counter is set to {}. Turn it off as in the settings file to be imported?').format(current_counter)
                             else:
                                 string = QApplication.translate('Message','Overwrite your current batch counter {} by {} from the settings file to be imported?').format(current_counter,files_counter)
-                            reply = QMessageBox.question(self, QApplication.translate('Message','Batch Counter'),string,
-                                    QMessageBox.StandardButton.Cancel |QMessageBox.StandardButton.No|QMessageBox.StandardButton.Yes)
+#                            reply = QMessageBox.question(self, QApplication.translate('Message','Batch Counter'),string,
+#                                    QMessageBox.StandardButton.Cancel|QMessageBox.StandardButton.No|QMessageBox.StandardButton.Yes)
+
+                            reply = artisan_yes_no_cancel_dialog(self, self, QApplication.translate('Message','Batch Counter'), string)
                             if reply == QMessageBox.StandardButton.Cancel:
                                 self.sendmessage(QApplication.translate('Message','Load Settings canceled'))
                                 return False
@@ -17716,27 +18114,55 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 updateBatchCounter = False
                     settings.endGroup()
 #--- END GROUP Batch
-
                 # on explicit settings load we remove the ExtraDeviceBackup to prevent later restoreExtraDeviceSettingsBackup()
                 self.clearExtraDeviceSettingsBackup()
             else:
                 settings = QSettings()
             if settings.contains('resetqsettings'):
                 self.resetqsettings = toInt(settings.value('resetqsettings',self.resetqsettings))
-            if not self.resetqsettings and filename is None and settings.contains('Mode'):
-                # if not loading from settings file and there are already Artisan settings (not the first start)
-                # we set the old defaults of the autosave/batchcounter changed after v3.2.0 as those were not saved in users settings
-                # to avoid that they are changed to the new defaults
-                self.qmc.autosaveflag = 0
-                self.qmc.autosaveaddtorecentfilesflag = False
-                self.qmc.batchcounter = -1
-                self.qmc.batchprefix = ''
-                # similarly we default to UI_MODE.EXPERT for existing users while for new users the default is UI_MODE.DEFAULT
-                self.ui_mode = UI_MODE.EXPERT
+            if not self.resetqsettings and filename is None:
+                if settings.contains('Mode'):
+                    # if not loading from settings file and there are already Artisan settings (not the first start)
+                    # we set the old defaults of the autosave/batchcounter changed after v3.2.0 as those were not saved in users settings
+                    # to avoid that they are changed to the new defaults
+                    self.qmc.autosaveflag = 0
+                    self.qmc.autosaveaddtorecentfilesflag = False
+                    self.qmc.batchcounter = -1
+                    self.qmc.batchprefix = ''
+                    # similarly we default to UI_MODE.EXPERT for existing users while for new users the default is UI_MODE.DEFAULT
+                    self.ui_mode = UI_MODE.EXPERT
+                else:
+                    # first start ever
+                    first_start = True
 
             if self.resetqsettings or (filename is None and QApplication.queryKeyboardModifiers() == (Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier)):
                 self.resetqsettings = 0
-#                settings.clear() # this allows to get rid of old Artisan settings via "Save Settings >> Factory Reset >> Load Settings"
+
+                # the call to settings.clear() below
+                # ensures to get rid of old Artisan settings that have been retired via "Save Settings >> Factory Reset >> Load Settings"
+                # however, settings.clear() has the consequence that recent files/settings and the starts counter
+                # are cleared as well such that the donation popup is shown always after a Factory Reset and recent files/settings menu entries are lost
+                # thus we have to take care to preserve those over this FactoryReset here
+#                lastdonationpopup:int|None = None
+#                if settings.contains('lastdonationpopup'):
+#                    lastdonationpopup = toInt(settings.value('lastdonationpopup'))
+                starts:int|None = None
+                if settings.contains('starts'):
+                    starts = toInt(settings.value('starts'))
+                # keep recent file list
+                recentFiles = toStringList(settings.value('recentFileList'))
+                # keep recentSettings
+                recentSettings = toStringList(settings.value('recentSettingList'))
+                settings.clear()
+#                if lastdonationpopup is not None:
+#                    settings.setValue('lastdonationpopup',lastdonationpopup)
+                if starts is not None:
+                    settings.setValue('starts',starts)
+                # reset recent file list
+                settings.setValue('recentFileList', recentFiles)
+                # reset recent settings
+                settings.setValue('recentSettingList', recentSettings)
+
                 if 'canvas' in self.qmc.palette:
                     self.updateCanvasColors(checkColors=False)
                 # remove window geometry and splitter settings
@@ -17748,7 +18174,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 except Exception: # pylint: disable=broad-except
                     pass
                 _log.info('Factory reset')
+                if self.app.darkmode:
+                    # first ever start in dark mode, we load a dark theme
+                    QTimer.singleShot(100, self.load_dark_theme)
                 return True  #don't load any more settings. They could be bad (corrupted). Stop here.
+
 
             # we remember from which location we loaded the last settings file
             # to be able to update the batch counter in this file from qmc.incBatchCounter()/qmc.decBatchCounter()
@@ -17782,6 +18212,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.full_screen_mode_active = toBool(settings.value('fullscreen',self.full_screen_mode_active))
                 self.plus_account = settings.value('plus_account',self.plus_account)
             self.plus_remember_credentials = toBool(settings.value('plus_remember_credentials',self.plus_remember_credentials))
+            self.plus_automatic_profile_upload = toBool(settings.value('plus_automatic_profile_upload',self.plus_automatic_profile_upload))
             self.plus_email = settings.value('plus_email',self.plus_email)
             self.plus_language = settings.value('plus_language',self.plus_language)
             self.plus_user_id = settings.value('plus_user_id',self.plus_user_id)
@@ -17835,7 +18266,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     setDeviceDebugLogLevel(self.qmc.device_logging)
                 except Exception: # pylint: disable=broad-except
                     pass
-            self.qmc.device = toInt(settings.value('id',self.qmc.device))
+            self.qmc.device = max(0, toInt(settings.value('id',self.qmc.device)))
+            if not DEVICE_ID_MIN <= self.qmc.device <= DEVICE_ID_MAX:
+                self.qmc.device = DEVICE_ID_NONE
             # Phidget configurations
             self.qmc.phidget1048_types = [toInt(x) for x in toList(settings.value('phidget1048_types',self.qmc.phidget1048_types))]
             self.qmc.phidget1048_async = [toBool(x) for x in toList(settings.value('phidget1048_async',self.qmc.phidget1048_async))]
@@ -17955,9 +18388,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 #--- BEGIN GROUP events
             #restore Events settings
             settings.beginGroup('events')
-            self.eventsbuttonflag = toInt(settings.value('eventsbuttonflag',int(self.eventsbuttonflag)))
+            self.eventsbuttonflag = toInt(settings.value('eventsbuttonflag', self.eventsbuttonflag))
             self.minieventsflags = [toInt(x) for x in toList(settings.value('minieventsflags',self.minieventsflags))]
-            self.qmc.eventsGraphflag = toInt(settings.value('eventsGraphflag',int(self.qmc.eventsGraphflag)))
+            self.qmc.eventsGraphflag = toInt(settings.value('eventsGraphflag', self.qmc.eventsGraphflag))
             if settings.contains('default_etypes_set'):
                 self.qmc.default_etypes_set = [toInt(x) for x in toList(settings.value('default_etypes_set',self.qmc.default_etypes_set))]
             elif filename is not None: # we reset to the default if loading from a file (like a machine setting)
@@ -17974,23 +18407,23 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 # etypes have not been saved in the setting to presever the translations, we have to reset those to their default
                 self.qmc.etypes = self.qmc.get_etypes_defaults()
-            self.qmc.eventsshowflag = toInt(settings.value('eventsshowflag',int(self.qmc.eventsshowflag)))
+            self.qmc.eventsshowflag = toInt(settings.value('eventsshowflag', self.qmc.eventsshowflag))
             self.qmc.clampEvents = toBool(settings.value('clampEvents',self.qmc.clampEvents))
             self.qmc.renderEventsDescr = toBool(settings.value('renderEventsDescr',self.qmc.renderEventsDescr))
-            self.qmc.eventslabelschars = toInt(settings.value('eventslabelschars',int(self.qmc.eventslabelschars)))
-            self.qmc.annotationsflag = toInt(settings.value('annotationsflag',int(self.qmc.annotationsflag)))
-            self.qmc.showeventsonbt = toBool(settings.value('showeventsonbt',self.qmc.showeventsonbt))
+            self.qmc.eventslabelschars = toInt(settings.value('eventslabelschars', self.qmc.eventslabelschars))
+            self.qmc.annotationsflag = toInt(settings.value('annotationsflag', self.qmc.annotationsflag))
+            self.qmc.showeventsonbt = toBool(settings.value('showeventsonbt', self.qmc.showeventsonbt))
             self.qmc.showEtypes = [toBool(x) for x in toList(settings.value('showEtypes',self.qmc.showEtypes))]
             if settings.contains('autoChargeDrop'):
                 self.qmc.autoChargeFlag = toBool(settings.value('autoChargeDrop',False))
                 self.qmc.autoDropFlag = self.qmc.autoChargeFlag
-            self.qmc.chargeTimerFlag = toBool(settings.value('chargeTimer',self.qmc.chargeTimerFlag))
-            self.qmc.chargeTimerPeriod = toInt(settings.value('chargeTimerPeriod',int(self.qmc.chargeTimerPeriod)))
-            self.qmc.autoChargeFlag = toBool(settings.value('autoCharge',self.qmc.autoChargeFlag))
-            self.qmc.autoDropFlag = toBool(settings.value('autoDrop',self.qmc.autoDropFlag))
-            self.qmc.autoChargeMode = toInt(settings.value('autoChargeMode',self.qmc.autoChargeMode))
-            self.qmc.autoDropMode = toInt(settings.value('autoDropMode',self.qmc.autoDropMode))
-            self.qmc.markTPflag = toBool(settings.value('markTP',self.qmc.markTPflag))
+            self.qmc.chargeTimerFlag = toBool(settings.value('chargeTimer', self.qmc.chargeTimerFlag))
+            self.qmc.chargeTimerPeriod = toInt(settings.value('chargeTimerPeriod', self.qmc.chargeTimerPeriod))
+            self.qmc.autoChargeFlag = toBool(settings.value('autoCharge', self.qmc.autoChargeFlag))
+            self.qmc.autoDropFlag = toBool(settings.value('autoDrop', self.qmc.autoDropFlag))
+            self.qmc.autoChargeMode = toInt(settings.value('autoChargeMode', self.qmc.autoChargeMode))
+            self.qmc.autoDropMode = toInt(settings.value('autoDropMode', self.qmc.autoDropMode))
+            self.qmc.markTPflag = toBool(settings.value('markTP', self.qmc.markTPflag))
             if settings.contains('EvalueColor'):
                 self.qmc.EvalueColor = list(map(str,list(toStringList(settings.value('EvalueColor',self.qmc.EvalueColor)))))
                 self.updateSliderColors()
@@ -18003,7 +18436,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.EvalueMarkerSize = [max(self.qmc.markersize_min, toFloat(x)) for x in toList(settings.value('EvalueMarkerSize',self.qmc.EvalueMarkerSize))]
             self.qmc.specialeventannotations = list(map(str,list(toStringList(settings.value('specialeventannotations',self.qmc.specialeventannotations)))))
             self.qmc.specialeventannovisibilities = [toInt(x) for x in toList(settings.value('specialeventannovisibilities',self.qmc.specialeventannovisibilities))]
-            self.qmc.overlappct = toInt(settings.value('overlappct',int(self.qmc.overlappct)))
+            self.qmc.overlappct = toInt(settings.value('overlappct', self.qmc.overlappct))
             settings.endGroup()
 #--- END GROUP events
 
@@ -18035,40 +18468,45 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.segmentresultsloc = (toFloat(srl[0]), toFloat(srl[1]))
                 except Exception: # pylint: disable=broad-except
                     pass
-            self.qmc.analysisstartchoice = toInt(settings.value('analysisstartchoice',int(self.qmc.analysisstartchoice)))
-            self.qmc.analysisoffset = toInt(settings.value('analysisoffset',int(self.qmc.analysisoffset)))
-            self.qmc.curvefitstartchoice = toInt(settings.value('curvefitstartchoice',int(self.qmc.curvefitstartchoice)))
-            self.qmc.curvefitoffset = toInt(settings.value('curvefitoffset',int(self.qmc.curvefitoffset)))
-            self.qmc.segmentsamplesthreshold = toInt(settings.value('segmentsamplesthreshold',int(self.qmc.segmentsamplesthreshold)))
-            self.qmc.segmentdeltathreshold = float2float(toFloat(settings.value('segmentdeltathreshold',self.qmc.segmentdeltathreshold)),4)
+            self.qmc.analysisstartchoice = toInt(settings.value('analysisstartchoice', self.qmc.analysisstartchoice))
+            self.qmc.analysisoffset = toInt(settings.value('analysisoffset', self.qmc.analysisoffset))
+            self.qmc.curvefitstartchoice = toInt(settings.value('curvefitstartchoice', self.qmc.curvefitstartchoice))
+            self.qmc.curvefitoffset = toInt(settings.value('curvefitoffset', self.qmc.curvefitoffset))
+            self.qmc.segmentsamplesthreshold = toInt(settings.value('segmentsamplesthreshold', self.qmc.segmentsamplesthreshold))
+            self.qmc.segmentdeltathreshold = float2float(toFloat(settings.value('segmentdeltathreshold', self.qmc.segmentdeltathreshold)),4)
             if settings.contains('projectFlag'): # deprecated flag controlling both projections
                 self.qmc.ETprojectFlag = self.qmc.BTprojectFlag = toBool(settings.value('projectFlag'))
             self.qmc.ETprojectFlag = toBool(settings.value('ETprojectFlag',self.qmc.ETprojectFlag))
             self.qmc.BTprojectFlag = toBool(settings.value('BTprojectFlag',self.qmc.BTprojectFlag))
             self.qmc.projectDeltaFlag = toBool(settings.value('projectDeltaFlag',self.qmc.projectDeltaFlag))
-            self.qmc.projectionmode = toInt(settings.value('projectionmode',int(self.qmc.projectionmode)))
-            self.qmc.AUCbegin = toInt(settings.value('AUCbegin',int(self.qmc.AUCbegin)))
-            self.qmc.AUCbase = toInt(settings.value('AUCbase',int(self.qmc.AUCbase)))
+            self.qmc.projectionmode = toInt(settings.value('projectionmode', self.qmc.projectionmode))
+            self.qmc.AUCbegin = toInt(settings.value('AUCbegin', self.qmc.AUCbegin))
+            self.qmc.AUCbase = toInt(settings.value('AUCbase', int(self.qmc.AUCbase)))
             self.qmc.AUCbaseFlag = toBool(settings.value('AUCbaseFlag',self.qmc.AUCbaseFlag))
-            self.qmc.AUCtarget = toInt(settings.value('AUCtarget',int(self.qmc.AUCtarget)))
+            self.qmc.AUCtarget = toInt(settings.value('AUCtarget', self.qmc.AUCtarget))
             self.qmc.AUCtargetFlag = toBool(settings.value('AUCtargetFlag',self.qmc.AUCtargetFlag))
             self.qmc.AUCguideFlag = toBool(settings.value('AUCguideFlag',self.qmc.AUCguideFlag))
             self.qmc.AUClcdFlag = toBool(settings.value('AUClcdFlag',self.qmc.AUClcdFlag))
             self.qmc.AUCLCDmode = toInt(settings.value('AUCLCDmode',self.qmc.AUCLCDmode))
             self.qmc.AUCshowFlag = toBool(settings.value('AUCshowFlag',self.qmc.AUCshowFlag))
-            self.keyboardmoveflag = toInt(settings.value('keyboardmoveflag',int(self.keyboardmoveflag)))
+            self.keyboardmoveflag = toInt(settings.value('keyboardmoveflag', self.keyboardmoveflag))
             self.ui_mode = UI_MODE(toInt(settings.value('UI_mode',int(self.ui_mode))))
-            self.qmc.ambientTempSource = toInt(settings.value('AmbientTempSource',int(self.qmc.ambientTempSource)))
-            self.qmc.ambientHumiditySource = toInt(settings.value('AmbientHumiditySource',int(self.qmc.ambientHumiditySource)))
-            self.qmc.ambientPressureSource = toInt(settings.value('AmbientPressureSource',int(self.qmc.ambientPressureSource)))
-            self.setSamplingRate(toInt(settings.value('Delay',int(self.qmc.delay))))
+            self.set_ui_mode(self.ui_mode, False)
+            self.qt_scale_factor = toFloat(settings.value('scale_factor',self.qt_scale_factor))
+            self.qmc.ambientTempSource = toInt(settings.value('AmbientTempSource', self.qmc.ambientTempSource))
+            self.qmc.ambientHumiditySource = toInt(settings.value('AmbientHumiditySource', self.qmc.ambientHumiditySource))
+            self.qmc.ambientPressureSource = toInt(settings.value('AmbientPressureSource', self.qmc.ambientPressureSource))
+            self.setSamplingRate(toInt(settings.value('Delay', self.qmc.delay)))
             self.qmc.flagKeepON = toBool(settings.value('KeepON',self.qmc.flagKeepON))
             self.qmc.flagOpenCompleted = toBool(settings.value('flagOpenCompleted',self.qmc.flagOpenCompleted))
-            self.qmc.extra_event_sampling_delay = toInt(settings.value('ExtraEventSamplingDelay',int(self.qmc.extra_event_sampling_delay)))
+            self.qmc.extra_event_sampling_delay = toInt(settings.value('ExtraEventSamplingDelay', self.qmc.extra_event_sampling_delay))
             #restore colors
             if settings.contains('Colors'):
                 for (k, v) in list(settings.value('Colors').items()):
-                    self.qmc.palette[str(k)] = s2a(toString(v))
+                    new_canvas_color = s2a(toString(v))
+                    if k == 'canvas' and 'canvas' in self.qmc.palette and self.qmc.palette['canvas'] != new_canvas_color:
+                        canvas_color_changed = True
+                    self.qmc.palette[str(k)] = new_canvas_color
                 if 'messages' in self.qmc.palette:
                     self.setLabelColor(self.messagelabel,self.qmc.palette['messages'])
                 if 'et' in self.qmc.palette:
@@ -18101,28 +18539,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 for (k, v) in list(settings.value('Alphas').items()):
                     self.qmc.alpha[str(k)] = v
             #restore colors
-            self.lcd1.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['timer'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['timer'])};}}")
-            self.lcd2.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['et'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['et'])};}}")
-            self.lcd3.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['bt'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['bt'])};}}")
-            self.lcd4.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltaet'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltaet'])};}}")
-            self.lcd5.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['deltabt'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['deltabt'])};}}")
-            self.lcd6.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
-            self.lcd7.setStyleSheet(f"QLCDNumber {{ border-radius:4; color: {rgba_colorname2argb_colorname(self.lcdpaletteF['sv'])}; background: {rgba_colorname2argb_colorname(self.lcdpaletteB['sv'])};}}")
+            self.updateLCDcolors()
             self.readingslcdsflags = [toInt(x) for x in toList(settings.value('readingslcdsflags',self.readingslcdsflags))]
             self.controlsflags = [toInt(x) for x in toList(settings.value('controlsflags',self.controlsflags))]
             #restore flavors
             self.qmc.flavorlabels = toStringList(settings.value('Flavors',self.qmc.flavorlabels))
             self.qmc.flavors = [5.]*len(self.qmc.flavorlabels)
             self.qmc.flavorstartangle = toInt(settings.value('flavorstartangle',int(self.qmc.flavorstartangle)))
-            self.qmc.color_system_idx = toInt(settings.value('colorsystem',int(self.qmc.color_system_idx)))
+            self.qmc.color_system_idx = toInt(settings.value('colorsystem', self.qmc.color_system_idx))
 
 #--- BEGIN GROUP XT
             #restore extra background curve color and index
             settings.beginGroup('XT')
             self.qmc.backgroundxtcolor = s2a(toString(settings.value('color',self.qmc.backgroundxtcolor)))
             self.qmc.backgroundytcolor = s2a(toString(settings.value('color2',self.qmc.backgroundytcolor)))
-            self.qmc.xtcurveidx = toInt(settings.value('index',int(self.qmc.xtcurveidx)))
-            self.qmc.ytcurveidx = toInt(settings.value('index2',int(self.qmc.ytcurveidx)))
+            self.qmc.xtcurveidx = toInt(settings.value('index', self.qmc.xtcurveidx))
+            self.qmc.ytcurveidx = toInt(settings.value('index2', self.qmc.ytcurveidx))
             settings.endGroup()
 #--- END GROUP XT
 
@@ -18149,7 +18581,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             #restore serial port
             settings.beginGroup('SerialPort')
             self.ser.comport = s2a(toString(settings.value('comport',self.ser.comport)))
-            self.ser.baudrate = toInt(settings.value('baudrate',int(self.ser.baudrate)))
+            self.ser.baudrate = toInt(settings.value('baudrate', self.ser.baudrate))
             self.ser.bytesize = toInt(settings.value('bytesize',self.ser.bytesize))
             self.ser.stopbits = toInt(settings.value('stopbits',self.ser.stopbits))
             self.ser.parity = s2a(toString(settings.value('parity',self.ser.parity)))
@@ -18229,11 +18661,35 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             settings.endGroup()
 #--- END GROUP S7
 
+#--- BEGIN GROUP MQTT
+            #restore MQTT port
+            settings.beginGroup('MQTT')
+            self.mqtt.protocol_version = toInt(settings.value('protocol_version',self.mqtt.protocol_version))
+            self.mqtt.transport = toInt(settings.value('transport',self.mqtt.transport))
+            self.mqtt.tls = toBool(settings.value('tls',self.mqtt.tls))
+            self.mqtt.host = toString(settings.value('host',self.mqtt.host))
+            self.mqtt.port = toInt(settings.value('port',self.mqtt.port))
+            self.mqtt.user = toString(settings.value('user',self.mqtt.user))
+            self.mqtt.connect_timeout = toFloat(settings.value('connect_timeout',self.mqtt.connect_timeout))
+            self.mqtt.keepalive = toInt(settings.value('keepalive',self.mqtt.keepalive))
+            self.mqtt.topic = toString(settings.value('topic',self.mqtt.topic))
+            self.mqtt.channel_topics = list(toStringList(settings.value('channel_topics',self.mqtt.channel_topics)))[:self.mqtt.CHANNELS]
+            self.mqtt.channel_topics = self.mqtt.channel_topics + ['']*max(0, self.mqtt.CHANNELS - len(self.mqtt.channel_topics))
+            self.mqtt.channel_nodes = list(toStringList(settings.value('channel_nodes',self.mqtt.channel_nodes)))[:self.mqtt.CHANNELS]
+            self.mqtt.channel_nodes = self.mqtt.channel_nodes + ['']*max(0, self.mqtt.CHANNELS - len(self.mqtt.channel_nodes))
+            self.mqtt.channel_modes = list(toStringList(settings.value('channel_modes',self.mqtt.channel_modes)))[:self.mqtt.CHANNELS]
+            self.mqtt.channel_modes = self.mqtt.channel_modes + ['']*max(0, self.mqtt.CHANNELS - len(self.mqtt.channel_modes))
+            settings.endGroup()
+#--- END GROUP MQTT
+
+            self.mqtt.load_credentials() # if self.mqtt.user is set we try to load the self.mqtt.password from the keychain
+
+
 #--- BEGIN GROUP Modbus
             #restore modbus port
             settings.beginGroup('Modbus')
             self.modbus.comport = s2a(toString(settings.value('comport',self.modbus.comport)))
-            self.modbus.baudrate = toInt(settings.value('baudrate',int(self.modbus.baudrate)))
+            self.modbus.baudrate = toInt(settings.value('baudrate', self.modbus.baudrate))
             self.modbus.bytesize = toInt(settings.value('bytesize',self.modbus.bytesize))
             self.modbus.stopbits = toInt(settings.value('stopbits',self.modbus.stopbits))
             self.modbus.parity = s2a(toString(settings.value('parity',self.modbus.parity)))
@@ -18534,6 +18990,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.extrabuttonactionstrings = list(map(str,list(toStringList(settings.value('extrabuttonactionstrings',self.qmc.extrabuttonactionstrings)))))
             self.qmc.xextrabuttonactions = [toInt(x) for x in toList(settings.value('xextrabuttonactions', self.qmc.xextrabuttonactions))]
             self.qmc.xextrabuttonactionstrings = list(map(str,list(toStringList(settings.value('xextrabuttonactionstrings',self.qmc.xextrabuttonactionstrings)))))
+            self.qmc.main_event_buttons_undo_enabled = toBool(settings.value('buttons_undo',self.qmc.main_event_buttons_undo_enabled))
             settings.endGroup()
 #--- END GROUP DefaultButtons
 
@@ -18544,19 +19001,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.patheffects = toInt(settings.value('patheffects',self.qmc.patheffects))
             self.qmc.glow = toInt(settings.value('glow',self.qmc.glow))
             self.qmc.graphstyle = toInt(settings.value('graphstyle',self.qmc.graphstyle))
+            old_graphfont = self.qmc.graphfont
             self.qmc.graphfont = toInt(settings.value('graphfont',self.qmc.graphfont))
+            graphfont_changed = old_graphfont != self.qmc.graphfont
             if settings.contains('ETname'):
                 self.ETname = settings.value('ETname')
                 ETname_subst = self.qmc.device_name_subst(self.ETname)
-                self.label2.setText(f'<big><b>{ETname_subst}</b></big>')
-                self.label4.setText(f'{deltaLabelBigPrefix}{ETname_subst}</b></big>')
+                self.label2.setText(self.lcd_label_fmt.format(ETname_subst))
+                self.label4.setText(f"{deltaLabelBigPrefix}{self.lcd_label_fmt.format(ETname_subst)}")
             else:
                 self.ETname = QApplication.translate('Label', 'ET')
             if settings.contains('BTname'):
                 self.BTname = settings.value('BTname')
                 BTname_subst = self.qmc.device_name_subst(self.BTname)
-                self.label3.setText(f'<big><b>{BTname_subst}</b></big>')
-                self.label5.setText(f'{deltaLabelBigPrefix}{BTname_subst}</b></big>')
+                self.label3.setText(self.lcd_label_fmt.format(BTname_subst))
+                self.label5.setText(f"{deltaLabelBigPrefix}{self.lcd_label_fmt.format(BTname_subst)}")
             else:
                 self.BTname = QApplication.translate('Label', 'BT')
             settings.endGroup()
@@ -18650,7 +19109,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.ratingunits_setup = [toInt(x) for x in toList(settings.value('ratingunits_setup', self.qmc.ratingunits_setup))]
             self.qmc.sourcetypes_setup = [toInt(x) for x in toList(settings.value('sourcetypes_setup', self.qmc.sourcetypes_setup))]
             self.qmc.load_etypes_setup = [toInt(x) for x in toList(settings.value('load_etypes_setup', self.qmc.load_etypes_setup))]
-            self.qmc.presssure_percents_setup = [toBool(x) for x in toList(settings.value('presssure_percents_setup', self.qmc.presssure_percents_setup))]
+            self.qmc.pressure_percents_setup = [toBool(x) for x in toList(settings.value('presssure_percents_setup', self.qmc.pressure_percents_setup))] # typo; kept to load legacy settings
+            self.qmc.pressure_percents_setup = [toBool(x) for x in toList(settings.value('pressure_percents_setup', self.qmc.pressure_percents_setup))]
             self.qmc.loadevent_zeropcts_setup = [toInt(x) for x in toList(settings.value('loadevent_zeropcts_setup', self.qmc.loadevent_zeropcts_setup))]
             self.qmc.loadevent_hundpcts_setup = [toInt(x) for x in toList(settings.value('loadevent_hundpcts_setup', self.qmc.loadevent_hundpcts_setup))]
             self.qmc.meterlabels_setup = [toString(x) for x in toList(settings.value('meterlabels_setup', self.qmc.meterlabels_setup))]
@@ -18717,7 +19177,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 plus_custom_blend_ratios = [toFloat(x) for x in toList(settings.value('plus_custom_blend_ratios', []))]
                 if plus_custom_blend_name != '' and len(plus_custom_blend_coffees)>1 and len(plus_custom_blend_ratios) == len(plus_custom_blend_coffees):
                     try:
-                        plus_custom_blend_components = [plus.blend.Component(c,r) for (c,r) in zip(plus_custom_blend_coffees, plus_custom_blend_ratios, strict=True)] # ty:ignore
+                        plus_custom_blend_components = [plus.blend.Component(c,r) for (c,r) in zip(plus_custom_blend_coffees, plus_custom_blend_ratios, strict=True)]
                         self.qmc.plus_custom_blend = plus.blend.CustomBlend(
                             plus_custom_blend_name,
                             plus_custom_blend_components)
@@ -18737,26 +19197,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.ser.externalprogram = toString(settings.value('externalprogram',self.ser.externalprogram))
             self.ser.externaloutprogram = toString(settings.value('externaloutprogram',self.ser.externaloutprogram))
             self.ser.externaloutprogramFlag = toBool(settings.value('externaloutprogramFlag',self.ser.externaloutprogramFlag))
-            if not theme:
 #--- BEGIN GROUP ExtraDev
-                settings.beginGroup('ExtraDev')
-                self.getExtraDeviceSettings(settings)
-                settings.endGroup()
+            settings.beginGroup('ExtraDev')
+            self.getExtraDeviceSettings(settings)
+            settings.endGroup()
 #--- END GROUP ExtraDev
-                # ensure that extra list length are of the size of the extradevices:
-                self.ensureCorrectExtraDeviceListLength()
-                self.updateExtradeviceSettings()
-
-            try:
-                _log.info('machine: %s (%s, %skg, %s)', self.qmc.machinesetup, self.qmc.roastertype_setup, self.qmc.roastersize_setup, ([''] + self.qmc.sourcenames)[self.qmc.roasterheating_setup])
-                _log.info('device: %s (%s extra devices)', (['Fuji PID']+self.qmc.devices)[self.qmc.device], len(self.qmc.extradevices))
-                _log.info('serial: %s @%s', self.ser.comport, self.ser.baudrate)
-                _log.info('MODBUS %s: %s, %s %s%s%s@%s (%s, %s, %s / %s, %s)', ['Serial RTU','Serial ASCII','Serial Binary','TCP','UDP'][self.modbus.type],
-                        self.modbus.host, self.modbus.comport, self.modbus.bytesize, self.modbus.parity, self.modbus.stopbits, self.modbus.baudrate, self.modbus.timeout, self.modbus.modbus_serial_connect_delay, self.modbus.serial_readRetries, self.modbus.IP_timeout, self.modbus.IP_retries)
-                _log.info('S7: %s', self.s7.host)
-                _log.info('WebSocket: %s', self.ws.host)
-            except Exception as e: # pylint: disable=broad-except
-                _log.error(e)
 
 #--- BEGIN GROUP CurveStyles
             #restore curve styles
@@ -18817,7 +19262,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.YTbacklinewidth = max(0.1,float2float(toFloat(settings.value('YTbacklinewidth',self.qmc.YTbacklinewidth))))
             self.qmc.YTbackmarker = s2a(toString(settings.value('YTbackmarker',self.qmc.YTbackmarker)))
             self.qmc.YTbackmarkersize = max(0.1,float2float(toFloat(settings.value('YTbackmarkersize',self.qmc.YTbackmarkersize))))
+            #
             self.getExtraDeviceCurveStyles(settings)
+            # ensure that extra list length are of the size of the extradevices:
+            self.ensureCorrectExtraDeviceListLength()
+            self.updateExtradeviceSettings(clear_data=not theme)
+            #
             self.qmc.BTBdeltalinestyle = s2a(toString(settings.value('BTBdeltalinestyle',self.qmc.BTBdeltalinestyle)))
             self.qmc.BTBdeltadrawstyle = s2a(toString(settings.value('BTBdeltadrawstyle',self.qmc.BTBdeltadrawstyle)))
             self.qmc.BTBdeltalinewidth = max(0.1,float2float(toFloat(settings.value('BTBdeltalinewidth',self.qmc.BTBdeltalinewidth))))
@@ -18830,6 +19280,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.qmc.ETBdeltamarkersize = max(0.1,float2float(toFloat(settings.value('ETBdeltamarkersize',self.qmc.ETBdeltamarkersize))))
             settings.endGroup()
 #--- END GROUP CurveStyles
+
+            try:
+                _log.info('machine: %s (%s, %skg, %s)', self.qmc.machinesetup, self.qmc.roastertype_setup, self.qmc.roastersize_setup, ([''] + self.qmc.sourcenames)[self.qmc.roasterheating_setup])
+                _log.info('device: %s (%s extra devices)', ('PID' if self.qmc.device <= 0 else ('??' if not (DEVICE_ID_MIN <= self.qmc.device <= DEVICE_ID_MAX) else get_device_name(self.qmc.device))), len(self.qmc.extradevices))
+                _log.info('serial: %s @%s', self.ser.comport, self.ser.baudrate)
+                _log.info('MODBUS %s: %s, %s %s%s%s@%s (%s, %s, %s / %s, %s)', ['Serial RTU','Serial ASCII','Serial Binary','TCP','UDP'][self.modbus.type],
+                        self.modbus.host, self.modbus.comport, self.modbus.bytesize, self.modbus.parity, self.modbus.stopbits, self.modbus.baudrate, self.modbus.timeout, self.modbus.modbus_serial_connect_delay, self.modbus.serial_readRetries, self.modbus.IP_timeout, self.modbus.IP_retries)
+                _log.info('S7: %s', self.s7.host)
+                _log.info('WebSocket: %s', self.ws.host)
+            except Exception as e: # pylint: disable=broad-except
+                _log.error(e)
 
 #--- BEGIN GROUP ExtraComm
             # Extra com ports
@@ -18932,7 +19393,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             eventsliderunits = list(map(str,list(toStringList(settings.value('eventsliderunits',self.eventsliderunits)))))
             if len(eventsliderunits) == self.eventsliders:
                 self.eventsliderunits = eventsliderunits
-            self.qmc.mode_tempsliders = ('F' if str(settings.value('ModeTempSliders',self.qmc.mode_tempsliders)) == 'F' else 'C') # pyrefly: ignore[bad-assignment]
+            self.qmc.mode_tempsliders = ('F' if str(settings.value('ModeTempSliders',self.qmc.mode_tempsliders)) == 'F' else 'C')
             settings.endGroup()
             self.qmc.adjustTempSliders() # adjust min/max slider limits of temperature sliders to correspond to the current temp mode
 #--- END GROUP Sliders
@@ -19056,8 +19517,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.scale1_id = settings.value('scale1_id',self.scale1_id)
                 except Exception: # pylint: disable=broad-except
                     self.scale1_id = None
-            self.container1_idx = toInt(settings.value('container1_idx',int(self.container1_idx)))
+            self.container1_idx = toInt(settings.value('container1_idx', self.container1_idx))
             self.two_bucket_mode = toBool(settings.value('two_bucket_mode',int(self.two_bucket_mode)))
+            self.scale1_dedicated_for_green_only = toBool(settings.value('scale1_dedicated_for_green_only',int(self.scale1_dedicated_for_green_only)))
+            self.scale2_dedicated_for_roasted_only = toBool(settings.value('scale2_dedicated_for_roasted_only',int(self.scale2_dedicated_for_roasted_only)))
             self.green_task_precision = toFloat(settings.value('green_task_precision', self.green_task_precision))
             if settings.contains('scale2_model'):
                 try:
@@ -19074,7 +19537,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.scale2_id = settings.value('scale2_id',self.scale2_id)
                 except Exception: # pylint: disable=broad-except
                     self.scale2_id = None
-            self.container2_idx = toInt(settings.value('container2_idx',int(self.container2_idx)))
+            self.container2_idx = toInt(settings.value('container2_idx', self.container2_idx))
+            self.automatic_registration_period = toInt(settings.value('automatic_registration_period', self.automatic_registration_period))
             settings.endGroup()
 
             # configure the two scales according to the settings just loaded
@@ -19090,15 +19554,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.schedule_machine_filter = toBool(settings.value('ScheduleMachineFilter',self.schedule_machine_filter))
             self.schedule_visible_filter = toBool(settings.value('ScheduleVisibleFilter',self.schedule_visible_filter))
             self.scheduled_items_uuids = list(toStringList(settings.value('scheduled_items',self.scheduled_items_uuids)))
-            self.scheduleFlag = toBool(settings.value('Schedule',self.scheduleFlag))
             self.scheduler_tasks_visible = toBool(settings.value('SchedulerTasks',self.scheduler_tasks_visible))
             self.scheduler_completed_details_visible = toBool(settings.value('SchedulerCompletedDetails',self.scheduler_completed_details_visible))
             self.scheduler_filters_visible = toBool(settings.value('SchedulerFilter',self.scheduler_filters_visible))
-            if self.scheduleFlag:
-                try:
-                    QTimer.singleShot(700, lambda:self.schedule(True))
-                except Exception as e: # pylint: disable=broad-except
-                    _log.exception(e)
+            if settings.contains('Schedule'):
+                scheduleFlag = toBool(settings.value('Schedule',self.scheduleFlag))
+                if scheduleFlag and not self.scheduleFlag and not theme and not machine:
+                    # we automatically re-open the scheduler if it is not yet open
+                    self.scheduleFlag = scheduleFlag
+                    try:
+                        QTimer.singleShot(700, lambda:self.schedule(True))
+                    except Exception as e: # pylint: disable=broad-except
+                        _log.exception(e)
 
             self.LargeLCDsFlag = toBool(settings.value('LargeLCDs',self.LargeLCDsFlag))
             if self.LargeLCDsFlag:
@@ -19212,7 +19679,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if settings.contains('summarystatstypes'):
                 self.summarystatstypes = [toInt(x) for x in toList(settings.value('summarystatstypes',self.summarystatstypes))]
             if settings.contains('summarystatsfontsize'):
-                self.summarystatsfontsize = toInt(settings.value('summarystatsfontsize', int(self.summarystatsfontsize)))
+                self.summarystatsfontsize = toInt(settings.value('summarystatsfontsize', self.summarystatsfontsize))
             settings.endGroup()
 #--- END GROUP ExtrasMoreInfo
 
@@ -19226,10 +19693,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.recentRoasts = []
                 except Exception: # pylint: disable=broad-except
                     pass
-            try:
-                self.updateNewMenuRecentRoasts()
-            except Exception: # pylint: disable=broad-except
-                pass
+                try:
+                    self.updateNewMenuRecentRoasts()
+                except Exception: # pylint: disable=broad-except
+                    pass
 
             # used on startup to reload previous loaded profiles
             if settings.contains('lastLoadedProfile'):
@@ -19237,22 +19704,29 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if settings.contains('lastLoadedBackground'):
                 self.lastLoadedBackground = toString(settings.value('lastLoadedBackground',self.qmc.backgroundpath))
 
-            #watermark image
+            # watermark image
             self.logoimgalpha = toFloat(settings.value('logoimgalpha', self.logoimgalpha))
             self.logoimgflag = toBool(settings.value('logoimgflag', self.logoimgflag))
             self.logofilename = toString(settings.value('logofilename', self.logofilename))
+
+            # dashboard background image
+            if not machine and not theme:
+                self.dashboard_background_image = (toString(settings.value('dashboard_background_image', self.dashboard_background_image))
+                    if settings.contains('dashboard_background_image') else None)
+                QTimer.singleShot(10, self.dashboard.update_background)
 
             res = True
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             res = False
-            _, _, exc_tb = sys.exc_info()
-            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + '  settingsLoad()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            _, _, exc_tb = sys.exc_info()
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + '  settingsLoad()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
 
 #--------------------------------
         try:
-            self.setFonts(redraw=redraw) # this one triggers a redraw by default to establish the correct fonts
+            if graphfont_changed or filename is None:
+                self.setFonts(redraw=redraw) # this one triggers a redraw by default to establish the correct fonts
             # only after this the correct aspect ratio of the qmc canvas is set
 
             if len(self.logofilename) > 0:
@@ -19268,6 +19742,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     i = [x.lower() for x in available].index(toString(settings.value('appearance')))
                     self.app.setStyle(available[i])
                     self.appearance = available[i].lower()
+                    if not sys.platform.startswith('darwin'):
+                        # set artisan accent color (but on macOS where it does not has any effect)
+                        style_palette = self.app.palette()
+                        style_palette.setColor(QPalette.ColorRole.Accent,  QColor('#3979ae'))
+                        self.app.setPalette(style_palette)
                 except Exception: # pylint: disable=broad-except
                     pass # appearance not in list of available once on this platform
 
@@ -19327,21 +19806,42 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             if filename is None and self.plus_account is not None:
                 try:
-                    plus.controller.start(self)
+                    plus_controller.start(self)
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
-            # this one has done here, if it is done on start of the section the slider title colors are not set correctly on Linux and macOS
-            if 'canvas' in self.qmc.palette:
+            # this one has to be done here, if it is done on start of the section the slider title colors are not set correctly on Linux and macOS
+            if 'canvas' in self.qmc.palette and (filename is None or canvas_color_changed):
                 self.updateCanvasColors(checkColors=False)
+
+            if first_start and self.app.darkmode:
+                # first ever start in dark mode, we load a dark theme
+                QTimer.singleShot(500, self.load_dark_theme)
+
+            # sync dashboard state
+            if self.dashboard.dashboard_active():
+                self.dashboard.show_dashboard()
+            else:
+                self.dashboard.hide_dashboard()
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             res = False
-            _, _, exc_tb = sys.exc_info()
-            QMessageBox.information(self,QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + ' settingsLoad()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            _, _, exc_tb = sys.exc_info()
+#            QMessageBox.information(self,QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + ' settingsLoad()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+        if not res:
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Failed to load settings'))
+            artisan_information(self, self,
+                QApplication.translate('Error Message', 'Failed to load settings'),
+                QApplication.translate('Error Message', 'Error'))
 
         return res
+
+    def load_dark_theme(self) -> None:
+        try:
+            self.loadThemeSignal.emit(str(Path(getResourcePath()).joinpath('Themes').joinpath('Catppuccin').joinpath('Macchiato.athm')), 'Catppuccin Macchiato')
+        except Exception as e:
+            _log.error(e)
 
     ## WebLCDs
 
@@ -19355,7 +19855,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 from artisanlib.weblcds import WebLCDs
                 self.weblcds_server = WebLCDs(
                     self.WebLCDsPort,
-                    str(getResourcePath()),
+                    getResourcePath(),
                     self.weblcds_index_path,
                     self.weblcds_websocket_path,
                     ('&nbsp;&nbsp;-.-' if self.qmc.LCDdecimalplaces else '&nbsp;--'),
@@ -19409,7 +19909,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.taskWebDisplayGreen_server = WebGreen(
                     f"Artisan – {QApplication.translate('GroupBox', 'Task Green')}",
                     self.taskWebDisplayGreenPort,
-                    str(getResourcePath()))
+                    getResourcePath())
                 res = self.taskWebDisplayGreen_server.startWeb()
                 if res:
                     self.taskWebDisplayGreenActive = True
@@ -19418,7 +19918,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         # send init message
                         from json import dumps as json_dumps
-                        msg = json_dumps(plus.schedule.GreenWebDisplay.INIT_PAYLOAD, indent=None, separators=(',', ':'))
+                        import plus.schedule as plus_schedule
+                        msg = json_dumps(plus_schedule.GreenWebDisplay.INIT_PAYLOAD, indent=None, separators=(',', ':'))
                         self.taskWebDisplayGreen_server.send_msg(msg)
                     return True
                 self.stopWebGreen()
@@ -19459,7 +19960,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.taskWebDisplayRoasted_server = WebRoasted(
                     f"Artisan – {QApplication.translate('GroupBox', 'Task Roasted')}",
                     self.taskWebDisplayRoastedPort,
-                    str(getResourcePath()))
+                    getResourcePath())
                 res = self.taskWebDisplayRoasted_server.startWeb()
                 if res:
                     self.taskWebDisplayRoastedActive = True
@@ -19468,7 +19969,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         # send init message
                         from json import dumps as json_dumps
-                        msg = json_dumps(plus.schedule.RoastedWebDisplay.INIT_PAYLOAD, indent=None, separators=(',', ':'))
+                        import plus.schedule as plus_schedule
+                        msg = json_dumps(plus_schedule.RoastedWebDisplay.INIT_PAYLOAD, indent=None, separators=(',', ':'))
                         self.taskWebDisplayRoasted_server.send_msg(msg)
                     return True
                 self.stopWebRoasted()
@@ -19505,7 +20007,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.buttonEVENT.setVisible(False)
         #set default button visibility
         for i in range(8):
-            self.keyboardButtonList[i].setVisible(bool(self.qmc.buttonvisibility[i]))
+            self.keyboardButtonList[i].setVisible(self.qmc.buttonvisibility[i])
             self.keyboardButtonList[i].setSelected(False)
 
     @staticmethod
@@ -19761,34 +20263,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @functools.cache
     def get_os() -> tuple[str,str,str]:
         # subprocess above below is problematic in signed builds on macOS 14 especially on AppleSilicon
-#        def get_macOS_version():
-#            # platform.mac_ver() returns 10.16-style version info on BigSur
-#            # and is likely to do so until Python is compiled with the macOS 11 SDK
-#            # which may not happen for a while. And Apple's odd tricks mean that even
-#            # reading /System/Library/CoreServices/SystemVersion.plist is unreliable.
-#            import subprocess
-#            try:
-#                os_version_tuple = subprocess.check_output(
-#                    ('/usr/bin/sw_vers', '-productVersion'),
-#                    env={'SYSTEM_VERSION_COMPAT': '0'}
-#                ).decode('UTF-8').rstrip().split('.')
-#            except subprocess.CalledProcessError:
-#                os_version_tuple = platform.mac_ver()[0].split('.')
-#            os_version_tuple = platform.mac_ver()[0].split('.')
-#            os_version_tuple = os_version_tuple[0:2]
-#            return '.'.join(os_version_tuple)
-# cpuinfo.get_cpu_info().get('brand_raw') hangs on macOS 14 if app is signed (not cpuinfo needs multiprocessing.freeze_support() !)
-#        def get_macOS_arch():
-#            # platform.machine() returns x86_64 on M1 macs running Artisan under Rossetta2
-#            try:
-#                import cpuinfo # type: ignore
-#                manufacturer = cpuinfo.get_cpu_info().get('brand_raw')
-#                return 'm1' if 'm1' in manufacturer.lower() else 'x86_64'
-#            except Exception as e: # pylint: disable=broad-except
-#                return platform.machine()
         try:
             if platform.system().startswith('Darwin'):
-#                return 'macOS', get_macOS_version(), get_macOS_arch()
                 return 'macOS', platform.mac_ver()[0], platform.machine() # reports wrong version on macOS 12 on older Python versions
             if platform.system().startswith('Windows'):
                 return 'Windows', platform.release(), platform.machine()
@@ -19856,6 +20332,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         settings.setValue('plus_account', self.plus_account)
                 self.settingsSetValue(settings, default_settings, 'plus_remember_credentials', self.plus_remember_credentials, read_defaults)
+                self.settingsSetValue(settings, default_settings, 'plus_automatic_profile_upload', self.plus_automatic_profile_upload, read_defaults)
                 self.settingsSetValue(settings, default_settings, 'plus_email', self.plus_email, read_defaults)
                 self.settingsSetValue(settings, default_settings, 'plus_language', self.plus_language, read_defaults)
                 self.settingsSetValue(settings, default_settings, 'plus_user_id', self.plus_user_id, read_defaults)
@@ -19896,13 +20373,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 settings.setValue('artisan_version',__version__)
                 settings.setValue('artisan_revision',__revision__)
                 settings.setValue('artisan_build',__build__)
+                settings.setValue('artisan_signature',__signature__)
                 os_name,os_version,os_arch = self.get_os()
                 settings.setValue('artisan_os',os_name)
                 settings.setValue('artisan_os_version',os_version)
                 settings.setValue('artisan_os_arch',os_arch)
                 settings.endGroup()
 #--- END GROUP System
-
 
 #--- BEGIN GROUP Device
             #save device
@@ -20055,7 +20532,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     for i, _ in enumerate(self.qmc.etypes):
                         if self.qmc.etypes[i] == self.qmc.get_etype_default(i):
                             etypes[i] = '' # we save empty strings for default event type names to ensure correct translation on re-loading those settings
-                self.settingsSetValue(settings, default_settings, 'etypes',etypes, read_defaults)
+                self.settingsSetValue(settings, default_settings, 'etypes', etypes, read_defaults)
             else:
                 settings.remove('etypes')
             self.settingsSetValue(settings, default_settings, 'eventsshowflag',self.qmc.eventsshowflag, read_defaults)
@@ -20085,7 +20562,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 #--- END GROUP events
 
             #save UI Mode
-            self.settingsSetValue(settings, default_settings, 'UI_mode',self.ui_mode, read_defaults)
+            if not read_defaults:
+                settings.setValue('UI_mode',int(self.ui_mode)) # 'UI_mode' is always stored to ease the transition (old settings default to Expert, new to Default)
+            self.settingsSetValue(settings, default_settings, 'scale_factor',self.qt_scale_factor, read_defaults)
+
             #save ambient temperature source
             self.settingsSetValue(settings, default_settings, 'AmbientTempSource',self.qmc.ambientTempSource, read_defaults)
             self.settingsSetValue(settings, default_settings, 'AmbientHumiditySource',self.qmc.ambientHumiditySource, read_defaults)
@@ -20116,10 +20596,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             #save roast color system
             self.settingsSetValue(settings, default_settings, 'colorsystem',self.qmc.color_system_idx, read_defaults)
             #watermark image
-
             self.settingsSetValue(settings, default_settings, 'logofilename', self.logofilename, read_defaults)
             self.settingsSetValue(settings, default_settings, 'logoimgalpha', self.logoimgalpha, read_defaults)
             self.settingsSetValue(settings, default_settings, 'logoimgflag', self.logoimgflag, read_defaults)
+            # dasbboard background image
+            if not read_defaults:
+                if self.dashboard_background_image is None:
+                    settings.remove('dashboard_background_image')
+                else:
+                    settings.setValue('dashboard_background_image',self.dashboard_background_image)
 
 #--- BEGIN GROUP Tare
             settings.beginGroup('Tare')
@@ -20202,6 +20687,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.settingsSetValue(settings, default_settings, 'fetch_max_blocks',self.s7.fetch_max_blocks, read_defaults)
             settings.endGroup()
 #--- END GROUP S7
+
+#--- BEGIN GROUP MQTT
+            #restore MQTT port
+            settings.beginGroup('MQTT')
+            self.settingsSetValue(settings, default_settings, 'protocol_version',self.mqtt.protocol_version, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'transport',self.mqtt.transport, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'tls',self.mqtt.tls, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'host',self.mqtt.host, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'port',self.mqtt.port, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'user',self.mqtt.user, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'connect_timeout',self.mqtt.connect_timeout, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'keepalive',self.mqtt.keepalive, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'topic',self.mqtt.topic, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'channel_topics',self.mqtt.channel_topics, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'channel_nodes',self.mqtt.channel_nodes, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'channel_modes',self.mqtt.channel_modes, read_defaults)
+            settings.endGroup()
+#--- END GROUP MQTT
 
 #--- BEGIN GROUP Modbus
             #save modbus port
@@ -20399,6 +20902,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.settingsSetValue(settings, default_settings, 'extrabuttonactionstrings',self.qmc.extrabuttonactionstrings, read_defaults)
             self.settingsSetValue(settings, default_settings, 'xextrabuttonactions',self.qmc.xextrabuttonactions, read_defaults)
             self.settingsSetValue(settings, default_settings, 'xextrabuttonactionstrings',self.qmc.xextrabuttonactionstrings, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'buttons_undo',self.qmc.main_event_buttons_undo_enabled, read_defaults)
             settings.endGroup()
 #--- END GROUP DefaultButtons
 
@@ -20487,7 +20991,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.settingsSetValue(settings, default_settings, 'ratingunits_setup',self.qmc.ratingunits_setup, read_defaults)
             self.settingsSetValue(settings, default_settings, 'sourcetypes_setup',self.qmc.sourcetypes_setup, read_defaults)
             self.settingsSetValue(settings, default_settings, 'load_etypes_setup',self.qmc.load_etypes_setup, read_defaults)
-            self.settingsSetValue(settings, default_settings, 'presssure_percents_setup',self.qmc.presssure_percents_setup, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'pressure_percents_setup',self.qmc.pressure_percents_setup, read_defaults)
             self.settingsSetValue(settings, default_settings, 'loadevent_zeropcts_setup',self.qmc.loadevent_zeropcts_setup, read_defaults)
             self.settingsSetValue(settings, default_settings, 'loadevent_hundpcts_setup',self.qmc.loadevent_hundpcts_setup, read_defaults)
             self.settingsSetValue(settings, default_settings, 'meterlabels_setup',self.qmc.meterlabels_setup, read_defaults)
@@ -20741,11 +21245,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.settingsSetValue(settings, default_settings, 'scale1_id',self.scale1_id, read_defaults)
             self.settingsSetValue(settings, default_settings, 'container1_idx',self.container1_idx, read_defaults)
             self.settingsSetValue(settings, default_settings, 'two_bucket_mode',self.two_bucket_mode, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'scale1_dedicated_for_green_only',self.scale1_dedicated_for_green_only, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'scale2_dedicated_for_roasted_only',self.scale2_dedicated_for_roasted_only, read_defaults)
             self.settingsSetValue(settings, default_settings, 'green_task_precision',self.green_task_precision, read_defaults)
             self.settingsSetValue(settings, default_settings, 'scale2_model',self.scale2_model, read_defaults)
             self.settingsSetValue(settings, default_settings, 'scale2_name',self.scale2_name, read_defaults)
             self.settingsSetValue(settings, default_settings, 'scale2_id',self.scale2_id, read_defaults)
             self.settingsSetValue(settings, default_settings, 'container2_idx',self.container2_idx, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'automatic_registration_period',self.automatic_registration_period, read_defaults)
             settings.endGroup()
 #--- END GROUP Scales
 
@@ -20916,7 +21423,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             if settings.status() != QSettings.Status.NoError:
                 _log.error('Failed to save settings')
-                QMessageBox.information(self, QApplication.translate('Error Message', 'Error',None),QApplication.translate('Error Message', 'Failed to save settings'))
+#                QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Failed to save settings'))
+                artisan_information(self, self, QApplication.translate('Error Message', 'Failed to save settings'), QApplication.translate('Error Message', 'Error'))
                 return False
             if not read_defaults:
                 _log.info('wrote %s settings in %.2fs', len(settings.allKeys()), libtime.process_time() - start_time)
@@ -20924,8 +21432,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
-            _, _, exc_tb = sys.exc_info()
-            QMessageBox.information(self, QApplication.translate('Error Message', 'Error',None),QApplication.translate('Error Message', 'Exception:') + ' saveAllSettings()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            _, _, exc_tb = sys.exc_info()
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + ' saveAllSettings()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Failed to save settings'))
+            artisan_information(self, self, QApplication.translate('Error Message', 'Failed to save settings'), QApplication.translate('Error Message', 'Error'))
         return False
 
     def closeEventSettings_theme(self, filename:str|None = None) -> None:
@@ -20935,6 +21445,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 settings = QSettings()
             #save Events settings
+#--- BEGIN GROUP events
             settings.beginGroup('events')
             settings.setValue('EvalueColor',self.qmc.EvalueColor)
             settings.setValue('EvalueTextColor',self.qmc.EvalueTextColor)
@@ -20942,7 +21453,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             settings.setValue('Evaluelinethickness',self.qmc.Evaluelinethickness)
             settings.setValue('EvalueMarkerSize',self.qmc.EvalueMarkerSize)
             settings.setValue('Evaluealpha',self.qmc.Evaluealpha)
+            settings.setValue('eventsGraphflag',self.qmc.eventsGraphflag)
             settings.endGroup()
+#--- END GROUP events
             #save phases watermarks flag
             settings.setValue('watermarks',self.qmc.watermarksflag)
             #save colors
@@ -20955,25 +21468,113 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             settings.setValue('ETBdeltaColor',self.qmc.backgrounddeltaetcolor)
             settings.setValue('BTBdeltaColor',self.qmc.backgrounddeltabtcolor)
             settings.setValue('BackgroundAlpha',self.qmc.backgroundalpha)
+            settings.setValue('foregroundShowFullflag',self.qmc.foregroundShowFullflag)
+#--- BEGIN GROUP background
+            settings.beginGroup('background')
+            settings.setValue('backgroundShowFullflag',self.qmc.backgroundShowFullflag)
+            settings.endGroup()
+#--- END GROUP background
+#--- BEGIN GROUP XT
             settings.beginGroup('XT')
             settings.setValue('color',self.qmc.backgroundxtcolor)
             settings.setValue('color2',self.qmc.backgroundytcolor)
             settings.setValue('index',self.qmc.xtcurveidx)
             settings.setValue('index2',self.qmc.ytcurveidx)
             settings.endGroup()
+#--- END GROUP XT
+#--- BEGIN GROUP grid
             settings.beginGroup('grid')
             settings.setValue('gridalpha',self.qmc.gridalpha)
             settings.endGroup()
+#--- END GROUP grid
+#--- BEGIN GROUP style
+            settings.beginGroup('Style')
+            settings.setValue('patheffects',self.qmc.patheffects)
+            settings.setValue('glow',self.qmc.glow)
+            settings.setValue('graphstyle',self.qmc.graphstyle)
+            settings.setValue('graphfont',self.qmc.graphfont)
+            settings.endGroup()
+#--- END GROUP style
+#--- BEGIN GROUP CurveStyles
+            #curve styles
+            settings.beginGroup('CurveStyles')
+            settings.setValue('BTlinestyle',self.qmc.BTlinestyle)
+            settings.setValue('BTdrawstyle',self.qmc.BTdrawstyle)
+            settings.setValue('BTlinewidth',self.qmc.BTlinewidth)
+            settings.setValue('BTmarker',self.qmc.BTmarker)
+            settings.setValue('BTmarkersize',self.qmc.BTmarkersize)
+            settings.setValue('ETlinestyle',self.qmc.ETlinestyle)
+            settings.setValue('ETdrawstyle',self.qmc.ETdrawstyle)
+            settings.setValue('ETlinewidth',self.qmc.ETlinewidth)
+            settings.setValue('ETmarker',self.qmc.ETmarker)
+            settings.setValue('ETmarkersize',self.qmc.ETmarkersize)
+            settings.setValue('BTdeltalinestyle',self.qmc.BTdeltalinestyle)
+            settings.setValue('BTdeltadrawstyle',self.qmc.BTdeltadrawstyle)
+            settings.setValue('BTdeltalinewidth',self.qmc.BTdeltalinewidth)
+            settings.setValue('BTdeltamarker',self.qmc.BTdeltamarker)
+            settings.setValue('BTdeltamarkersize',self.qmc.BTdeltamarkersize)
+            settings.setValue('ETdeltalinestyle',self.qmc.ETdeltalinestyle)
+            settings.setValue('ETdeltadrawstyle',self.qmc.ETdeltadrawstyle)
+            settings.setValue('ETdeltalinewidth',self.qmc.ETdeltalinewidth)
+            settings.setValue('ETdeltamarker',self.qmc.ETdeltamarker)
+            settings.setValue('ETdeltamarkersize',self.qmc.ETdeltamarkersize)
+            settings.setValue('BTbacklinestyle',self.qmc.BTbacklinestyle)
+            settings.setValue('BTbackdrawstyle',self.qmc.BTbackdrawstyle)
+            settings.setValue('BTbacklinewidth',self.qmc.BTbacklinewidth)
+            settings.setValue('BTbackmarker',self.qmc.BTbackmarker)
+            settings.setValue('BTbackmarkersize',self.qmc.BTbackmarkersize)
+            settings.setValue('ETbacklinestyle',self.qmc.ETbacklinestyle)
+            settings.setValue('ETbackdrawstyle',self.qmc.ETbackdrawstyle)
+            settings.setValue('ETbacklinewidth',self.qmc.ETbacklinewidth)
+            settings.setValue('ETbackmarker',self.qmc.ETbackmarker)
+            settings.setValue('ETbackmarkersize',self.qmc.ETbackmarkersize)
+            settings.setValue('XTbacklinestyle',self.qmc.XTbacklinestyle)
+            settings.setValue('XTbackdrawstyle',self.qmc.XTbackdrawstyle)
+            settings.setValue('XTbacklinewidth',self.qmc.XTbacklinewidth)
+            settings.setValue('XTbackmarker',self.qmc.XTbackmarker)
+            settings.setValue('XTbackmarkersize',self.qmc.XTbackmarkersize)
+            settings.setValue('YTbacklinestyle',self.qmc.YTbacklinestyle)
+            settings.setValue('YTbackdrawstyle',self.qmc.YTbackdrawstyle)
+            settings.setValue('YTbacklinewidth',self.qmc.YTbacklinewidth)
+            settings.setValue('YTbackmarker',self.qmc.YTbackmarker)
+            settings.setValue('YTbackmarkersize',self.qmc.YTbackmarkersize)
+            settings.setValue('BTBdeltalinestyle',self.qmc.BTBdeltalinestyle)
+            settings.setValue('BTBdeltadrawstyle',self.qmc.BTBdeltadrawstyle)
+            settings.setValue('BTBdeltalinewidth',self.qmc.BTBdeltalinewidth)
+            settings.setValue('BTBdeltamarker',self.qmc.BTBdeltamarker)
+            settings.setValue('BTBdeltamarkersize',self.qmc.BTBdeltamarkersize)
+            settings.setValue('ETBdeltalinestyle',self.qmc.ETBdeltalinestyle)
+            settings.setValue('ETBdeltadrawstyle',self.qmc.ETBdeltadrawstyle)
+            settings.setValue('ETBdeltalinewidth',self.qmc.ETBdeltalinewidth)
+            settings.setValue('ETBdeltamarker',self.qmc.ETBdeltamarker)
+            settings.setValue('ETBdeltamarkersize',self.qmc.ETBdeltamarkersize)
+            settings.endGroup()
+#--- END GROUP CurveStyles
+#--- BEGIN GROUP Axis
+            settings.beginGroup('Axis')
+            settings.setValue('legendloc',self.qmc.legendloc)
+            settings.setValue('temp_grid',self.qmc.temp_grid)
+            settings.setValue('time_grid',self.qmc.time_grid)
+            settings.endGroup()
+#--- END GROUP Axis
+#--- BEGIN GROUP grid
+            settings.beginGroup('grid')
+            settings.setValue('xgrid',self.qmc.xgrid)
+            settings.setValue('ygrid',self.qmc.ygrid)
+            settings.setValue('zgrid',self.qmc.zgrid)
+            settings.setValue('gridlinestyle',self.qmc.gridlinestyle)
+            settings.setValue('gridthickness',self.qmc.gridthickness)
+            settings.setValue('gridalpha',self.qmc.gridalpha)
+            settings.endGroup()
+#--- END GROUP grid
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
-            _, _, exc_tb = sys.exc_info()
-            QMessageBox.information(self, QApplication.translate('Error Message', 'Error',None),QApplication.translate('Error Message', 'Exception:') + ' closeEventSettings_theme()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
+#            _, _, exc_tb = sys.exc_info()
+#            QMessageBox.information(self, QApplication.translate('Error Message', 'Error'),QApplication.translate('Error Message', 'Exception:') + ' closeEventSettings_theme()  @line ' + str(getattr(exc_tb, 'tb_lineno', '?')))
 
 
     def stopActivities(self) -> None:
-        # disconnect connected scales
-        self.scale_manager.disconnect_all_signal.emit()
 
         if self.full_screen_mode_active:
             if self.fullscreenAction is not None and not (platform.system() == 'Darwin' and self.qmc.locale_str == 'en'):
@@ -21023,16 +21624,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.scheduler_auto_open = False
             self.schedule_window.closeWithoutDialog()
             self.scheduleFlag = tmp_Schedule
-        else:
-            # the scheduler closes the connection to all connected scales, but if that one is not active we might
-            # still be connected to some scales
-            try:
-                #self.scale_manager.disconnect_all_signal.emit()
-                # closing via signal does not work on app quite for unknown reasons thus we make a direct call
-                self.scale_manager.disconnect_all_slot()
-            except Exception as e: # pylint: disable=broad-except
-                _log.exception(e)
-
         if self.LargeLCDsFlag and self.largeLCDs_dialog:
             tmp_LargeLCDs = self.LargeLCDsFlag # we keep the state to properly store it in the settings
             self.largeLCDs_dialog.close()
@@ -21059,6 +21650,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.LargePhasesLCDsFlag = tmp_LargeLCDs
         if self.comparator:
             self.comparator.close()
+        try:
+            #self.scale_manager.disconnect_all_signal.emit()
+            # closing via signal does not work on app quite for unknown reasons thus we make a direct call
+            self.scale_manager.disconnect_all_slot()
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
         # now wait until the current sampling thread is terminated
         while self.qmc.flagsamplingthreadrunning:
             QApplication.processEvents()
@@ -21160,9 +21757,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if image.isNull():
             return
         if self.printer is None:
+            from PyQt6.QtPrintSupport import QPrinter
             self.printer = QPrinter(QPrinter.PrinterMode.HighResolution) # (QPrinter.PrinterMode.PrinterResolution)
         self.printer.setCreator(application_name)
 #        self.printer.setResolution(300)
+        from PyQt6.QtPrintSupport import QPrintDialog
         form = QPrintDialog(self.printer, self)
         if form.exec():
             # painter coordinates
@@ -21172,15 +21771,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             size = image.size()
             rect_size = rect.size()
             graph_height = size.height()
-            rect_size.setHeight(int(round(rect_size.height()*self.devicePixelRatio())))
-            rect_size.setWidth(int(round(rect_size.width()*self.devicePixelRatio())))
+            rect_size.setHeight(round(rect_size.height()*self.devicePixelRatio()))
+            rect_size.setWidth(round(rect_size.width()*self.devicePixelRatio()))
             size.scale(rect_size, Qt.AspectRatioMode.KeepAspectRatio)
             painter.setViewport(rect.x(), rect.y(), size.width(), size.height()) # pyright:ignore[reportUnknownArgumentType] # sets device coordinate system
             image_rect = image.rect()
 #            image_rect.setHeight(int(round(image_rect.height()/self.devicePixelRatio())))
 #            image_rect.setWidth(int(round(image_rect.width()/self.devicePixelRatio())))
             painter.setWindow(image_rect) # pyright:ignore[reportUnknownArgumentType] #scale to fit page # sets logical coordinate system
-            if isinstance(image, QPixmap): # pyrefly: ignore[invalid-argument]
+            if isinstance(image, QPixmap):
                 painter.drawPixmap(0, 0, image)
             else:
                 painter.drawImage(0, 0, image) # pyright:ignore[reportUnknownArgumentType]
@@ -21194,15 +21793,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         offset = int(round(graph_height/self.devicePixelRatio())) # pyright:ignore[reportUnknownArgumentType] # put the phases graph below the profile graph
                     size = phases_image.size()
                     rect_size = rect.size()
-                    rect_size.setHeight(int(round(rect_size.height()*self.devicePixelRatio())))
-                    rect_size.setWidth(int(round(rect_size.width()*self.devicePixelRatio())))
+                    rect_size.setHeight(round(rect_size.height()*self.devicePixelRatio()))
+                    rect_size.setWidth(round(rect_size.width()*self.devicePixelRatio()))
                     size.scale(rect_size, Qt.AspectRatioMode.KeepAspectRatio)
                     painter.setViewport(rect.x(), rect.y(), size.width(), size.height())   # pyright:ignore[reportUnknownArgumentType] # sets device coordinate system
                     image_rect = phases_image.rect()
         #            image_rect.setHeight(int(round(image_rect.height()/self.devicePixelRatio())))
         #            image_rect.setWidth(int(round(image_rect.width()/self.devicePixelRatio())))
                     painter.setWindow(image_rect) #scale to fit page # sets logical coordinate system  # pyright:ignore[reportUnknownArgumentType]
-                    if isinstance(phases_image, QPixmap): # pyrefly: ignore[invalid-argument]
+                    if isinstance(phases_image, QPixmap):
                         painter.drawPixmap(0, 0, phases_image)
                     else:
                         painter.drawImage(0, offset, phases_image) # pyright:ignore[reportUnknownArgumentType]
@@ -21339,9 +21938,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 <td sorttable_customkey=\"$in_num\">$weightin</td>
 <td sorttable_customkey=\"$out_num\">$weightout</td>
 <td sorttable_customkey=\"$loss_num\">$weightloss</td>
-<td sorttable_customkey=\"$defects_num\">$defects</td>
-<td sorttable_customkey=\"$dfectsloss_num\">$defectsloss</td>
-
 </tr>"""
         ds:ProductionDataStr = self.productionData2string(data,units=False)
         batch_html = ds['id']
@@ -21355,9 +21951,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 #                    title_html = f'<a href="artisan://roast/{roast_uuid}">{title_html}</a>'
                 title_html = f'<a href="artisan://roast/{roast_uuid}">{title_html}</a>'
                 if bool(plus.sync.getSync(roast_uuid)):
-                    time_html = f"<a href='{plus.util.roastLink(roast_uuid)}' target='_blank'>{time_html}</a>"
+                    time_html = f"<a href='{plus_util.roastLink(roast_uuid)}' target='_blank'>{time_html}</a>"
                 if 'plus_coffee' in data and data['plus_coffee'] != '':
-                    beans_html = f"<a href=\"{plus.util.coffeeLink(data['plus_coffee'])}\" target=\"_blank\">{beans_html}</a>"
+                    beans_html = f"<a href=\"{plus_util.coffeeLink(data['plus_coffee'])}\" target=\"_blank\">{beans_html}</a>"
         except Exception: # pylint: disable=broad-except
             pass
         return libstring.Template(HTML_REPORT_TEMPLATE).safe_substitute(
@@ -21373,9 +21969,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             defectsloss = ds['defects_loss'],
             in_num = f"{ds['weight_in_num']:.0f}",
             out_num = f"{ds['weight_out_num']:.0f}",
-            loss_num = f"{ds['weight_loss_num']:.2f}",
-            defects_num = f"{ds['defects_weight_num']:.0f}",
-            dfectsloss_num = f"{ds['defects_loss_num']:.2f}",
+            loss_num = f"{ds['weight_loss_num']:.2f}"
         )
 
     # extracts the following from a give profile dict in a new dict:
@@ -21521,22 +22115,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 profiles = sorted(profiles,
                     key=lambda p: (QDateTime(QDate.fromString(p['roastisodate'], Qt.DateFormat.ISODate),QTime.fromString(p['roasttime'])).toMSecsSinceEpoch()
                          if 'roastisodate' in p and 'roasttime' in p else 0))
-                with open(getResourcePath() + 'report-template.htm', encoding='utf-8') as myfile:
+                with open(getResourcePath() +
+                        ('report-template-pdf.htm' if pdf else 'report-template.htm'),
+                        encoding='utf-8') as myfile:
                     HTML_REPORT_TEMPLATE=myfile.read()
                 entries = ''
                 total_in_sum = 0.
                 total_out_sum = 0.
-                total_defects_sum = 0.
+#                total_defects_sum = 0.
                 unit = self.qmc.weight[2]
                 # collect data
                 for p in profiles:
                     d = self.profileProductionData(p)
                     weight = d.get('weight', (0, 0, weight_units[1]))
-                    defects_weight = d.get('defects_weight', 0)
+#                    defects_weight = d.get('defects_weight', 0)
                     last_unit = (weight[2] if weight is not None else 'kg')
                     total_in_sum += (convertWeight(weight[0],weight_units.index(last_unit),weight_units.index(unit)) if weight is not None else 0)
                     total_out_sum += (convertWeight(weight[1],weight_units.index(last_unit),weight_units.index(unit)) if weight is not None else 0)
-                    total_defects_sum += (convertWeight(defects_weight,weight_units.index(last_unit),weight_units.index(unit)) if defects_weight == 0 else 0)
+#                    total_defects_sum += (convertWeight(defects_weight,weight_units.index(last_unit),weight_units.index(unit)) if defects_weight == 0 else 0)
                     entries += self.productionData2htmlentry(d) + '\n'
 
                 html = libstring.Template(HTML_REPORT_TEMPLATE).safe_substitute(
@@ -21545,9 +22141,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     total_in = (f'{total_in_sum:.2f}' if unit in {'Kg', 'lb', 'oz'} else f'{total_in_sum:.0f}'),
                     total_out = (f'{total_out_sum:.2f}' if unit in {'Kg', 'lb', 'oz'} else f'{total_out_sum:.0f}'),
                     total_loss = float2float(self.weight_loss(total_in_sum,total_out_sum), self.percent_decimals),
-                    total_defects = (f'{total_defects_sum:.2f}' if unit in {'Kg', 'lb', 'oz'} else f'{total_defects_sum:.0f}'),
-                    total_defectsloss = float2float(self.weight_loss(total_out_sum,total_out_sum-total_defects_sum), self.percent_decimals),
-                    resources = str(getResourcePath()),
+#                    total_defects = (f'{total_defects_sum:.2f}' if unit in {'Kg', 'lb', 'oz'} else f'{total_defects_sum:.0f}'),
+#                    total_defectsloss = float2float(self.weight_loss(total_out_sum,total_out_sum-total_defects_sum), self.percent_decimals),
+                    resources = getResourcePath(),
                     batch = QApplication.translate('HTML Report Template', 'Batch'),
                     time = QApplication.translate('HTML Report Template', 'Date'),
                     profile = QApplication.translate('Label', 'Title'),
@@ -21555,33 +22151,36 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     weightin = QApplication.translate('HTML Report Template', 'In'),
                     weightout = QApplication.translate('HTML Report Template', 'Out'),
                     loss = QApplication.translate('HTML Report Template', 'Loss'),
-                    defects = QApplication.translate('HTML Report Template', 'Def.'),
-                    defectsloss = QApplication.translate('HTML Report Template', 'Def.L'),
+#                    defects = QApplication.translate('HTML Report Template', 'Def.'),
+#                    defectsloss = QApplication.translate('HTML Report Template', 'Def.L'),
                     sum = QApplication.translate('HTML Report Template', 'SUM'),
                     unit = unit.lower()
                 )
 
                 f = None
                 try:
-                    tmpdir = str(QDir.tempPath() + '/')
-                    filename = str(QDir(tmpdir).filePath('ProductionReport.html'))
-                    try:
-                        os.remove(filename)
-                    except OSError:
-                        pass
-                    with open(filename, 'w', encoding='utf-8') as f:
-                        for ht in html:
-                            f.write(ht)
-                    if platform.system() == 'Darwin':
-                        full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
-                    else:
-                        full_path = 'file:///' + filename # Explorer refuses to start otherwise
+                    tmpdir = QDir.tempPath() + '/'
                     if pdf:
                         # select file
-                        filename = self.ArtisanSaveFileDialog(msg='Export PDF',ext='*.pdf')
+                        filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('PDF'),ext='*.pdf')
                         if filename:
-                            self.html2pdf(full_path, filename, landscape=True)
+                            self.htmltext2pdf(html, filename,
+                                title=f"Artisan {QApplication.translate('HTML Report Template', 'Production Report')}",
+                                landscape=True)
                     else:
+                        tmpdir = QDir.tempPath() + '/'
+                        filename = QDir(tmpdir).filePath('ProductionReport.html')
+                        try:
+                            os.remove(filename)
+                        except OSError:
+                            pass
+                        with open(filename, 'w', encoding='utf-8') as f:
+                            for ht in html:
+                                f.write(ht)
+                        if platform.system() == 'Darwin':
+                            full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
+                        else:
+                            full_path = 'file:///' + filename # Explorer refuses to start otherwise
                         QDesktopServices.openUrl(QUrl(full_path, QUrl.ParsingMode.TolerantMode))
 
                 except OSError as e:
@@ -21633,7 +22232,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 return
             # 2. convert those to display coordinates
-            rect_extents_display = self.qmc.ax.transData.transform(rect_extents)
+            rect_extents_display = self.qmc.ax.transData.transform(rect_extents) # zuban:ignore[arg-type]
             # 3. convert display coordinates to figure-inches
             rect_extents_bbox_inches = self.qmc.fig.dpi_scale_trans.inverted().transform(rect_extents_display)
             # 4. generate
@@ -21660,7 +22259,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         profiles = self.reportFiles()
         if profiles and len(profiles) > 0:
             # select file
-            filename = self.ArtisanSaveFileDialog(msg='Export CSV',ext='*.csv')
+            filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('CSV'),ext='*.csv')
             if filename:
                 try:
                     # write header
@@ -21678,7 +22277,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 p_profile = deserialize(p)
                                 self.plusAddPath(p_profile, p)
                                 d = self.productionData2string(self.profileProductionData(p_profile),units=False)
-                                dt = QDateTime.fromMSecsSinceEpoch(int(round(d['datetime'].timestamp()*1000)))
+                                dt = QDateTime.fromMSecsSinceEpoch(round(d['datetime'].timestamp()*1000))
                                 writer.writerow([
                                     s2a(d['id']),
                                     s2a(d['time']),
@@ -21721,7 +22320,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         profiles = self.reportFiles()
         if profiles and len(profiles) > 0:
             # select file
-            filename = self.ArtisanSaveFileDialog(msg='Export Excel',ext='*.xlsx')
+            filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('Excel'),ext='*.xlsx')
             if filename:
                 try:
                     # open file
@@ -21742,20 +22341,20 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         ws['A1'].font = bf
                         ws['B1'] = QApplication.translate('HTML Report Template', 'Time')
                         ws['B1'].font = bf
-                        ws.column_dimensions['B'].width = 18 # pyrefly: ignore[bad-assignment]
+                        ws.column_dimensions['B'].width = 18  # pyrefly:ignore[bad-assignment]
                         ws['C1'] = QApplication.translate('HTML Report Template', 'Profile')
                         ws['C1'].font = bf
-                        ws.column_dimensions['C'].width = 25 # pyrefly: ignore[bad-assignment]
+                        ws.column_dimensions['C'].width = 25  # pyrefly:ignore[bad-assignment]
                         ws['D1'] = QApplication.translate('HTML Report Template', 'Beans')
                         ws['D1'].font = bf
-                        ws.column_dimensions['D'].width = 25 # pyrefly: ignore[bad-assignment]
-                        ws['E1'] = QApplication.translate('HTML Report Template', 'In') + ' (' + str(unit.lower()) + ')'
+                        ws.column_dimensions['D'].width = 25  # pyrefly:ignore[bad-assignment]
+                        ws['E1'] = QApplication.translate('HTML Report Template', 'In') + ' (' + unit.lower() + ')'
                         ws['E1'].font = bf
-                        ws['F1'] = QApplication.translate('HTML Report Template', 'Out') + ' (' + str(unit.lower()) + ')'
+                        ws['F1'] = QApplication.translate('HTML Report Template', 'Out') + ' (' + unit.lower() + ')'
                         ws['F1'].font = bf
                         ws['G1'] = QApplication.translate('HTML Report Template', 'Loss')
                         ws['G1'].font = bf
-                        ws['H1'] = QApplication.translate('HTML Report Template', 'Defects') + ' (' + str(unit.lower()) + ')'
+                        ws['H1'] = QApplication.translate('HTML Report Template', 'Defects') + ' (' + unit.lower() + ')'
                         ws['H1'].font = bf
                         ws['I1'] = QApplication.translate('HTML Report Template', 'Defects Loss')
                         ws['I1'].font = bf
@@ -21787,7 +22386,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 weight = raw_data.get('weight', (0, 0, weight_units[1]))
                                 w_in = (convertWeight(weight[0],weight_units.index(weight[2]),weight_units.index(unit)) if weight is not None else 0)
                                 w_out = (convertWeight(weight[1],weight_units.index(weight[2]),weight_units.index(unit)) if weight is not None else 0)
-                                ws[f'E{c}'] = w_in # type: ignore[assignment, unused-ignore] # Incompatible types in assignment (expression has type "float", target has type "str")
+                                ws[f'E{c}'] = w_in # type: ignore[assignment, unused-ignore]  # Incompatible types in assignment (expression has type "float", target has type "str")
                                 ws[f'E{c}'].number_format = num_format
                                 ws[f'F{c}'] = w_out # type: ignore[assignment, unused-ignore] # Incompatible types in assignment (expression has type "float", target has type "str")
                                 ws[f'F{c}'].number_format = num_format
@@ -22168,7 +22767,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     elif src == 'rank' and fld in rd:
                         res_fld = rd[fld]
                     elif src == 'prod' and pd is not None and fld in pd:
-                        res_fld = pd[fld] # type: ignore[literal-required] # TypedDict key must be a string literal; expected one of ("id", "nr", "title", "datetime", "time", ...)
+                        res_fld = pd[fld] # type: ignore[literal-required, misc, unused-ignore, unused-ignore] # TypedDict key must be a string literal; expected one of ("id", "nr", "title", "datetime", "time", ...)
                     elif src == 'eval':
                         res_fld = eval(fld) # pylint: disable=eval-used
                         if res_fld in {'None', None}:
@@ -22274,7 +22873,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 #                    title_html = '<a href="artisan://roast/{0}">{1}</a>'.format(roast_uuid,title_html)
                 title_html = f'<a href="artisan://roast/{roast_uuid}">{title_html}</a>'
                 if bool(plus.sync.getSync(roast_uuid)):
-                    time_html = f'<a href="{plus.util.roastLink(roast_uuid)}" target="_blank">{time_html}</a>'
+                    time_html = f'<a href="{plus_util.roastLink(roast_uuid)}" target="_blank">{time_html}</a>'
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
         weight_fmt = ('{0:.2f}' if self.qmc.weight[2] in {'Kg', 'lb', 'oz'} else '{0:.0f}')
@@ -22365,7 +22964,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     profiles = sorted(profiles,
                         key=lambda p: (QDateTime(QDate.fromString(p['roastisodate'], Qt.DateFormat.ISODate),QTime.fromString(p['roasttime'])).toMSecsSinceEpoch()
                              if 'roastisodate' in p and 'roasttime' in p else 0))
-                    with open(getResourcePath() + 'ranking-template.htm', encoding='utf-8') as myfile:
+                    with open(getResourcePath() + ('ranking-template-pdf.htm' if pdf else 'ranking-template.htm'),
+                        encoding='utf-8') as myfile:
                         HTML_REPORT_TEMPLATE=myfile.read()
                     entries = ''
                     charges = 0.
@@ -22411,7 +23011,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     min_start_time:float = 0
                     max_end_time:float = 0
                     first_profile:bool = True
-                    first_profile_event_time = 0
+                    first_profile_event_time:float = 0
                     max_drop_time = 0
                     label_chr_nr = 0
 
@@ -22479,7 +23079,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             BT_AUC:float = 0
                             for i in range(AUCidx,ed):
                                 BT_AUC += self.calcAUC(rtbt,p['timex'],p['temp2'],i)
-                            BT_AUC = int(round(BT_AUC/60.))
+                            BT_AUC = round(BT_AUC/60.)
                             rd['AUC'] = BT_AUC
                         except Exception: # pylint: disable=broad-except
                             # 'TP_index' might not be in computedProfile and then we fail here
@@ -22530,10 +23130,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                                 temp = [convertTemp(t,rd['temp_unit'],self.qmc.mode) for t in rd['temp']]
                                 timex:list[float] = rd['timex']
-                                stemp = self.qmc.smooth_list(timex,
+                                stemp = smooth_list(timex,
                                     (fill_gaps(temp) if self.qmc.interpolateDropsflag else temp),
                                     window_len=self.qmc.curvefilter,
-                                    decay_smoothing=not self.qmc.optimalSmoothing)
+                                    decay_smoothing=not self.qmc.optimalSmoothing,
+                                    medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts)
+
                                 charge = max(0,rd['charge_idx']) # start of visible data
                                 drop:int = rd['drop_idx'] # end of visible data
                                 stemp = numpy.concatenate((
@@ -22575,7 +23177,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 if self.qmc.DeltaBTflag and self.qmc.delta_ax is not None:
                                     tx = numpy.array(timex)
                                     cf = self.qmc.curvefilter #*2 # we smooth twice as heavy for PID/RoR calculation as for normal curve smoothing
-                                    t1 = self.qmc.smooth_list(timex,(fill_gaps(temp) if self.qmc.interpolateDropsflag else temp),window_len=cf,decay_smoothing=not self.qmc.optimalSmoothing)
+                                    t1 = smooth_list(timex,(fill_gaps(temp) if self.qmc.interpolateDropsflag else temp),
+                                                window_len=cf,decay_smoothing=not self.qmc.optimalSmoothing,
+                                                medfilt_factor=self.qmc.median_filter_factor, filter_dropouts=self.qmc.filterDropOuts)
                                     if len(t1)>10 and len(tx) > 10:
                                         # we start RoR computation 10 readings after CHARGE to avoid this initial peak
                                         RoR_start = min(rd['charge_idx']+10,len(tx)-1)
@@ -22614,7 +23218,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 linewidth=self.qmc.BTlinewidth, linestyle=self.qmc.BTlinestyle, drawstyle=self.qmc.BTdrawstyle, color=cl, label=label) # pyright:ignore[reportUnknownArgumentType]
                             handles.append(l_temp)
 
-                    tmpdir = str(QDir.tempPath() + '/')
+                    tmpdir = QDir.tempPath() + '/'
                     graph_image = ''
                     graph_image_pct = ''
 
@@ -22622,8 +23226,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     prop.set_size('x-small')
 
                     if self.qmc.ax is None or len(profiles) > max_profiles:
-                        QMessageBox.information(self, QApplication.translate('Message', 'Ranking Report'),
-                                                  QApplication.translate('Message', 'Ranking graphs are only generated up to {0} profiles').format(str(max_profiles)))
+#                        QMessageBox.information(self, QApplication.translate('HTML Report Template', 'Ranking Report'),
+#                                                  QApplication.translate('Message', 'Ranking graphs are only generated up to {0} profiles').format(str(max_profiles)))
+                        artisan_information(self, self,
+                            QApplication.translate('Message', 'Ranking graphs are only generated up to {0} profiles').format(str(max_profiles)),
+                            QApplication.translate('HTML Report Template', 'Ranking Report'))
                     else:
                         try:
 
@@ -22669,11 +23276,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             # adjust zgrid
                             if self.qmc.zgrid != 0:
                                 d = delta_max - self.qmc.zlimit_min
-                                steps = int(round(d/5))
+                                steps = round(d/5)
                                 if steps > 50:
-                                    steps = int(round(steps/10))*10
+                                    steps = round(steps/10)*10
                                 elif steps > 10:
-                                    steps = int(round(steps/5))*5
+                                    steps = round(steps/5)*5
                                 auto_grid = max(2,steps)
                                 self.qmc.zgrid = auto_grid
                                 if self.qmc.delta_ax is not None:
@@ -22686,11 +23293,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             self.qmc.fig.suptitle('')
                             rcParams['path.effects'] = []
                             if len(handles) > 7:
-                                ncol = int(math.ceil(len(handles)/4.))
+                                ncol = math.ceil(len(handles)/4.)
                             elif len(handles) > 3:
-                                ncol = int(math.ceil(len(handles)/2.))
+                                ncol = math.ceil(len(handles)/2.)
                             else:
-                                ncol = int(math.ceil(len(handles)))
+                                ncol = math.ceil(len(handles))
                             self.qmc.ax.legend(handles, labels, loc=self.qmc.legendloc, ncol=ncol, fancybox=True, prop=prop, shadow=False)
 
                             # Remove and update the logo image
@@ -22705,21 +23312,28 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 _log.exception(e)
 
                             # generate graph
+                            self.qmc.set_xlabel('')
                             self.qmc.fig.set_layout_engine('none')
                             self.qmc.fig.canvas.draw()
-                            # save graph
-                            graph_image = str(QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image + '.svg')))
-                            try:
-                                os.remove(graph_image)
-                            except OSError:
-                                pass
-                            self.qmc.fig.set_layout_engine('tight', **self.qmc.tight_layout_params)
-                            self.qmc.fig.savefig(graph_image,transparent=True)
 
-                            #add some random number to force HTML reloading
-                            graph_image = path2url(graph_image)
-                            graph_image = graph_image + '?dummy=' + str(int(libtime.time()))
-                            graph_image = "<img alt='roast graph' style=\"width:100%;\" src='" + graph_image + "'>"
+                            if pdf:
+                                # we embed the SVG directly
+                                graph_image_svg = StringIO()
+                                self.qmc.fig.savefig(graph_image_svg, transparent=True, format='svg', backend='svg')
+                                graph_image = graph_image_svg.getvalue().split('\n',3)[3]
+                            else:
+                                # save graph
+                                graph_image = QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image + '.svg'))
+                                try:
+                                    os.remove(graph_image)
+                                except OSError:
+                                    pass
+                                self.qmc.fig.set_layout_engine('tight', **self.qmc.tight_layout_params)
+                                self.qmc.fig.savefig(graph_image,transparent=True)
+                                #add some random number to force HTML reloading
+                                graph_image = path2url(graph_image)
+                                graph_image = graph_image + '?dummy=' + str(int(libtime.time()))
+                                graph_image = "<img alt='roast graph' style=\"width:100%;\" src='" + graph_image + "'>"
 
                         except Exception as e: # pylint: disable=broad-except
                             _log.exception(e)
@@ -22858,17 +23472,24 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 ax.text( n + 100/2,                                                             i*(barheight + barspacer) + textoffset, missingPhaseevents, ha='center', color=lightfontcolor, fontproperties=prop)
                                 ax.text( n + 100 + g + 1, i*(barheight + barspacer) + textoffset, stringfromseconds(drop_time), ha='left', color=fontcolor, fontproperties=prop)
 
-                        # save graph
-                        graph_image_pct = str(QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image_pct + '.svg')))
-                        try:
-                            os.remove(graph_image_pct)
-                        except OSError:
-                            pass
-                        fig.savefig(graph_image_pct,transparent=True)
-                        #add some random number to force HTML reloading
-                        graph_image_pct = path2url(graph_image_pct)
-                        graph_image_pct = graph_image_pct + '?dummy=' + str(int(libtime.time()))
-                        graph_image_pct = "<img alt='roast graph pct' style=\"width: 95%;\" src='" + graph_image_pct + "'>"
+
+                        if pdf:
+                            # we embed the SVG directly
+                            graph_image_pct_svg = StringIO()
+                            fig.savefig(graph_image_pct_svg, transparent=True, format='svg', backend='svg')
+                            graph_image_pct = graph_image_pct_svg.getvalue().split('\n',3)[3]
+                        else:
+                            # save graph
+                            graph_image_pct = QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image_pct + '.svg'))
+                            try:
+                                os.remove(graph_image_pct)
+                            except OSError:
+                                pass
+                            fig.savefig(graph_image_pct,transparent=True)
+                            #add some random number to force HTML reloading
+                            graph_image_pct = path2url(graph_image_pct)
+                            graph_image_pct = graph_image_pct + '?dummy=' + str(int(libtime.time()))
+                            graph_image_pct = "<img alt='roast graph pct' style=\"width: 95%;\" src='" + graph_image_pct + "'>"
 
                     except Exception as e: # pylint: disable=broad-except
                         _log.exception(e)
@@ -22891,7 +23512,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
                     weight_fmt = ('{0:.2f}' if self.qmc.weight[2] in {'Kg', 'lb', 'oz'} else '{0:.0f}')
                     html = libstring.Template(HTML_REPORT_TEMPLATE).safe_substitute(
-                        resources = str(getResourcePath()),
+                        resources = getResourcePath(),
                         title = QApplication.translate('HTML Report Template', 'Roast Ranking'),
                         time = QApplication.translate('HTML Report Template', 'Date'),
                         profile = QApplication.translate('Label', 'Title'),
@@ -22921,27 +23542,28 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         graph_image_pct=graph_image_pct
                     )
                     try:
-                        filename = str(QDir(tmpdir).filePath('RankingReport.html'))
-                        try:
-                            os.remove(filename)
-                        except OSError:
-                            pass
-                        with open(filename, 'w', encoding='utf-8') as f:
-                            for ht in html:
-                                f.write(ht)
-                        if platform.system() == 'Darwin':
-                            full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
-                        else:
-                            full_path = 'file:///' + filename # Explorer refuses to start otherwise
-
                         if pdf:
                             # select file
-                            filename = self.ArtisanSaveFileDialog(msg='Export PDF',ext='*.pdf')
+                            filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('PDF'),ext='*.pdf')
                             if filename:
-                                self.html2pdf(full_path, filename, landscape=True)
+                                self.htmltext2pdf(html, filename,
+                                    title=f"Artisan {QApplication.translate('HTML Report Template', 'Ranking Report')}",
+                                    landscape=True, fontsize='large')
                         else:
-                            QDesktopServices.openUrl(QUrl(full_path, QUrl.ParsingMode.TolerantMode))
+                            filename = QDir(tmpdir).filePath('RankingReport.html')
+                            try:
+                                os.remove(filename)
+                            except OSError:
+                                pass
+                            with open(filename, 'w', encoding='utf-8') as f:
+                                for ht in html:
+                                    f.write(ht)
+                            if platform.system() == 'Darwin':
+                                full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
+                            else:
+                                full_path = 'file:///' + filename # Explorer refuses to start otherwise
 
+                            QDesktopServices.openUrl(QUrl(full_path, QUrl.ParsingMode.TolerantMode))
                     except OSError as e:
                         self.qmc.adderror((QApplication.translate('Error Message', 'IO Error:') + ' rankingReport() {0}').format(str(e)))
         except Exception as e:  # pylint: disable=broad-except
@@ -22953,7 +23575,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         profiles = self.reportFiles()
         if profiles and len(profiles) > 0:
             # select file
-            filename = self.ArtisanSaveFileDialog(msg='Export CSV',ext='*.csv')
+            filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('CSV'),ext='*.csv')
             if filename:
                 self.rankingSpreadsheetCreate(filename, profiles, 'csv')
 
@@ -22964,7 +23586,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         profiles = self.reportFiles()
         if profiles and len(profiles) > 0:
             # select file
-            filename = self.ArtisanSaveFileDialog(msg='Export Excel',ext='*.xlsx')
+            filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('Excel'),ext='*.xlsx')
             if filename:
                 self.rankingSpreadsheetCreate(filename, profiles, 'excel')
 
@@ -22979,7 +23601,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if ws is not None:
                 ws.title = QApplication.translate('HTML Report Template', 'Ranking Report')
                 bf = Font(name='Calibri',size='11',bold=True)
-#                        ws.font = Font(name='Calibri',size='11') # type: ignore # has no attribute .font
 
                 #get the field definitions
                 ranking_data_fields, field_index = self.rankingdataDef()
@@ -23006,12 +23627,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         suffix = ''
                     cell = ws.cell(column=i+1, row=1, value=f'{name}{suffix}')
-                    cell.font = bf
-                    cell.alignment = Alignment(horizontal='center')
+                    cell.font = bf   # pyrefly:ignore[bad-assignment]
+                    cell.alignment = Alignment(horizontal='center')   # pyrefly:ignore[bad-assignment]
                     width = len(name + suffix) + 2.
                     if width > widths[i]:
                         widths[i] = width
-                        ws.column_dimensions[get_column_letter(i+1)].width = width # pyrefly: ignore[bad-assignment]
+                        ws.column_dimensions[get_column_letter(i+1)].width = width   # pyrefly:ignore[bad-assignment]
 
                 # write data
                 c = 1
@@ -23027,6 +23648,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             cnum += 1
                             cr:str = f'{get_column_letter(cnum)}{c}'
 
+                            res_fld:float
+
                             name = rdf[field_index.index('name')]
                             fld:str = rdf[field_index.index('fld')]
                             src:str = rdf[field_index.index('src')]
@@ -23040,7 +23663,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             elif src == 'rank' and fld in rd:
                                 res_fld = rd[fld]
                             elif src == 'prod' and fld in pd:
-                                res_fld = pd[fld] # type:ignore[literal-required]
+                                res_fld = pd[fld] # type:ignore[literal-required, misc, unused-ignore]
                             elif src == 'eval':
                                 try:
                                     res_fld = eval(fld) # pylint: disable=eval-used
@@ -23072,7 +23695,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                         width = float(units)
                                     if width > widths[i]:
                                         widths[i] = width
-                                        ws.column_dimensions[get_column_letter(cnum)].width = width # pyrefly: ignore[bad-assignment]
+                                        ws.column_dimensions[get_column_letter(cnum)].width = width   # pyrefly:ignore[bad-assignment]
                                     ws[cr].alignment = Alignment(wrap_text=True)
                                 elif typ == 'int':
                                     ws[cr] = conv_fld  # type: ignore[assignment, unused-ignore]
@@ -23109,7 +23732,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                     width = len(fmt) + 2.
                                     if width > widths[i]:
                                         widths[i] = width
-                                        ws.column_dimensions[get_column_letter(cnum)].width = width # pyrefly: ignore[bad-assignment]
+                                        ws.column_dimensions[get_column_letter(cnum)].width = width   # pyrefly:ignore[bad-assignment]
                                 elif typ == 'bool':
                                     ws[cr] = str(conv_fld) # pyright:ignore[reportUnknownArgumentType]
 
@@ -23212,7 +23835,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def pdfReport(self, _:bool = False) -> None:
         # select file
-        filename = self.ArtisanSaveFileDialog(msg='Export PDF',ext='*.pdf')
+        filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message', 'Export {}').format('PDF'),ext='*.pdf')
         if filename:
             self.roastReport(pdf_filename=filename)
 
@@ -23221,127 +23844,32 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def htmlReport(self, _:bool = False) -> None:
         self.roastReport()
 
-    def releaseQWebEngineView(self) -> None:
-        try: # sip not supported on older PyQt versions (RPi!)
-            if self.pdf_page_layout is not None:
-                sip.delete(self.pdf_page_layout)
-            #print(sip.isdeleted(self.pdf_page_layout))
-        except Exception: # pylint: disable=broad-except
-            pass
-        self.pdf_page_layout = None
-        try: # sip not supported on older PyQt versions (RPi!)
-            if self.html_loader is not None:
-                sip.delete(self.html_loader)
-            #print(sip.isdeleted(self.html_loader))
-        except Exception: # pylint: disable=broad-except
-            pass
-        self.html_loader = None
 
-    # if batch_process is True, the QWebEngineView() is created only if self.html_loader is not None and never deleted
-    # the caller is responsible to release that self.html_loader via releaseQWebEngineView()
-    def html2pdf(self, html_file:str, pdf_file:str, landscape:bool = False, batch_process:bool = False) -> None:
-        def release() -> None:
-            if batch_process and self.html_loader is not None:
-                try:
-                    self.html_loader.page().pdfPrintingFinished.disconnect() # type: ignore[union-attr] # "Callable[[str, bool], None]" has no attribute "disconnect"
-                except Exception: # pylint: disable=broad-except
-                    pass
-                try:
-                    self.html_loader.loadFinished.disconnect()
-                except Exception: # pylint: disable=broad-except
-                    pass
-                try:
-                    self.html_loader.renderProcessTerminated.disconnect()
-                except Exception: # pylint: disable=broad-except
-                    pass
-            else:
-                self.releaseQWebEngineView()
-            self.pdf_rendering = False
+    @staticmethod
+    def htmltext2pdf(html:str, pdf_file:str, title:str, landscape:bool = False, fontsize:str='small') -> None:
+        from pyfulgur import Engine, AssetBundle, PageSize, Margin
+        bundle = AssetBundle()
+        bundle.add_css(f"body {{ font-size: {fontsize}; }}")
+        engine = Engine(page_size=(PageSize.A4.landscape() if landscape else PageSize.A4), title=title, margin=Margin.uniform(30))
+        engine.render_html_to_file(html, pdf_file)
 
-        @pyqtSlot(str,bool)
-        def printing_finished(_file:str, _success:bool) -> None:
-            release()
-
-        @pyqtSlot(bool)
-        def emit_pdf(ok:bool) -> None:
-            if ok:
-                if self.html_loader is not None and self.pdf_page_layout is not None:
-                    page = self.html_loader.page()
-                    if page is not None:
-                        page.pdfPrintingFinished.connect(printing_finished)
-                        page.printToPdf(pdf_file, self.pdf_page_layout)
-                else:
-                    self.pdf_rendering = False
-            else:
-                self.pdf_rendering = False
-
-        @pyqtSlot('QWebEnginePage::RenderProcessTerminationStatus', int)
-        def renderingTerminated(terminationStatus:'QWebEnginePage.RenderProcessTerminationStatus',exitCode:int) -> None:
-            _log.debug('renderingTerminated(%s,%s)',terminationStatus,exitCode)
-            release()
-
-        try:
-            # we wait for a previous pdf conversion to terminate
-            while self.pdf_rendering:
-                QApplication.processEvents()
-                libtime.sleep(0.001)
-            self.pdf_rendering = True
-            if self.html_loader is None:
-                try:
-                    profile = QWebEngineProfile() # pyright:ignore[reportPossiblyUnboundVariable]
-                    profile.setSpellCheckEnabled(False) # disable spell checker
-                    profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache) # pyright:ignore[reportPossiblyUnboundVariable]
-                    self.html_loader = QWebEngineView(profile) # pyright:ignore[reportPossiblyUnboundVariable]
-                except Exception: # pylint: disable=broad-except
-                    self.html_loader = QWebEngineView() # pyright:ignore[reportPossiblyUnboundVariable]
-                if self.html_loader is not None:
-                    self.html_loader.setZoomFactor(1)
-            if self.pdf_page_layout is None:
-                # lazy imports
-                from PyQt6.QtCore import QMarginsF
-                from PyQt6.QtGui import QPageSize
-                if QPrinter().pageLayout().pageSize().id() == QPageSize.PageSizeId.Letter: # ty:ignore[no-matching-overload]
-                    # Letter
-                    ps = QPageSize(QPageSize.PageSizeId.Letter)
-                    pu = QPageLayout.Unit.Inch
-                    pm = QMarginsF(0.7, 0.7, 0.7, 0.7)
-                else:
-                    # A4
-                    ps = QPageSize(QPageSize.PageSizeId.A4)
-                    pu = QPageLayout.Unit.Millimeter
-                    pm = QMarginsF(15, 15, 15, 15)
-                if landscape:
-                    po = QPageLayout.Orientation.Landscape
-                else:
-                    po = QPageLayout.Orientation.Portrait
-                self.pdf_page_layout = QPageLayout(ps, po, pm, pu)
-            if self.html_loader is not None:
-                self.html_loader.renderProcessTerminated.connect(renderingTerminated)
-                self.html_loader.loadFinished.connect(emit_pdf)
-                self.html_loader.load(QUrl(html_file))
-                # busy wait for the pdf conversion to terminate
-                while self.pdf_rendering:
-                    QApplication.processEvents()
-                    libtime.sleep(0.001)
-        except Exception as e: # pylint: disable=broad-except
-            _log.exception(e)
 
     # if batch_process is True and pdf_filename is given, the caller needs to cleanup the QWebEngineView by calling self.releaseQWebEngineView() the after processing all reports
-    def roastReport(self, pdf_filename:str|None = None, batch_process:bool = False) -> None:
+    def roastReport(self, pdf_filename:str|None = None) -> None:
         import html as htmllib
         import string as libstring
         try:
             rcParams['path.effects'] = []
-            with open(getResourcePath() + 'roast-template.htm', encoding='utf-8') as myfile:
+            with open(getResourcePath() + ('roast-template-pdf.htm' if pdf_filename else 'roast-template.htm'), encoding='utf-8') as myfile:
                 HTML_REPORT_TEMPLATE=myfile.read()
-            beans_html:str = str(htmllib.escape(self.qmc.beans))
+            beans_html:str = htmllib.escape(self.qmc.beans)
             if len(beans_html) > 43:
                 beans_html = beans_html[:41] + '&hellip;'
 
             cp = self.computedProfileInformation()
 
             if 'CHARGE_ET' in cp and 'CHARGE_BT' in cp:
-                charge = f"BT {cp['CHARGE_BT']:.0f}&deg;{self.qmc.mode} <br>ET {cp['CHARGE_ET']:.0f}{self.qmc.mode}"
+                charge = f"BT {cp['CHARGE_BT']:.0f}&deg;{self.qmc.mode} <br>ET {cp['CHARGE_ET']:.0f}&deg;{self.qmc.mode}"
             else:
                 charge = '--'
             dryphase, midphase, finishphase, coolphase = self.phases2html(cp)
@@ -23350,39 +23878,50 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if ('AUC' in cp and cp['AUC'] != 0):
                 etbta = f"{cp['AUC']:.0f}C*min"
                 if ('AUCbegin' in cp and cp['AUCbegin'] != '' and 'AUCbase' in cp):
-                    etbta += f" [{cp['AUCbegin']},{cp['AUCbase']:.0f}{self.qmc.mode}]"
+                    etbta += f" [{cp['AUCbegin']},{cp['AUCbase']:.0f}&deg;{self.qmc.mode}]"
                 elif 'AUCbase' in cp:
-                    etbta += f" [{cp['AUCbase']:.0f}]"
-            tmpdir = str(QDir.tempPath() + '/')
-            graph_image = 'roastlog-graph'
-            graph_image = str(QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image + '.svg')))
-            try:
-                os.remove(graph_image)
-            except OSError:
-                pass
+                    etbta += f" [{cp['AUCbase']:.0f}&deg;{self.qmc.mode}]"
+            tmpdir = QDir.tempPath() + '/'
 
             org_patheffects = self.qmc.patheffects
             if self.app.darkmode:
                 self.qmc.patheffects = 0
             self.qmc.redraw(recomputeAllDeltas=False)
 
-            self.qmc.fig.savefig(graph_image,transparent=True)
-            #add some random number to force HTML reloading
-            graph_image = path2url(graph_image)
-            graph_image = graph_image + '?dummy=' + str(int(libtime.time()))
+            if pdf_filename:
+                graph_image_svg = StringIO()
+                self.qmc.fig.savefig(graph_image_svg, transparent=True, format='svg', backend='svg')
+                graph_image = graph_image_svg.getvalue().split('\n',3)[3]
+            else:
+                graph_image = 'roastlog-graph'
+                graph_image = QDir.cleanPath(QDir(tmpdir).absoluteFilePath(graph_image + '.svg'))
+                try:
+                    os.remove(graph_image)
+                except OSError:
+                    pass
+                self.qmc.fig.savefig(graph_image,transparent=True)
+                #add some random number to force HTML reloading
+                graph_image = path2url(graph_image)
+                graph_image = graph_image + '?dummy=' + str(int(libtime.time()))
 
             #obtain flavor chart image
             self.qmc.flavorchart()
-            flavor_image = 'roastlog-flavor'
-            flavor_image = str(QDir.cleanPath(QDir(tmpdir).absoluteFilePath(flavor_image + '.svg')))
-            try:
-                os.remove(flavor_image)
-            except OSError:
-                pass
-            self.qmc.fig.savefig(flavor_image,transparent=True)
-            flavor_image = path2url(flavor_image)
-            flavor_image = flavor_image + '?dummy=' + str(int(libtime.time()))
-            #return screen to GRAPH profile mode
+
+            if pdf_filename:
+                flavor_image_svg = StringIO()
+                self.qmc.fig.savefig(flavor_image_svg, transparent=True, format='svg', backend='svg')
+                flavor_image = flavor_image_svg.getvalue().split('\n',3)[3]
+            else:
+                flavor_image = QDir.cleanPath(QDir(tmpdir).absoluteFilePath('roastlog-flavor.svg'))
+                try:
+                    os.remove(flavor_image)
+                except OSError:
+                    pass
+                self.qmc.fig.savefig(flavor_image,transparent=True)
+                flavor_image = path2url(flavor_image)
+                flavor_image = flavor_image + '?dummy=' + str(int(libtime.time()))
+                #return screen to GRAPH profile mode
+
             if self.app.darkmode:
                 self.qmc.patheffects = org_patheffects
 
@@ -23466,7 +24005,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     titleB = self.qmc.roastbatchprefixB + str(self.qmc.roastbatchnrB) + ' ' + self.qmc.titleB
                 background_html = titleB
             if self.qmc.alarmsfile:
-                alarms = str(os.path.basename(self.qmc.alarmsfile))
+                alarms = os.path.basename(self.qmc.alarmsfile)
             else:
                 alarms = '--'
             if self.qmc.roastbatchnr == 0:
@@ -23475,19 +24014,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 batch = self.qmc.roastbatchprefix + str(self.qmc.roastbatchnr) + ' '
             datetime_html=self.qmc.roastdate.date().toString() + ', ' + self.qmc.roastdate.time().toString()[:-3]
             # add artisan or artisan.plus links to title, background and beans if possible
-            title_html = str(htmllib.escape(batch)) + str(htmllib.escape(self.qmc.title))
+            title_html = htmllib.escape(batch) + htmllib.escape(self.qmc.title)
             if self.qmc.roastUUID is not None and self.qmc.roastUUID != '':
 #                if plus.register.getPath(self.qmc.roastUUID):
 #                    title_html = '<a href="artisan://roast/' + self.qmc.roastUUID + '">' + title_html + "</a>"
                 title_html = '<a href="artisan://roast/' + self.qmc.roastUUID + '">' + title_html + '</a>'
                 if bool(plus.sync.getSync(self.qmc.roastUUID)):
-                    datetime_html = f'<a href="{plus.util.roastLink(self.qmc.roastUUID)}" target="_blank">{datetime_html}</a>'
+                    datetime_html = f'<a href="{plus_util.roastLink(self.qmc.roastUUID)}" target="_blank">{datetime_html}</a>'
 #            if self.qmc.background and self.qmc.titleB is not None and self.qmc.titleB != "" and self.qmc.backgroundUUID is not None and plus.register.getPath(self.qmc.backgroundUUID):
 #                background_html = '<a href="artisan://roast/' + self.qmc.backgroundUUID + '">' + background_html + "</a>"
             if self.qmc.background and self.qmc.titleB != '' and self.qmc.backgroundUUID is not None:
                 background_html = '<a href="artisan://roast/' + self.qmc.backgroundUUID + '">' + background_html + '</a>'
             if beans_html != '' and self.qmc.plus_coffee is not None:
-                beans_html = f'<a href="{plus.util.coffeeLink(self.qmc.plus_coffee)}" target="_blank">{beans_html}</a>'
+                beans_html = f'<a href="{plus_util.coffeeLink(self.qmc.plus_coffee)}" target="_blank">{beans_html}</a>'
                 # note that blends are hard to link back as it requires to link component by component
             cupping_score, cupping_all_default = self.cuppingSum(self.qmc.flavors)
             cupping_notes = self.note2html(self.qmc.cuppingnotes).strip()
@@ -23507,11 +24046,11 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 volume_label=QApplication.translate('HTML Report Template', 'Volume:'),
                 volume=volume,
                 roaster_label=QApplication.translate('HTML Report Template', 'Roaster:'),
-                roaster=str(htmllib.escape(self.qmc.roastertype)),
+                roaster=htmllib.escape(self.qmc.roastertype),
                 operator_label=QApplication.translate('HTML Report Template', 'Operator:'),
-                operator=str(htmllib.escape(self.qmc.operator)),
+                operator=htmllib.escape(self.qmc.operator),
                 organization_label=QApplication.translate('HTML Report Template', 'Organization:'),
-                organization=str(htmllib.escape(self.qmc.organization)),
+                organization=htmllib.escape(self.qmc.organization),
                 cup_label=('' if cupping_all_default else QApplication.translate('HTML Report Template', 'Cupping:')),
                 cup=('' if cupping_all_default else str(float2float(cupping_score))),
                 color_label=QApplication.translate('HTML Report Template', 'Color:'),
@@ -23523,8 +24062,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 charge_label=QApplication.translate('HTML Report Template', 'CHARGE:'),
                 charge=charge,
                 size_label=QApplication.translate('HTML Report Template', 'Size:'),
-                size='--' if (self.qmc.beansize_max == 0 and self.qmc.beansize_min == 0) else (str(round(int(self.qmc.beansize_min))) if self.qmc.beansize_min != 0 else ''
-                    ) + ('/' if (self.qmc.beansize_max != 0 and self.qmc.beansize_min != 0) else '') + (str(round(int(self.qmc.beansize_max))) if (self.qmc.beansize_max != 0) else ''),
+                size='--' if (self.qmc.beansize_max == 0 and self.qmc.beansize_min == 0) else (str(round(self.qmc.beansize_min)) if self.qmc.beansize_min != 0 else ''
+                    ) + ('/' if (self.qmc.beansize_max != 0 and self.qmc.beansize_min != 0) else '') + (str(round(self.qmc.beansize_max)) if (self.qmc.beansize_max != 0) else ''),
                 density_label=QApplication.translate('HTML Report Template', 'Density:'),
                 density=density,
                 moisture_label=QApplication.translate('HTML Report Template', 'Moisture:'),
@@ -23580,21 +24119,23 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 cupping_notes=cupping_notes)
             f = None
             try:
-                filename = str(QDir(tmpdir).filePath('Roastlog.html'))
-                try:
-                    os.remove(filename)
-                except OSError:
-                    pass
-                with open(filename, 'w', encoding='utf-8') as f:
-                    for ht in html:
-                        f.write(ht)
-                if platform.system() == 'Darwin':
-                    full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
-                else:
-                    full_path = 'file:///' + filename # Explorer refuses to start otherwise
                 if pdf_filename:
-                    self.html2pdf(full_path,pdf_filename, batch_process=batch_process)
+                    self.htmltext2pdf(html, pdf_filename,
+                        title=f"Artisan {QApplication.translate('HTML Report Template', 'Roasting Report')}",
+                        landscape=False)
                 else:
+                    filename = QDir(tmpdir).filePath('Roastlog.html')
+                    try:
+                        os.remove(filename)
+                    except OSError:
+                        pass
+                    with open(filename, 'w', encoding='utf-8') as f:
+                        for ht in html:
+                            f.write(ht)
+                    if platform.system() == 'Darwin':
+                        full_path = 'file://' + filename # Safari refuses to load the javascript lib (sorttable) otherwise
+                    else:
+                        full_path = 'file:///' + filename # Explorer refuses to start otherwise
                     QDesktopServices.openUrl(QUrl(full_path, QUrl.ParsingMode.TolerantMode))
 
             except OSError as e:
@@ -23730,7 +24271,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 start = 0
             # sort events by time/index
-            sevents = sorted(zip(self.qmc.specialevents, range(len(self.qmc.specialevents)), strict=True)) # ty:ignore
+            sevents = sorted(zip(self.qmc.specialevents, range(len(self.qmc.specialevents)), strict=True))
             seventsString:list[str] = []
             seventsType:list[int] = []
             seventsValue:list[float] = []
@@ -23773,7 +24314,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                      '\n<td>' + str(i+1) + '</td><td>' +
                      stringfromseconds(self.qmc.timex[sevents[i][0]] - start) +
                      "</td><td align='right'>" + temps + '</td><td>' +
-                     "</td><td align='right'>" + deltas + '</td><td>' + seventsString[i] + ('</td></tr>\n' if seventsType[i] == 4 else ('</td><td>(' + str(self.qmc.etypesf(seventsType[i])) + ' ' + self.qmc.eventsvalues(seventsValue[i]) + ')</td></tr>\n')))
+                     "</td><td align='right'>" + deltas + '</td><td>' + seventsString[i] + ('</td></tr>\n' if seventsType[i] == 4 else ('</td><td>(' + self.qmc.etypesf(seventsType[i]) + ' ' + self.qmc.eventsvalues(seventsValue[i]) + ')</td></tr>\n')))
             html += '</table>\n'
         return html
 
@@ -23786,7 +24327,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             elif nts == '\n':
                 notes_html += '<br>\n'
             else:
-                notes_html += str(nts)
+                notes_html += nts
         if notes_html != '':
             notes_html = '<br>' + notes_html
         return notes_html
@@ -23794,6 +24335,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     #returns the index of the lowest point in BT; return -1 if no such value found
     def findTP(self) -> int:
         return findTPint(self.qmc.timeindex, self.qmc.timex, self.qmc.temp2)
+
+    #returns the index of the lowest point in BT; return -1 if no such value found in background profile
+    def findTPbackground(self) -> int:
+        return findTPint(self.qmc.timeindexB, self.qmc.timeB, self.qmc.temp2B)
 
 
     #returns the index of the end of the dry phase (returns -1 if dry end cannot be determined)
@@ -23864,8 +24409,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             d = d * f_dtwice
 
         # improved variant requesting for a certain minimum delta between the reading of interest and the next two post event legs:
-        return bool(d3 < d and d4 < d and ((abs(dpost) > min(maxdpre, offset + (f * abs(dpre))))
-                                           or (dpost < 0 and dpre < 0 and (-dpre - dpost) > dpre_dpost_diff)))
+        return d3 < d and d4 < d and ((abs(dpost) > min(maxdpre, offset + (f * abs(dpre))))
+                                           or (dpost < 0 and dpre < 0 and (-dpre - dpost) > dpre_dpost_diff))
 
     # returns (negative) offset o>0 to current index i pointing to the index i-o at which a BTbreak was recognized or 0 if no BT break could be detected
     # i the index of the last reading to be considered to proof that i-2 (or i-4) is the index of the BT break
@@ -23900,7 +24445,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
     # updates AUC guide (expected time to hit target AUC; self.qmc.AUCguideTime) based on current AUC, target, base, and RoR
     def updateAUCguide(self) -> None:
-        if (len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0 and # we have a positive BT RoR # ty:ignore[unsupported-operator] # pyrefly:ignore[unsupported-operation]
+        if (len(self.qmc.delta2) > 0 and self.qmc.delta2[-1] is not None and self.qmc.delta2[-1] > 0 and # we have a positive BT RoR # pyrefly:ignore[unsupported-operation]
             self.qmc.TPalarmtimeindex is not None and  # we passed TP
             self.qmc.AUCvalue > 0): # there is already some AUC available
 
@@ -23942,9 +24487,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 roots = [r for r in numpy.roots([ror/2.0,bt - tbase,self.qmc.AUCvalue-target]) if r > 0]
                                 if len(roots) > 0:
                                     ts = self.qmc.timeclock.elapsed()/1000.
-                                    self.qmc.AUCguideTime = ts + roots[0]*60 # takes the first positive root and calculates the time in seconds until the target AUC is reached
+                                    self.qmc.AUCguideTime = ts + float(roots[0])*60 # takes the first positive root and calculates the time in seconds until the target AUC is reached
                                 if self.qmc.l_AUCguide is not None:
-                                    if self.qmc.AUCguideTime > 0 and self.qmc.AUCguideTime < self.qmc.endofx:
+                                    if 0 < self.qmc.AUCguideTime < self.qmc.endofx:
                                         self.qmc.l_AUCguide.set_xdata([self.qmc.AUCguideTime])
                                         self.qmc.l_AUCguide.set_visible(True)
                                     else:
@@ -24085,7 +24630,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' ts() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-        return int(round(delta/60.)), int(round(ET/60.)), int(round(BT/60.)), AUCbegin_idx
+        return round(delta/60.), round(ET/60.), round(BT/60.), AUCbegin_idx
 
     #Find rate of change of each phase. TP_index (by self.findTP()) is the index of the TP and dryEndIndex that of the end of drying (by self.findDryEnd())
     #Note: For the dryphase, the RoR for the dryphase is calculated for the segment starting from TP ending at DE
@@ -24128,6 +24673,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def viewErrorLog(self, _:bool = False) -> None:
         if self.error_dlg is None:
+            from artisanlib.logs import errorDlg
             self.error_dlg = errorDlg(self,self)
             self.error_dlg.setModal(False)
             self.error_dlg.show()
@@ -24138,6 +24684,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def viewSerialLog(self, _:bool = False) -> None:
         if self.serial_dlg is None:
+            from artisanlib.logs import serialLogDlg
             self.serial_dlg = serialLogDlg(self,self)
             self.serial_dlg.setModal(False)
             self.serial_dlg.show()
@@ -24157,70 +24704,38 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def viewMessageLog(self, _:bool = False) -> None:
         if self.message_dlg is None:
+            from artisanlib.logs import messageDlg
             self.message_dlg = messageDlg(self, self)
             self.message_dlg.setModal(False)
             self.message_dlg.show()
         self.message_dlg.raise_()
         self.message_dlg.activateWindow()
 
+
     @pyqtSlot()
     @pyqtSlot(bool)
     def helpAbout(self, _:bool = False) -> None:
+        about_dialog(self, self)
         # pylint: disable=consider-using-f-string
-        coredevelopers:str = '<br>Rafael Cobo, Marko Luther &amp; Dave Baxter'
-        box = QMessageBox(self)
+#        coredevelopers:str = '<br>Rafael Cobo, Marko Luther &amp; Dave Baxter'
+#        box = QMessageBox()
+#        box.setStyleSheet("""
+#            QMessageBox {{
+#                font-weight: normal;
+#            }}
+#        """)
+#        name:str = (application_viewer_name if self.app.artisanviewerMode else application_name)
+#        box.setText(
+#                f"""<center><h1>{name.lower()}</h1>v{__version__} {(__build__ if __build__ != '0' else '')}{(f' ({str(__revision__)})' if str(__revision__) != '' else '')}
+#                <i>{('' if not appFrozen() or self.official_build else QApplication.translate('Message', 'unoffical build'))}</i></center>
+#                <p><center><a href="https://artisan-scope.org">https://artisan-scope.org</a></center><br></p>
+#                <p><b>{QApplication.translate('About', 'Core Developers')}</b><small>{coredevelopers}</small></p>
+#                <p><b>{QApplication.translate('About', 'License')}</b><br><small><a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public License (AGPLv3.0)</a></small></p><br>
+#                """)
+#        #box.setIconPixmap(QPixmap(os.path.join(getResourcePath(),'Icons','plus-connected.svg')))
+#        box.setWindowTitle(QApplication.translate('About', 'About'))
+#        box.exec()
 
-        #create a html QString
-        from scipy import __version__ as SCIPY_VERSION_STR # type #  ignore # @UnresolvedImport
-        from pymodbus import __version__ as PYMODBUS_VERSION_STR
-        build:str = ''
-        if __build__ != '0': # pyright:ignore[reportUnnecessaryComparison]
-            build = ' build ' + __build__
-        name:str = (application_viewer_name if self.app.artisanviewerMode else application_name)
-        otherlibs:str = ''
-        try:
-            from Phidget22.Phidget import Phidget as PhidgetDriver # type: ignore[import-untyped]
-            phidgetlibversion = PhidgetDriver.getLibraryVersion()
-            otherlibs += ', ' + phidgetlibversion
-        except Exception as e: # pylint: disable=broad-except
-            _log.debug(e)
-        try:
-            from Phidget22 import __version__ as phidget_lib_version # type: ignore[import-untyped] # @UnresolvedImport
-            otherlibs += f' ({phidget_lib_version})'
-        except Exception: # pylint: disable=broad-except
-            pass
-        try:
-            yocto_version = YAPI.GetAPIVersion() # type:ignore[reportPossibleUnboundVariable,unused-ignore]
-            otherlibs += ', Yoctopuce ' + yocto_version
-        except Exception as e: # pylint: disable=broad-except
-            _log.exception(e)
-        box.about(self,
-                QApplication.translate('About', 'About'),
-                """<h2>{0} {1}{14}{2}</h2>
-                <p>
-                <small>Python {3}, Qt {4}, PyQt {5}, Matplotlib {6}, NumPy {7}, SciPy {8}, pymodbus {11}{15}</small>
-                </p>
-                <p>{16}</p>
-                <p><b>{9}</b><small>{10}</small></p>
-                <p><b>{12}</b><br><small>{13}</small></p>
-                """.format( # noqa: UP030
-                name,
-                __version__,
-                (f' ({str(__revision__)})' if str(__revision__) != '' else ''),
-                platform.python_version(),
-                qVersion,
-                PYQT_VERSION_STR,
-                mpl.__version__,
-                numpy.__version__,
-                SCIPY_VERSION_STR,
-                QApplication.translate('About', 'Core Developers'),
-                coredevelopers,
-                PYMODBUS_VERSION_STR,
-                QApplication.translate('About', 'License'),
-                '<a href="http://www.gnu.org/copyleft/gpl.html">GNU Public Licence (GPLv3.0)</a>',
-                build,
-                otherlibs, # pyright:ignore[reportUnknownArgumentType]
-                '<a href="https://artisan-scope.org">https://artisan-scope.org</a>'))
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -24231,15 +24746,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     @pyqtSlot(bool)
     def helpHelp(self, _:bool = False) -> None:  # pylint: disable=no-self-use # used as slot
-        QDesktopServices.openUrl(QUrl('https://artisan-scope.org/help/', QUrl.ParsingMode.TolerantMode))
+        QDesktopServices.openUrl(QUrl('https://docs.artisan.tools/', QUrl.ParsingMode.TolerantMode))
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def checkUpdate(self, _:bool = False) -> None:
-        update_url = '<a href="https://artisan-scope.org">https://artisan-scope.org</a>'
+        #update_url = '<a href="https://artisan-scope.org">https://artisan-scope.org</a>'
         update_str = QApplication.translate('About', 'There was a problem retrieving the latest version information.  Please check your Internet connection, try again later, or check manually.')
-        import json
-        import json.decoder
         try:
             import requests
             r = requests.get('https://api.github.com/repos/artisan-roaster-scope/artisan/releases/latest', timeout=(2,4))
@@ -24254,13 +24767,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                             update_str = QApplication.translate('About', 'A new release is available.')
                             update_str += '<br/><a href="https://github.com/artisan-roaster-scope/artisan/blob/master/wiki/ReleaseHistory.md">'
                             update_str +=  QApplication.translate('About', 'Show Change list')
-                            update_str += '<br/><a href="https://github.com/artisan-roaster-scope/artisan/releases/tag/' + str(tag_name) + '">'
+                            update_str += '<br/><a href="https://artisan.tools/download/">'
                             update_str +=  QApplication.translate('About', 'Download Release') + ' ' + str(tag_name)
                         elif latest == __version__ :
                             update_str = QApplication.translate('About', 'You are using the latest release.')
                         elif latest < __version__:
-                            update_str = QApplication.translate('About', 'You are using a beta continuous build.')
-                            update_str += '<br/><br/>' + QApplication.translate('About', 'You will see a notice here once a new official release is available.')
+                            update_str = f'{QApplication.translate('About', 'You are using a beta continuous build.')} {QApplication.translate('About', 'You will see a notice here once a new official release is available.')}'
         except json.decoder.JSONDecodeError as e:
             if not e.doc:
                 _log.error('Empty response in checkUpdate.')
@@ -24273,17 +24785,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _a, _b, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' checkUpdate() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
-        box = QMessageBox(self)
-        box.about(self,
-                QApplication.translate('About', 'Update status'),
-                f"""<p>{update_str}</p>{update_url}""")
+        title = QApplication.translate('About', 'Update status')
+        artisan_confirmation_dialog(self, self, title, update_str, True)
 
     def applicationscreenshot(self) -> None:
         imag = self.grab()
         fmt = 'png'
         initialPath = QDir.currentPath() + '/ArtisanScreenshot.' + fmt
         with MenuShortCutsDisabled(self.main_menu_actions_with_shortcuts):
-            fileName = QFileDialog.getSaveFileName(self, 'Artisan ScreenShot',
+            fileName = QFileDialog.getSaveFileName(self, 'artisan ScreenShot',
                     initialPath,
                     f'{fmt.upper()} Files (*.{fmt});;All Files (*)')[0]
             if fileName:
@@ -24301,6 +24811,26 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         f'{fmt.upper()} Files (*.{fmt});;All Files (*)')[0]
                 if fileName:
                     imag.save(fileName, fmt)
+
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def set_machine_name(self, _:bool = False) -> None:
+        res = None
+        dlg = ArtisanInputDialog(self,self,
+            QApplication.translate('Menu', 'Machine Name'),
+            QApplication.translate('Menu', 'Machine Name'),
+            text=self.qmc.roastertype_setup)
+        if dlg.exec():
+            res = dlg.text
+        try: # sip not supported on older PyQt versions (RPi!)
+            sip.delete(dlg)
+            #print(sip.isdeleted(dlg))
+            del dlg
+        except Exception: # pylint: disable=broad-except
+            pass
+        if res is not None:
+            self.qmc.roastertype_setup = res
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -24322,21 +24852,21 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             # set serial port
             try:
                 self.ser.comport = str(dialog.comportEdit.getSelection())
-                self.ser.baudrate = toInt(str(dialog.baudrateComboBox.currentText()))              #int changes QString to int
-                self.ser.bytesize = toInt(str(dialog.bytesizeComboBox.currentText()))
-                self.ser.stopbits = toInt(str(dialog.stopbitsComboBox.currentText()))
-                self.ser.parity = str(dialog.parityComboBox.currentText())
-                self.ser.timeout = float2float(toFloat(comma2dot(str(dialog.timeoutEdit.text()))))
+                self.ser.baudrate = toInt(dialog.baudrateComboBox.currentText())             #int changes QString to int
+                self.ser.bytesize = toInt(dialog.bytesizeComboBox.currentText())
+                self.ser.stopbits = toInt(dialog.stopbitsComboBox.currentText())
+                self.ser.parity = dialog.parityComboBox.currentText()
+                self.ser.timeout = float2float(toFloat(comma2dot(dialog.timeoutEdit.text())))
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             # set modbus port
             try:
                 self.modbus.comport = str(dialog.modbus_comportEdit.getSelection())
-                self.modbus.baudrate = toInt(str(dialog.modbus_baudrateComboBox.currentText()))              #int changes QString to int
-                self.modbus.bytesize = toInt(str(dialog.modbus_bytesizeComboBox.currentText()))
-                self.modbus.stopbits = toInt(str(dialog.modbus_stopbitsComboBox.currentText()))
-                self.modbus.parity = str(dialog.modbus_parityComboBox.currentText())
-                self.modbus.timeout = max(0.3, float2float(toFloat(str(dialog.modbus_timeoutEdit.text()))))  # minimum serial timeout should be 300ms
+                self.modbus.baudrate = toInt(dialog.modbus_baudrateComboBox.currentText())              #int changes QString to int
+                self.modbus.bytesize = toInt(dialog.modbus_bytesizeComboBox.currentText())
+                self.modbus.stopbits = toInt(dialog.modbus_stopbitsComboBox.currentText())
+                self.modbus.parity = dialog.modbus_parityComboBox.currentText()
+                self.modbus.timeout = max(0.3, float2float(toFloat(dialog.modbus_timeoutEdit.text())))  # minimum serial timeout should be 300ms
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             try:
@@ -24345,16 +24875,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 _log.exception(e)
             self.modbus.serial_readRetries = dialog.modbus_Serial_retriesComboBox.currentIndex()
             try:
-                self.modbus.IP_timeout = float2float(toFloat(str(dialog.modbus_IP_timeoutEdit.text())))
+                self.modbus.IP_timeout = float2float(toFloat(dialog.modbus_IP_timeoutEdit.text()))
             except Exception: # pylint: disable=broad-except
                 pass
             try:
                 self.modbus.IP_retries = dialog.modbus_IP_retriesComboBox.currentIndex()
-                self.modbus.PID_device_ID = toInt(str(dialog.modbus_PIDdevice_Edit.text()))
-                self.modbus.PID_SV_register = toInt(str(dialog.modbus_SVregister_Edit.text()))
-                self.modbus.PID_p_register = toInt(str(dialog.modbus_Pregister_Edit.text()))
-                self.modbus.PID_i_register = toInt(str(dialog.modbus_Iregister_Edit.text()))
-                self.modbus.PID_d_register = toInt(str(dialog.modbus_Dregister_Edit.text()))
+                self.modbus.PID_device_ID = toInt(dialog.modbus_PIDdevice_Edit.text())
+                self.modbus.PID_SV_register = toInt(dialog.modbus_SVregister_Edit.text())
+                self.modbus.PID_p_register = toInt(dialog.modbus_Pregister_Edit.text())
+                self.modbus.PID_i_register = toInt(dialog.modbus_Iregister_Edit.text())
+                self.modbus.PID_d_register = toInt(dialog.modbus_Dregister_Edit.text())
                 self.modbus.PID_OFF_action = s2a(toString(dialog.modbus_pid_off.text()))
                 self.modbus.PID_ON_action = s2a(toString(dialog.modbus_pid_on.text()))
             except Exception as e: # pylint: disable=broad-except
@@ -24388,7 +24918,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 try:
                     inputMode = dialog.modbus_inputModes[i]
                     if inputMode is not None:
-                        self.modbus.inputModes[i] = str(inputMode.currentText())
+                        self.modbus.inputModes[i] = inputMode.currentText()
                 except Exception: # pylint: disable=broad-except
                     self.modbus.inputModes[i] = 'C'
                 inputDecode = dialog.modbus_inputDecodes[i]
@@ -24446,80 +24976,118 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.modbus.SVwriteFloat = False
                 self.modbus.SVwriteLong = False
             self.modbus.PIDmultiplier = dialog.modbus_PIDmultiplier.currentIndex()
-            self.modbus.wordorderLittle = bool(dialog.modbus_littleEndianWords.isChecked())
-            self.modbus.optimizer = bool(dialog.modbus_optimize.isChecked())
-            self.modbus.fetch_max_blocks = bool(dialog.modbus_full_block.isChecked())
-            self.modbus.type = int(dialog.modbus_type.currentIndex())
-            self.modbus.host = str(dialog.modbus_hostEdit.text())
+            self.modbus.wordorderLittle = dialog.modbus_littleEndianWords.isChecked()
+            self.modbus.optimizer = dialog.modbus_optimize.isChecked()
+            self.modbus.fetch_max_blocks = dialog.modbus_full_block.isChecked()
+            self.modbus.type = dialog.modbus_type.currentIndex()
+            self.modbus.host = dialog.modbus_hostEdit.text()
             try:
-                self.modbus.port = toInt(str(dialog.modbus_portEdit.text()))
+                self.modbus.port = toInt(dialog.modbus_portEdit.text())
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
+
+            # MQTT Setup
+            try:
+                self.mqtt.protocol_version = dialog.mqtt_protocolCombo.currentIndex()
+                self.mqtt.transport = dialog.mqtt_transportCombo.currentIndex()
+                self.mqtt.tls = dialog.mqtt_tls_checkBox.isChecked()
+                self.mqtt.host = dialog.mqtt_hostEdit.text().strip()
+                self.mqtt.port = toInt(dialog.mqtt_portEdit.text())
+                self.mqtt.user = dialog.mqtt_user_Edit.text().strip()
+                password = dialog.mqtt_password_Edit.text().strip()
+                self.mqtt.connect_timeout = float(dialog.mqtt_connect_timeoutEdit.text())
+                self.mqtt.keepalive = toInt(dialog.mqtt_keepaliveEdit.text())
+                self.mqtt.topic = dialog.mqtt_topic_Edit.text().strip()
+                if password != self.mqtt.password:
+                    self.mqtt.password = password
+                    self.mqtt.store_credentials() # store/update MQTT credentials in keychain
+            except Exception as e: # pylint: disable=broad-except
+                _log.exception(e)
+
+            for i in range(self.mqtt.CHANNELS):
+                try:
+                    mqtt_input_topic = dialog.mqtt_inputTopics[i]
+                    if mqtt_input_topic is not None:
+                        self.mqtt.channel_topics[i] = mqtt_input_topic.text().strip()
+                except Exception: # pylint: disable=broad-except
+                    self.mqtt.channel_topics[i] = ''
+                try:
+                    mqtt_input_nodes = dialog.mqtt_inputNodes[i]
+                    if mqtt_input_nodes is not None:
+                        self.mqtt.channel_nodes[i] = mqtt_input_nodes.text().strip()
+                except Exception: # pylint: disable=broad-except
+                    self.mqtt.channel_nodes[i] = ''
+                try:
+                    inputMode = dialog.mqtt_inputModes[i]
+                    if inputMode is not None:
+                        self.mqtt.channel_modes[i] = inputMode.currentText()
+                except Exception: # pylint: disable=broad-except
+                    self.mqtt.channel_modes[i] = 'C'
 
             # WebSocket Setup
             try:
                 self.ws.compression = dialog.ws_compression.isChecked()
-                self.ws.host = str(dialog.ws_hostEdit.text()).strip()
-                self.ws.port = toInt(str(dialog.ws_portEdit.text()))
-                self.ws.path = str(dialog.ws_pathEdit.text()).strip()
-                self.ws.machineID = toInt(str(dialog.ws_machineIDEdit.text()))
+                self.ws.host = dialog.ws_hostEdit.text().strip()
+                self.ws.port = toInt(dialog.ws_portEdit.text())
+                self.ws.path = dialog.ws_pathEdit.text().strip()
+                self.ws.machineID = toInt(dialog.ws_machineIDEdit.text())
                 self.ws.connect_timeout = float(dialog.ws_connect_timeout.value())
                 self.ws.reconnect_interval = float(dialog.ws_reconnect_timeout.value())
                 self.ws.request_timeout = float(dialog.ws_request_timeout.value())
-                self.ws.id_node = str(dialog.ws_messageID.text()).strip()
-                self.ws.machine_node = str(dialog.ws_machineID.text()).strip()
-                self.ws.command_node = str(dialog.ws_command.text()).strip()
-                self.ws.data_node = str(dialog.ws_data.text()).strip()
-                self.ws.pushMessage_node = str(dialog.ws_message.text())
-                self.ws.request_data_command = str(dialog.ws_data_request.text()).strip()
-                self.ws.charge_message = str(dialog.ws_charge.text()).strip()
-                self.ws.drop_message = str(dialog.ws_drop.text()).strip()
-                self.ws.STARTonCHARGE = bool(dialog.ws_STARTonCHARGE.isChecked())
-                self.ws.OFFonDROP = bool(dialog.ws_OFFonDROP.isChecked())
-                self.ws.addEvent_message = str(dialog.ws_event_message.text()).strip()
-                self.ws.event_node = str(dialog.ws_event.text()).strip()
-                self.ws.DRY_node = str(dialog.ws_DRY.text()).strip()
-                self.ws.FCs_node = str(dialog.ws_FCs.text()).strip()
-                self.ws.FCe_node = str(dialog.ws_FCe.text()).strip()
-                self.ws.SCs_node = str(dialog.ws_SCs.text()).strip()
-                self.ws.SCe_node = str(dialog.ws_SCe.text()).strip()
+                self.ws.id_node = dialog.ws_messageID.text().strip()
+                self.ws.machine_node = dialog.ws_machineID.text().strip()
+                self.ws.command_node = dialog.ws_command.text().strip()
+                self.ws.data_node = dialog.ws_data.text().strip()
+                self.ws.pushMessage_node = dialog.ws_message.text()
+                self.ws.request_data_command = dialog.ws_data_request.text().strip()
+                self.ws.charge_message = dialog.ws_charge.text().strip()
+                self.ws.drop_message = dialog.ws_drop.text().strip()
+                self.ws.STARTonCHARGE = dialog.ws_STARTonCHARGE.isChecked()
+                self.ws.OFFonDROP = dialog.ws_OFFonDROP.isChecked()
+                self.ws.addEvent_message = dialog.ws_event_message.text().strip()
+                self.ws.event_node = dialog.ws_event.text().strip()
+                self.ws.DRY_node = dialog.ws_DRY.text().strip()
+                self.ws.FCs_node = dialog.ws_FCs.text().strip()
+                self.ws.FCe_node = dialog.ws_FCe.text().strip()
+                self.ws.SCs_node = dialog.ws_SCs.text().strip()
+                self.ws.SCe_node = dialog.ws_SCe.text().strip()
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
             for i in range(self.ws.channels):
                 try:
-                    self.ws.channel_requests[i] = str(dialog.ws_requestEdits[i].text()).strip()
-                    self.ws.channel_nodes[i] = str(dialog.ws_nodeEdits[i].text()).strip()
+                    self.ws.channel_requests[i] = dialog.ws_requestEdits[i].text().strip()
+                    self.ws.channel_nodes[i] = dialog.ws_nodeEdits[i].text().strip()
                     self.ws.channel_modes[i] = toInt(dialog.ws_modeCombos[i].currentIndex())
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
             # S7 Setup
             try:
-                self.s7.host = str(dialog.s7_hostEdit.text())
-                self.s7.port = toInt(str(dialog.s7_portEdit.text()))
-                self.s7.rack = toInt(str(dialog.s7_rackEdit.text()))
-                self.s7.slot = toInt(str(dialog.s7_slotEdit.text()))
+                self.s7.host = dialog.s7_hostEdit.text()
+                self.s7.port = toInt(dialog.s7_portEdit.text())
+                self.s7.rack = toInt(dialog.s7_rackEdit.text())
+                self.s7.slot = toInt(dialog.s7_slotEdit.text())
                 for i in range(self.s7.channels):
                     self.s7.area[i] = dialog.s7_areaCombos[i].currentIndex()
-                    self.s7.db_nr[i] = toInt(str(dialog.s7_dbEdits[i].text()))
-                    self.s7.start[i] = toInt(str(dialog.s7_startEdits[i].text()))
+                    self.s7.db_nr[i] = toInt(dialog.s7_dbEdits[i].text())
+                    self.s7.start[i] = toInt(dialog.s7_startEdits[i].text())
                     self.s7.type[i] = dialog.s7_typeCombos[i].currentIndex()
                     self.s7.div[i] = dialog.s7_divCombos[i].currentIndex()
                     self.s7.mode[i] = dialog.s7_modeCombos[i].currentIndex()
                 self.s7.PID_area = dialog.s7_PIDarea.currentIndex()
-                self.s7.PID_db_nr = toInt(str(dialog.s7_PIDdb_nr_Edit.text()))
-                self.s7.PID_SV_register = toInt(str(dialog.s7_SVregister_Edit.text()))
+                self.s7.PID_db_nr = toInt(dialog.s7_PIDdb_nr_Edit.text())
+                self.s7.PID_SV_register = toInt(dialog.s7_SVregister_Edit.text())
                 self.s7.SVmultiplier = dialog.s7_SVmultiplier.currentIndex()
                 self.s7.SVtype = dialog.s7_SVtype.currentIndex()
                 self.s7.PIDmultiplier = dialog.s7_PIDmultiplier.currentIndex()
-                self.s7.PID_p_register = toInt(str(dialog.s7_Pregister_Edit.text()))
-                self.s7.PID_i_register = toInt(str(dialog.s7_Iregister_Edit.text()))
-                self.s7.PID_d_register = toInt(str(dialog.s7_Dregister_Edit.text()))
+                self.s7.PID_p_register = toInt(dialog.s7_Pregister_Edit.text())
+                self.s7.PID_i_register = toInt(dialog.s7_Iregister_Edit.text())
+                self.s7.PID_d_register = toInt(dialog.s7_Dregister_Edit.text())
                 self.s7.PID_OFF_action = s2a(toString(dialog.s7_pid_off.text()))
                 self.s7.PID_ON_action = s2a(toString(dialog.s7_pid_on.text()))
-                self.s7.optimizer = bool(dialog.s7_optimize.isChecked())
-                self.s7.fetch_max_blocks = bool(dialog.s7_full_block.isChecked())
+                self.s7.optimizer = dialog.s7_optimize.isChecked()
+                self.s7.fetch_max_blocks = dialog.s7_full_block.isChecked()
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -24543,10 +25111,14 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 if self.qmc.flagon:
                     # if not sampling we also stop the communication loop with the Hottop here completely
                     self.hottop.stop()
-                self.buttonCONTROL.setStyleSheet(self.pushbuttonstyles['PID'])
+                self.buttonCONTROL.setStyleSheet(push_button_style(bool(self.simulator), 'PID',
+                    min_height=self.main_button_min_height,
+                    min_width=self.main_button_min_width,
+                    font_size=self.button_font_size,
+                    border_radius=self.button_border_radius))
 
     def HottopControlOn(self, autosuper:bool=True) -> None:
-        # if super holds, the superusermode is autoatically activated (if control is activated via an HOTTOP Command 'control')
+        # if super holds, the superusermode is automatically activated (if control is activated via an HOTTOP Command 'control')
         # on just pressing the CONTROL button the superusermode is not automatically activated and has to be activated manually by the user (for safety reasons)
         if autosuper:
             self.superusermode = True
@@ -24555,14 +25127,22 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 res = self.hottop.takeHottopControl()
                 if res:
                     self.hottop.setHottop(drum_motor=True)
-                    self.buttonCONTROL.setStyleSheet(self.pushbuttonstyles['PIDactive'])
+                    self.buttonCONTROL.setStyleSheet(push_button_style(bool(self.simulator), 'PIDactive',
+                        min_height=self.main_button_min_height,
+                        min_width=self.main_button_min_width,
+                        font_size=self.button_font_size,
+                        border_radius=self.button_border_radius))
                     if not self.HottopControlActive:
                         self.sendmessage(QApplication.translate('Message','Hottop control turned on'))
                     self.HottopControlActive = True
         else:
-            QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                QApplication.translate('Message', 'Warning'), QApplication.translate('Message',
+#            QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                QApplication.translate('Message', 'Warning'), QApplication.translate('Message',
+#                'To control a Hottop you need to activate the super user mode via a right click on the timer LCD first!'))
+            artisan_warning(self, self,
+                QApplication.translate('Message',
                 'To control a Hottop you need to activate the super user mode via a right click on the timer LCD first!'))
+
 
     @pyqtSlot(bool)
     def PIDcontrol(self, _:bool = False) -> None:
@@ -24581,6 +25161,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.fujipid.setONOFFstandby(0)
                     self.sendmessage(QApplication.translate('Message','PID set to ON'))
             else:
+                from artisanlib.pid_dialogs import (PXRpidDlgControl, PXG4pidDlgControl, PID_DlgControl, DTApidDlgControl)
                 dialog:PXG4pidDlgControl|PXRpidDlgControl|DTApidDlgControl|PID_DlgControl
                 if self.ser.controlETpid[0] == 0:
                     dialog = PXG4pidDlgControl(self,self)
@@ -24598,6 +25179,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         elif self.qmc.device == 53:
             modifiers = QApplication.keyboardModifiers()
             if modifiers == Qt.KeyboardModifier.ControlModifier:
+                from artisanlib.pid_dialogs import PID_DlgControl
                 dialog = PID_DlgControl(self,self,self.PID_DlgControl_activeTab)
                 #modeless style dialog
                 dialog.show()
@@ -24610,6 +25192,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if self.ui_mode is UI_MODE.PRODUCTION or modifiers == Qt.KeyboardModifier.ControlModifier:
                 self.pidcontrol.togglePID()
             else:
+                from artisanlib.pid_dialogs import PID_DlgControl
                 dialog = PID_DlgControl(self,self,self.PID_DlgControl_activeTab)
                 #modeless style dialog
                 dialog.show()
@@ -24658,12 +25241,10 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         dialog = calculatorDlg(self,self)
         dialog.setModal(False)
         dialog.show()
-#        QApplication.processEvents()
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def loadSettings_triggered(self, _:bool = False) -> None:
-        _log.info('menu load settings')
         self.loadSettings()
 
     def loadSettings(self, fn:str|None = None, remember:bool = True, reset:bool = True,
@@ -24674,6 +25255,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 try:
                     self.stopActivities()
                     saveCurfile = self.curFile
+                    _log.info('menu load settings: %s',filename)
                     res = self.settingsLoad(filename,machine=machine,theme=theme,redraw=not reset)
                     if res and reset:
                         flag_temp = self.qmc.roastpropertiesflag
@@ -24879,13 +25461,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             else:
                 filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Load Theme'),ext='*.athm')
             if filename:
-                string = QApplication.translate('Message', 'Load theme {0}?').format(os.path.basename(filename))
-                reply = QMessageBox.question(self, QApplication.translate('Message', 'Adjust Theme Related Settings'),string,
-                    QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-                if reply == QMessageBox.StandardButton.Cancel:
+#                string = QApplication.translate('Message', 'Load theme {0}?').format(os.path.basename(filename))
+#                reply = QMessageBox.question(self, QApplication.translate('Message', 'Adjust Theme Related Settings'),string,
+#                    QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
+#                if reply == QMessageBox.StandardButton.Cancel:
+#                    return
+                if not artisan_question(self, self,
+                        QApplication.translate('Message', 'Load theme {0}?').format(os.path.basename(filename)),
+                        #QApplication.translate('Message', 'Adjust Theme Related Settings')
+                    ):
                     return
                 try:
-                    res = self.settingsLoad(filename,theme=True)
+                    res = self.settingsLoad(filename,theme=True,redraw=False)
+                    self.qmc.redraw(False,False,True,True,False) # redraw without any recomputation but force renew axis to adjust for xkcd style change
                     self.sendmessage(QApplication.translate('Message','Loaded theme {0}').format(filename))
                     if reset:
                         self.qmc.reset(soundOn=False)
@@ -24920,6 +25508,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                                 widget.updateRecentThemeActions()
                         self.themeMenu.clear()
                         self.populateThemeMenu()
+
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
                     # remove file from the recent file list
@@ -24942,24 +25531,27 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' loadSettings_theme() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
+    def start_scheduler(self) -> None:
+        if self.schedule_window is None and not self.app.artisanviewerMode: # no scheduler in ArtisanViewer mode
+            import plus.schedule as plus_schedule
+            self.schedule_window = plus_schedule.ScheduleWindow(self, self, self.schedule_activeTab)
+            self.scheduleFlag = True
+            self.scheduleAction.setChecked(True)
+            self.schedule_window.show()
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def schedule(self, b:bool = False) -> None:
-        if b and self.schedule_window is None:
-            if  not self.app.artisanviewerMode:  # no scheduler in ArtisanViewer mode
-                self.schedule_window = plus.schedule.ScheduleWindow(self, self, self.schedule_activeTab)
-                self.scheduleFlag = True
-                self.scheduleAction.setChecked(True)
-                self.schedule_window.show()
+        if b:
+            self.start_scheduler()
         elif self.schedule_window is not None:
             self.schedule_window.close()
-            self.schedule_window = None
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def largeLCDs(self, _:bool = False) -> None:
         if self.largeLCDs_dialog is None:
+            from artisanlib.large_lcds import LargeMainLCDs
             self.largeLCDs_dialog = LargeMainLCDs(self,self)
             self.largeLCDs_dialog.setModal(False)
             self.LargeLCDsFlag = True
@@ -24973,6 +25565,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def largeDeltaLCDs(self, _:bool = False) -> None:
         if self.largeDeltaLCDs_dialog is None:
+            from artisanlib.large_lcds import LargeDeltaLCDs
             self.largeDeltaLCDs_dialog = LargeDeltaLCDs(self,self)
             self.largeDeltaLCDs_dialog.setModal(False)
             self.LargeDeltaLCDsFlag = True
@@ -24986,6 +25579,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def largePIDLCDs(self, _:bool = False) -> None:
         if self.largePIDLCDs_dialog is None:
+            from artisanlib.large_lcds import LargePIDLCDs
             self.largePIDLCDs_dialog = LargePIDLCDs(self,self)
             self.largePIDLCDs_dialog.setModal(False)
             self.LargePIDLCDsFlag = True
@@ -24995,23 +25589,138 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             self.largePIDLCDs_dialog.close()
             self.largePIDLCDs_dialog = None
 
+
+    ### LargeScaleLCDs
+
     @pyqtSlot()
     @pyqtSlot(bool)
     def largeScaleLCDs(self, _:bool = False) -> None:
         if self.largeScaleLCDs_dialog is None:
+            from artisanlib.large_lcds import LargeScaleLCDs
             self.largeScaleLCDs_dialog = LargeScaleLCDs(self,self)
             self.largeScaleLCDs_dialog.setModal(False)
             self.LargeScaleLCDsFlag = True
             self.scalelcdsAction.setChecked(True)
+            self.updateScale1name()
+            self.updateScale2name()
+            self.scale_manager.scale1_connected_signal.connect(self.scale1connectedSlot)
+            self.scale_manager.scale1_disconnected_signal.connect(self.scale1disconnectedSlot)
+            self.scale_manager.scale1_weight_changed_signal.connect(self.scale1WeightChangedSlot)
+            #
+            self.scale_manager.scale2_connected_signal.connect(self.scale2connectedSlot)
+            self.scale_manager.scale2_disconnected_signal.connect(self.scale2disconnectedSlot)
+            self.scale_manager.scale2_weight_changed_signal.connect(self.scale2WeightChangedSlot)
             self.largeScaleLCDs_dialog.show()
+            scale1_weight = (self.scale_manager.get_scale1_last_weight() if self.scale_manager.is_scale1_connected() else None)
+            if scale1_weight is not None:
+                self.scale1WeightChangedSlot(scale1_weight)
+            scale2_weight = (self.scale_manager.get_scale2_last_weight()  if self.scale_manager.is_scale2_connected() else None)
+            if scale2_weight is not None:
+                self.scale2WeightChangedSlot(scale2_weight)
+            self.scale_manager.connect_all_signal.emit(self.qmc.device_logging)
         else:
+            # close dialog
             self.largeScaleLCDs_dialog.close()
-            self.largeScaleLCDs_dialog = None
+
+
+    def closeLargeScaleLCDs(self) -> None:
+        _log.debug('main:closeLargeScaleLCDs()')
+        #
+        try:
+            self.scale_manager.scale1_weight_changed_signal.disconnect(self.scale1WeightChangedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        try:
+            self.scale_manager.connect_scale1_signal.disconnect(self.scale1connectedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        try:
+            self.scale_manager.disconnect_scale1_signal.disconnect(self.scale1disconnectedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        #
+        try:
+            self.scale_manager.scale2_weight_changed_signal.disconnect(self.scale2WeightChangedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        try:
+            self.scale_manager.connect_scale2_signal.disconnect(self.scale2connectedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        try:
+            self.scale_manager.disconnect_scale2_signal.disconnect(self.scale2disconnectedSlot)
+        except Exception: # pylint: disable=broad-except
+            pass
+        # disconnect both scales only in case they are not in use (WeightManager:weight_changed_signal is no longer connected)
+        self.scale_manager.disconnect_scale1_signal.emit()
+        self.scale_manager.disconnect_scale2_signal.emit()
+
+
+    def weight2str(self, weight:int) -> str:
+        unit:int = weight_units.index(self.qmc.weight[2])
+        # metric
+        if unit == 0: # g selected
+            return str(weight)
+        if unit == 1: # kg selected
+            # metric (always keep the accuracy to the g
+            return f'{weight/1000:.3f}'
+        # non-metric
+        converted_weight:float = convertWeight(weight,0,unit)
+        return f'{converted_weight:.2f}'
+
+    def updateScaleConfiguration(self) -> None:
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.updateVisiblitiesScale()
+
+    def updateScale1name(self) -> None:
+        scale1_id:str|None = self.scale_manager.get_scale1_id()
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.setScale1Name(self.get_custom_scale_name(scale1_id) if scale1_id else None)
+
+    @pyqtSlot()
+    def scale1connectedSlot(self) -> None:
+        self.updateScale1name()
+
+    @pyqtSlot()
+    def scale1disconnectedSlot(self) -> None:
+        self.qmc.updateLargeScaleLCDs('')
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.setScale1Name(None)
+
+    @pyqtSlot(int)
+    def scale1WeightChangedSlot(self, weight:int) -> None:
+        self.qmc.updateLargeScaleLCDs(self.weight2str(weight))
+
+    #
+
+    def updateScale2name(self) -> None:
+        scale2_id:str|None = self.scale_manager.get_scale2_id()
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.setScale2Name(self.get_custom_scale_name(scale2_id) if scale2_id else None)
+
+    @pyqtSlot()
+    def scale2connectedSlot(self) -> None:
+        scale2_id:str|None = self.scale_manager.get_scale2_id()
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.setScale2Name(self.get_custom_scale_name(scale2_id) if scale2_id else None)
+
+    @pyqtSlot()
+    def scale2disconnectedSlot(self) -> None:
+        self.qmc.updateLargeScaleLCDs(None, '')
+        if self.largeScaleLCDs_dialog is not None:
+            self.largeScaleLCDs_dialog.setScale2Name(None)
+
+    @pyqtSlot(int)
+    def scale2WeightChangedSlot(self, weight:int) -> None:
+        self.qmc.updateLargeScaleLCDs(None, self.weight2str(weight))
+
+    ###
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def largeExtraLCDs(self, _:bool = False) -> None:
         if self.largeExtraLCDs_dialog is None:
+            from artisanlib.large_lcds import LargeExtraLCDs
             self.largeExtraLCDs_dialog = LargeExtraLCDs(self,self)
             self.largeExtraLCDs_dialog.setModal(False)
             self.LargeExtraLCDsFlag = True
@@ -25025,6 +25734,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(bool)
     def largePhasesLCDs(self, _:bool = False) -> None:
         if self.largePhasesLCDs_dialog is None:
+            from artisanlib.large_lcds import LargePhasesLCDs
             self.largePhasesLCDs_dialog = LargePhasesLCDs(self,self)
             self.largePhasesLCDs_dialog.setModal(False)
             self.LargePhasesLCDsFlag = True
@@ -25034,6 +25744,56 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         else:
             self.largePhasesLCDs_dialog.close()
             self.largePhasesLCDs_dialog = None
+
+    def stop_wheelgraph(self) -> None:
+        self.redrawOnResize = True
+        self.qmc.exitviewmode()
+        self.enableEditMenus()
+        self.updateControlsVisibility()
+        self.updateReadingsLCDsVisibility()
+        self.updateSlidersVisibility()
+        self.update_minieventline_visibility()
+        self.updateExtraButtonsVisibility()
+        self.qmc.wheelflag = False
+        self.wheeleditorAction.setChecked(False)
+        if self.wheeldialog is not None and self.wheeldialog.dashboard_was_active_on_open:
+            self.dashboard.show_dashboard()
+        else:
+            self.update_tool_icons()
+        self.wheeldialog = None
+
+
+    def update_tool_icons(self) -> None:
+        self.update_image_tool_icon()
+        self.update_exit_tool_icon()
+
+    def update_image_tool_icon(self) -> None:
+        if self.stack.currentIndex() == 1 and self.inExpertMode():
+            # dashboard visible
+            self.dashboardImageToolButton.setStyleSheet(tool_button_icon_style(
+                self.dark_canvas_p(),
+                ('image-02-stroke-rounded-light.svg' if self.dashboard_background_image is None else 'image-not-found-01-stroke-rounded-light.svg'),
+                ('image-02-stroke-rounded-dark.svg' if self.dashboard_background_image is None else 'image-not-found-01-stroke-rounded-dark.svg')))
+            self.dashboardImageToolButton.setToolTip(QApplication.translate('Tooltip','Set background image') if self.dashboard_background_image is None else
+                QApplication.translate('Tooltip','Remove background image'))
+            self.dashboardImageToolButton.setVisible(True)
+        else:
+            # dashboard hidden
+            self.dashboardImageToolButton.setVisible(False)
+
+    def update_exit_tool_icon(self) -> None:
+        if self.qmc.designerflag or self.qmc.wheelflag:
+            # designer exit button visible
+            self.exitToolButton.setStyleSheet(tool_button_icon_style(
+                self.dark_canvas_p(),
+                'cancel-square-stroke-rounded-light.svg',
+                'cancel-square-stroke-rounded-dark.svg'
+                ))
+            self.exitToolButton.setVisible(True)
+        else:
+            # designer exit button hidden
+            self.exitToolButton.setVisible(False)
+
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -25047,14 +25807,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             from artisanlib.wheels import WheelDlg
             self.wheeldialog = WheelDlg(self,self)
         if self.qmc.wheelflag:
-            self.redrawOnResize = True
-            self.qmc.exitviewmode()
-            self.enableEditMenus()
-            self.updateControlsVisibility()
-            self.updateReadingsLCDsVisibility()
-            self.updateSlidersVisibility()
-            self.update_minieventline_visibility()
-            self.updateExtraButtonsVisibility()
+            self.stop_wheelgraph()
         else:
             self.redrawOnResize = False
             self.hideControls(False)
@@ -25070,8 +25823,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.wheeldialog.createdatatable() # pyright:ignore[reportOptionalMemberAccess]
                 except Exception as e:  # pylint: disable=broad-except
                     _log.exception(e)
-                    self.settingspath = ''
             self.qmc.drawWheel()
+            self.dashboard.hide_dashboard()
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -25107,6 +25860,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.qmc.analysisresultsstr = ''
         self.qmc.resetlinecountcaches()
         self.qmc.deleteAnnoPositions(foreground=False, background=True)
+        self.dashboard.update_profile_section()
         self.sendmessage(QApplication.translate('Message', 'Background profile removed'))
 
     @pyqtSlot()
@@ -25184,7 +25938,15 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         from artisanlib.cup_profile import flavorDlg
         dialog = flavorDlg(self,self)
         dialog.show()
+        self.dashboard.hide_dashboard()
 
+
+    @pyqtSlot(bool)
+    def exitTriggered(self, _:bool = False) -> None:
+        if self.qmc.designerflag and artisan_question(self, self, QApplication.translate('Message','Exit Designer?')):
+            self.stopdesigner()
+        elif self.qmc.wheelflag and self.wheeldialog is not None and artisan_question(self, self, QApplication.translate('Message','Exit Wheel Graph?')):
+            self.stop_wheelgraph()
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -25192,34 +25954,57 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         if self.qmc.designerflag:
             self.stopdesigner()
         else:
-            if self.qmc.ai:
-                try:
-                    self.qmc.ai.remove()
-                except Exception: # pylint: disable=broad-except
-                    pass
             self.startdesigner()
 
-    def startdesigner(self) -> None:
+    def startdesigner(self, background_mode:bool = False) -> None:
+        if self.qmc.ai:
+            try:
+                self.qmc.ai.remove()
+            except Exception: # pylint: disable=broad-except
+                pass
 #        self.showControls(False) # we show controls in designer to keep zoom feature accessible
         self.hideLCDs(False)
         self.hideSliders(False)
         self.hide_minieventline(False)
         self.hideExtraButtons(False)
-        self.qmc.designer()
+        self.dashboard.disable_dashboard_toggle_toolbutton()
+        self.qmc.designer(background_mode)
 
     def stopdesigner(self) -> None:
+        filename:str|None = None
+        if self.qmc.designer_background_mode:
+            # we save the result and load it as background
+            string = QApplication.translate('Message', 'Save as background roast template?')
+            mbox = QMessageBox()
+            mbox.setText(string)
+            plus_util.setPlusIcon(mbox, self.app.darkmode)
+            mbox.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel)
+            res = mbox.exec()
+            if res == QMessageBox.StandardButton.Cancel:
+                return # zuban:ignore[unreachable]
+            if res == QMessageBox.StandardButton.Yes:
+                filename = self.ArtisanSaveFileDialog(msg=QApplication.translate('Message','Save Background Roast Template'),ext='*.alog') # zuban:ignore[unreachable]
+                if len(filename) == 0:
+                    return
+
         self.enableEditMenus()
+        self.dashboard.enable_dashboard_toggle_toolbutton()
         self.qmc.clear_designer()
-        self.qmc.convert_designer()
+        self.qmc.convert_designer(filename)
 #        self.updateControlsVisibility()
         self.updateReadingsLCDsVisibility()
         self.updateSlidersVisibility()
         self.update_minieventline_visibility()
         self.updateExtraButtonsVisibility()
+        self.update_tool_icons()
+        self.qmc.designer_background_mode = False
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def editgraph(self, _:bool = False) -> None:
+        self.open_roast_properties_dialog()
+
+    def open_roast_properties_dialog(self) -> None:
         if self.editgraphdialog is not False and self.editgraphdialog is None: # Roast Properties dialog is not blocked!
             from artisanlib.roast_properties import editGraphDlg
             self.editgraphdialog = editGraphDlg(self,self,self.editGraphDlg_activeTab)
@@ -25247,8 +26032,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             dialog = AlarmDlg(self,self,self.AlarmDlg_activeTab)
             dialog.show()
         else:
-            QMessageBox.information(self, QApplication.translate('Message', 'Alarm Config'),
-                                    QApplication.translate('Message', 'Alarms are not available for device None'))
+            artisan_confirmation_dialog(self, self, QApplication.translate('Message', 'Alarm Config'), QApplication.translate('Message', 'Alarms are not available for device None'), True)
 
     def switchLanguageFlag(self, loc:str, value:bool) -> None:
         try:
@@ -25264,12 +26048,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.changelocale(new_locale)
 
     def changelocale(self, languagelocale:str) -> None:
+        global RESTART_ON_QUIT # pylint:disable=global-statement
         if self.locale_str != languagelocale:
-            string = QApplication.translate('Message','Switching the language needs a restart. Restart now?')
-            reply = QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                        QApplication.translate('Message','Restart'),string,
-                        QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes)
-            if reply == QMessageBox.StandardButton.Yes:
+#            string = QApplication.translate('Message','Switching the language needs a restart. Restart now?')
+#            reply = QMessageBox.warning(None, self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                        QApplication.translate('Message','Restart'),string,
+#                        QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Yes)
+#            if reply == QMessageBox.StandardButton.Yes:
+            res = artisan_question(self, self,
+                QApplication.translate('Message','Switching the language needs a restart. Restart now?'),
+                QApplication.translate('Message','Restart'))
+            if res:
+                RESTART_ON_QUIT = True
                 # switch old flag off
                 self.switchLanguageFlag(self.locale_str, False)
                 # check if etypes are unmodified by user and in that case, remove etypes from settings to avoid overwriting of translations:
@@ -25311,13 +26101,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def importK202(self, _:bool = False) -> None:
         import csv
         try:
-            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import K202 CSV'))
+            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import {}').format('K202 CSV'))
             if len(filename) == 0:
                 return
             if self.qmc.reset():
                 f = QFile(filename)
                 if not f.open(QIODevice.OpenModeFlag.ReadOnly):
-                    raise OSError(str(f.errorString()))
+                    raise OSError(f.errorString())
                 with open(filename, encoding='utf-8') as csvFile:
                     csvReader = csv.DictReader(csvFile,['Date','Time','T1','T1unit','T2','T2unit'],delimiter='\t')
                     zero_t:int|None = None
@@ -25377,13 +26167,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     def importK204(self, _:bool = False) -> None:
         import csv
         try:
-            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import K204 CSV'))
+            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import {}').format('K204 CSV'))
             if len(filename) == 0:
                 return
             if self.qmc.reset():
                 f = QFile(filename)
                 if not f.open(QIODevice.OpenModeFlag.ReadOnly):
-                    raise OSError(str(f.errorString()))
+                    raise OSError(f.errorString())
                 with open(filename, encoding='utf-8') as csvFile:
                     csvReader = csv.DictReader(csvFile,['Date','Time','T1','T2','T3','T4'],delimiter='\t')
                     zero_t:int|None = None
@@ -25466,226 +26256,6 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         for child in root:
             self.normalize_attr(child)
 
-    @pyqtSlot()
-    @pyqtSlot(bool)
-    def importPilot(self, _:bool = False) -> None: # pyright: ignore [reportGeneralTypeIssues] # Code is too complex to analyze; reduce complexity by refactoring into subroutines or reducing
-        try:
-            import xml.etree.ElementTree as ET
-            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import Probat Recipe'))
-            if len(filename) == 0:
-                return
-            if self.qmc.reset():
-                tree = ET.ElementTree(file=filename)
-                root = tree.getroot()
-                if root is not None:
-                    self.normalize_tags(root) # normalize tags to lower case
-                    self.normalize_attr(root) # normalize attributes to lower case
-
-                    if root.tag == 'history':
-                        date = root.find('historydate')
-                        time = root.find('historytime')
-                        if date is not None and time is not None:
-                            date_str = date.text
-                            time_str = time.text
-                            if date_str is not None and time_str is not None:
-                                self.qmc.roastdate = QDateTime(QDate.fromString(date_str,'M/d/yyyy'),QTime.fromString(time_str,'h:mm AP'))
-
-                    title = root.find('roasttype')
-                    if title is None:
-                        self.qmc.title = str(os.path.basename(filename))
-                    else:
-                        self.qmc.title = str(title.text)
-
-                    beans = root.find('coffeetype')
-                    if beans is not None and beans.text is not None:
-                        self.qmc.beans = str(beans.text)
-
-                    roaster = root.find('roaster')
-                    if roaster is not None and roaster.text is not None:
-                        self.qmc.roastertype = str(roaster.text)
-
-                    chargestr = root.find('charge')
-                    if chargestr is None:
-                        chargestr = root.find('chargingcapacity')
-                    if chargestr is not None: # contains floating point number; default unit Kg
-                        try:
-                            weight_in_str = chargestr.text
-                            if weight_in_str is not None:
-                                self.qmc.weight = (float(weight_in_str), self.qmc.weight[1], 'Kg')
-                        except Exception: # pylint: disable=broad-except
-                            pass
-
-                    dischargestr = root.find('dischargingcapacity')
-                    if dischargestr is not None: # contains floating point number; default unit Kg
-                        try:
-                            weight_out_str = dischargestr.text
-                            if weight_out_str is not None:
-                                self.qmc.weight = (self.qmc.weight[0], float(weight_out_str), 'Kg')
-                        except Exception: # pylint: disable=broad-except
-                            pass
-
-                    colorstr = root.find('coffeecolor')
-                    if colorstr is not None:
-                        c = None
-                        colorstr_text = colorstr.text
-                        if colorstr_text is not None:
-                            for e in colorstr_text.strip().split():
-                                try:
-                                    c = int(e)
-                                    break
-                                except Exception: # pylint: disable=broad-except
-                                    pass
-                        if c:
-                            self.qmc.ground_color = c
-
-                    notes = root.find('notes')
-                    if notes is not None and notes.text is not None:
-                        self.qmc.roastingnotes = str(notes.text)
-
-                    recipedata = None
-                    historydata = None
-                    recipedata = tree.find('recipedata')
-                    m = None
-                    if recipedata is not None:
-                        m = recipedata.get('temp_unit')
-                    else:
-                        mt = tree.find('recipedata_temp_unit')
-                        if mt is not None:
-                            m = mt.text
-                    if m is None:
-                        historydata = tree.find('historydata')
-                        if historydata is not None:
-                            m = historydata.get('temp_unit')
-                        else:
-                            mt = tree.find('historydata_temp_unit')
-                            if mt is not None:
-                                m = mt.text
-                    if m is not None:
-                        m = m.lower()
-                        if m == 'c' and self.qmc.mode == 'F':
-                            self.qmc.celsiusMode()
-                        elif m == 'f' and self.qmc.mode == 'C':
-                            self.qmc.fahrenheitMode()
-
-                    # add extra device if needed
-                    for __ in range(max(0,1 - len(self.qmc.extradevices))):
-                        self.addDevice()
-                    if self.qmc.extraname1[0] == 'Extra 1':
-                        self.qmc.extraname1[0] = 'Burner'
-
-                    diagrampoints = None
-                    if recipedata is not None:
-                        diagrampoints = tree.find('recipedata/diagrampoints')
-                    if diagrampoints is None:
-                        diagrampoints = tree.find('diagrampoints')
-                    if diagrampoints is None:
-                        diagrampoints = tree.find('historydata')
-                    last_timez = 0.
-                    if diagrampoints is not None:
-                        for elem in diagrampoints.findall('data'):
-                            time_entry = elem.find('time')
-                            if time_entry is None:
-                                time_entry = elem.find('stime')
-                            last_timez = last_timez + 1
-                            timez = last_timez
-                            try:
-                                if time_entry is not None:
-                                    time_entry_text = time_entry.text
-                                    if time_entry_text is not None:
-                                        timez = float(stringtoseconds(time_entry_text))
-                                        last_timez = timez
-                            except Exception: # pylint: disable=broad-except
-                                pass # invalid input can make stringtoseconds fail
-                            self.qmc.timex.append(timez)
-                            self.qmc.temp1.append(-1)
-                            temp_entry = elem.find('temperature')
-                            if temp_entry is None:
-                                temp_entry = elem.find('ntemperature')
-                            if temp_entry is not None:
-                                bt = temp_entry.text
-                                if bt is not None:
-                                    bt = bt.replace(',','.')
-                                    self.qmc.temp2.append(float(bt))
-                                    self.qmc.extratimex[0].append(timez)
-                                    burner_entry = elem.find('burnercapacity')
-                                    if burner_entry is None:
-                                        burner_entry = elem.find('nburnercapacity')
-                                    if burner_entry is not None:
-                                        burner = burner_entry.text
-                                        if burner is not None:
-                                            burner = burner.replace(',','.')
-                                            self.qmc.extratemp1[0].append(float(burner))
-                                            self.qmc.extratemp2[0].append(-1)
-
-                    if len(self.qmc.timex) > 2:
-                        self.qmc.profile_sampling_interval = (self.qmc.timex[-1] - self.qmc.timex[0])/(len(self.qmc.timex) - 1)
-                    self.qmc.updateDeltaSamples()
-
-                    # set CHARGE and DROP
-                    self.qmc.timeindex[0] = 0
-                    self.qmc.timeindex[6] = max(0,len(self.qmc.timex) - 1)
-
-                    if recipedata is not None:
-                        switchpoints = tree.find('recipedata/switchpoints')
-                    else:
-                        switchpoints = tree.find('switchpoints')
-                    if switchpoints is not None:
-                        for elem in switchpoints.findall('data'):
-                            time_entry = elem.find('time')
-                            if time_entry is None:
-                                time_entry = elem.find('stime')
-                            if time_entry is not None:
-                                time_str = time_entry.text
-                                if time_str is not None:
-                                    try:
-                                        time_in_seconds = float(stringtoseconds(time_str))
-                                        burner_entry = elem.find('burnercapacity')
-                                        if burner_entry is None:
-                                            burner_entry = elem.find('nburnercapacity')
-                                        if burner_entry is not None:
-                                            burner = burner_entry.text
-                                            if burner is not None:
-                                                self.qmc.addEvent(
-                                                    self.qmc.time2index(time_in_seconds),
-                                                    3,
-                                                    '',
-                                                    self.qmc.str2eventsvalue(burner))
-                                    except Exception: # pylint: disable=broad-except
-                                        pass # invalid input can make stringtoseconds
-
-                    self.autoAdjustAxis()
-
-                    self.sendmessage(QApplication.translate('Message','Probat Pilot data imported successfully'))
-                    self.qmc.redraw()
-                    self.qmc.fileDirtySignal.emit()
-        except OSError as ex:
-            self.qmc.adderror((QApplication.translate('Error Message','IO Error:') + ' importPilot(): {0}').format(str(ex)))
-        except ValueError as ex:
-            self.qmc.adderror((QApplication.translate('Error Message','Value Error:') + ' importPilot(): {0}').format(str(ex)))
-        except Exception as ex: # pylint: disable=broad-except
-            _log.exception(ex)
-            _a, _b, exc_tb = sys.exc_info()
-            self.sendmessage(QApplication.translate('Message','Import Probat Pilot failed'))
-            self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' importPilot() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
-
-#    @pyqtSlot()
-#    @pyqtSlot(bool)
-#    def importBullet(self,_=False):
-#        try:
-#            from artisanlib.aillio import extractProfileRoasTime
-#            self.importExternal(extractProfileRoasTime,QApplication.translate('Message','Import Aillio RoasTime'),'*.json')
-#        except Exception as e: # pylint: disable=broad-except
-#            _log.exception(e)
-
-#    @pyqtSlot()
-#    @pyqtSlot(bool)
-#    def importBulletURL(self,_=False):
-#        try:
-#            from artisanlib.aillio import extractProfileRoastWorld
-#            self.importExternalURL(extractProfileRoastWorld, QApplication.translate('Message','Import Aillio Roast.World URL'))
-#        except Exception as e: # pylint: disable=broad-except
-#            _log.exception(e)
-
     @pyqtSlot(str)
     def comparatorAddProfileSlot(self, filename:str) -> None:
         if self.comparator is not None:
@@ -25719,6 +26289,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     url = self.ArtisanOpenURLDialog(msg=message)
                 if url is None:
                     return
+                self.dashboard.show_dashboard()
                 try:
                     obj = extractor(url,
                                     self.qmc.etypesdefault[:],
@@ -25799,90 +26370,109 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message','Exception:') + ' {1} {0}').format(str(ex),message),getattr(exc_tb, 'tb_lineno', '?'))
 
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def importAillio(self, _:bool = False) -> None:
+        from artisanlib.aillio_r1 import extractProfileAillioCSV
+        self.importExternal(extractProfileAillioCSV,QApplication.translate('Message','Import {}').format('Aillio CSV'),'*.csv')
+
     @pyqtSlot()
     @pyqtSlot(bool)
     def importCropster(self, _:bool = False) -> None:
         from artisanlib.cropster import extractProfileCropsterXLS
-        self.importExternal(extractProfileCropsterXLS, QApplication.translate('Message','Import Cropster XLS'),'*.xls')
+        self.importExternal(extractProfileCropsterXLS, QApplication.translate('Message','Import {}').format('Cropster XLS'),'*.xls')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importStronghold(self, _:bool = False) -> None:
         from artisanlib.stronghold import extractProfileStrongholdXLSX
-        self.importExternal(extractProfileStrongholdXLSX, QApplication.translate('Message','Import Stronghold XLSX'), '*.xlsx')
+        self.importExternal(extractProfileStrongholdXLSX, QApplication.translate('Message','Import {}').format('Stronghold XLSX'), '*.xlsx')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importRoastLog(self, _:bool = False) -> None:
         from artisanlib.roastlog import extractProfileRoastLog
-        self.importExternalURL(extractProfileRoastLog,QApplication.translate('Message','Import RoastLog URL'))
+        self.importExternalURL(extractProfileRoastLog,QApplication.translate('Message','Import {}').format('RoastLog URL'))
 
-#    @pyqtSlot()
-#    @pyqtSlot(bool)
-#    def importRoastPATH(self, _:bool = False) -> None:
-#        from artisanlib.roastpath import extractProfileRoastPathHTML
-#        self.importExternalURL(extractProfileRoastPathHTML,QApplication.translate('Message','Import RoastPATH URL'))
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def importRoastPATH(self, _:bool = False) -> None:
+        from artisanlib.roastpath import extractProfileRoastPath
+        self.importExternal(extractProfileRoastPath, QApplication.translate('Message','Import {}').format('RoastPath rpath'),'*.rpath')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importHiBean(self, _:bool = False) -> None:
         from artisanlib.hibean import extractProfileHiBeanJSON
-        self.importExternal(extractProfileHiBeanJSON,QApplication.translate('Message','Import HiBean JSON'),'*.json')
+        self.importExternal(extractProfileHiBeanJSON,QApplication.translate('Message','Import {}').format('HiBean JSON'),'*.json')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importGiesen(self, _:bool = False) -> None:
         from artisanlib.giesen import extractProfileGiesenCSV
-        self.importExternal(extractProfileGiesenCSV,QApplication.translate('Message','Import Giesen CSV'),'*.csv')
+        self.importExternal(extractProfileGiesenCSV,QApplication.translate('Message','Import {}').format('Giesen CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importPetroncini(self, _:bool = False) -> None:
         from artisanlib.petroncini import extractProfilePetronciniCSV
-        self.importExternal(extractProfilePetronciniCSV,QApplication.translate('Message','Import Petroncini CSV'),'*.csv')
+        self.importExternal(extractProfilePetronciniCSV,QApplication.translate('Message','Import {}').format('Petroncini CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importIkawaURL(self, _:bool = False) -> None:
         from artisanlib.ikawa import extractProfileIkawaURL
-        self.importExternalURL(extractProfileIkawaURL,QApplication.translate('Message','Import IKAWA URL'))
+        self.importExternalURL(extractProfileIkawaURL,QApplication.translate('Message','Import {}').format('IKAWA URL'))
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importIkawa(self, _:bool = False) -> None:
         from artisanlib.ikawa import extractProfileIkawaCSV
-        self.importExternal(extractProfileIkawaCSV,QApplication.translate('Message','Import IKAWA CSV'),'*.csv')
+        self.importExternal(extractProfileIkawaCSV,QApplication.translate('Message','Import {}').format('IKAWA CSV'),'*.csv')
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def importOrbiter(self, _:bool = False) -> None:
+        from artisanlib.orbiter import extractProfileOrbiterROP
+        self.importExternal(extractProfileOrbiterROP,QApplication.translate('Message','Import {}').format('Orbiter'),'(*.rop *.zip)')
+
+    @pyqtSlot()
+    @pyqtSlot(bool)
+    def importKaleido(self, _:bool = False) -> None:
+        from artisanlib.kaleido import extractProfileKaleidoCSV
+        self.importExternal(extractProfileKaleidoCSV,QApplication.translate('Message','Import {}').format('Kaleido CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importLoring(self, _:bool = False) -> None:
         from artisanlib.loring import extractProfileLoringCSV
-        self.importExternal(extractProfileLoringCSV,QApplication.translate('Message','Import Loring CSV'),'*.csv')
+        self.importExternal(extractProfileLoringCSV,QApplication.translate('Message','Import {}').format('Loring CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importRoest(self, _:bool = False) -> None:
         from artisanlib.roest import extractProfileRoestCSV
-        self.importExternal(extractProfileRoestCSV,QApplication.translate('Message','Import ROEST CSV'),'*.csv')
+        self.importExternal(extractProfileRoestCSV,QApplication.translate('Message','Import {}').format('ROEST CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importRubasse(self, _:bool = False) -> None:
         from artisanlib.rubasse import extractProfileRubasseCSV
-        self.importExternal(extractProfileRubasseCSV,QApplication.translate('Message','Import Rubasse CSV'),'*.csv')
+        self.importExternal(extractProfileRubasseCSV,QApplication.translate('Message','Import {}').format('Rubasse CSV'),'*.csv')
 
     @pyqtSlot()
     @pyqtSlot(bool)
     def importHH506RA(self, _:bool = False) -> None:
         import csv
         try:
-            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import HH506RA CSV'))
+            filename = self.ArtisanOpenFileDialog(msg=QApplication.translate('Message','Import {}').format('HH506RA CSV'))
             if len(filename) == 0:
                 return
             if self.qmc.reset():
                 f = QFile(filename)
                 if not f.open(QIODevice.OpenModeFlag.ReadOnly):
-                    raise OSError(str(f.errorString()))
+                    raise OSError(f.errorString())
                 with open(filename, encoding='utf-8') as csvFile:
                     data = csv.reader(csvFile,delimiter='\t')
                     #read file header
@@ -25900,7 +26490,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     unit:str|None = None
                     #read data
                     for row in data:
-                        items:list[tuple[str,str]] = list(zip(fields, row, strict=True)) # ty:ignore
+                        items:list[tuple[str,str]] = list(zip(fields, row, strict=True))
                         item:dict[str,str] = {}
                         for (name, value) in items:
                             item[name] = value.strip()
@@ -26028,8 +26618,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     adjust_fig_size = True
                 if adjust_fig_size:
                     self.qmc.fig.set_size_inches(w/fig_dpi, h/fig_dpi)
-                    res_x = int(w)
-                    res_y = int(h)
+                    res_x = w
+                    res_y = h
                 else:
                     res_x = int(x*fig_dpi)
                     res_y = int(y*fig_dpi)
@@ -26041,8 +26631,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     metadata = {
                         'Title': f'{batch_nr_str}{self.qmc.title}',
                         'Author': getpass.getuser(),
-                        'Description': f'Artisan Roast Profile {batch_nr_str}{self.qmc.title}',
-                        'Software': f'Artisan v{__version__}, https://artisan-scope.org/'
+                        'Description': f'artisan roast profile {batch_nr_str}{self.qmc.title}',
+                        'Software': f'artisan v{__version__}, https://artisan.tools/'
                     }
                 else:
                     metadata = None
@@ -26052,7 +26642,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         transparent=self.qmc.palette['canvas']=='None',
                         #bbox_inches='tight',
                         #backend='pgf', # slow and fails on # characters in TeX backend
-                        facecolor=str(self.qmc.palette['canvas']),
+                        facecolor=self.qmc.palette['canvas'],
                         edgecolor=None,
                         metadata=metadata
                 ) # transparent=True is need to get the delta curves and legend drawn
@@ -26066,7 +26656,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     else:
                         self.qmc.canvas.lazyredraw_on_resize_timer.start(2)
 
-                self.sendmessage(QApplication.translate('Message','{0}  size({1},{2}) saved').format(str(filename),str(res_x),str(res_y)))
+                self.sendmessage(QApplication.translate('Message','{0}  size({1},{2}) saved').format(filename,str(res_x),str(res_y)))
 
         except OSError as ex:
             self.qmc.adderror((QApplication.translate('Error Message','IO Error:') + ' resize() {0}').format(str(ex)))
@@ -26093,17 +26683,17 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     metadata = {
                             'Title': f'{batch_nr_str}{self.qmc.title}',
                             'Author': getpass.getuser(),
-                            'Subject': f'Artisan Roast Profile {batch_nr_str}{self.qmc.title}',
-                            'Keywords': ', '.join(filter(None, ['Artisan', 'Roast Profile', batch_nr_str])),
-                            'Creator': f'Artisan v{__version__}, https://artisan-scope.org/'
+                            'Subject': f'artisan roast profile {batch_nr_str}{self.qmc.title}',
+                            'Keywords': ', '.join(filter(None, ['artisan', 'roast profile', batch_nr_str])),
+                            'Creator': f'artisan v{__version__}, https://artisan.tools/'
                             }
                 else: # SVG
                     metadata = {
                             'Title': f'{batch_nr_str}{self.qmc.title}',
                             'Creator': getpass.getuser(),
-                            'Description': f'Artisan Roast Profile {batch_nr_str}{self.qmc.title}',
-                            'Keywords': ', '.join(filter(None, ['Artisan', 'Roast Profile', batch_nr_str])),
-                            'Publisher': f'Artisan v{__version__}, https://artisan-scope.org/'
+                            'Description': f'artisan roast profile {batch_nr_str}{self.qmc.title}',
+                            'Keywords': ', '.join(filter(None, ['artisan', 'roast profile', batch_nr_str])),
+                            'Publisher': f'artisan v{__version__}, https://artisan.tools/'
                     }
                     if self.curFile is not None:
                         metadata['Source'] = Path(self.curFile).name
@@ -26112,13 +26702,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         transparent=self.qmc.palette['canvas']=='None',
                         #bbox_inches='tight',
                         #backend='pgf', # slow and fails on # characters in TeX backend
-                        facecolor=str(self.qmc.palette['canvas']),
+                        facecolor=self.qmc.palette['canvas'],
                         edgecolor=None,
                         metadata=metadata
                         ) # transparent=True is need to get the delta curves and legend drawn
                 self.qmc.updateBackground() # that redraw is needed to avoid the "transparent flicker"
 
-                self.sendmessage(QApplication.translate('Message','{0} saved').format(str(filename)))
+                self.sendmessage(QApplication.translate('Message','{0} saved').format(filename))
         except OSError as ex:
             self.qmc.adderror((QApplication.translate('Error Message','IO Error:') + ' saveVectorGraph() {0}').format(str(ex)))
         except Exception as e: # pylint: disable=broad-except
@@ -26179,7 +26769,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 if 'wheeltextcolor' in wheel:
                     self.qmc.wheeltextcolor = wheel['wheeltextcolor']
                 self.qmc.wheelaspect = wheel.get('wheelaspect', 1.0)
-                message =QApplication.translate('Message','Wheel {0} loaded').format(str(filename))
+                message =QApplication.translate('Message','Wheel {0} loaded').format(filename)
                 self.sendmessage(message)
             else:
                 message = QApplication.translate('Message','Invalid Wheel graph format')
@@ -26235,14 +26825,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         et:int = eventtype
         res:str = label
         value = self.qmc.eventsInternal2ExternalValue(eventvalue)
-        tempvalueF = (value if self.qmc.mode == 'F' else int(round(fromFtoCstrict(value))))
-        tempvalueC = (value if self.qmc.mode == 'C' else int(round(fromCtoFstrict(value))))
+        tempvalueF = (value if self.qmc.mode == 'F' else round(fromFtoCstrict(value)))
+        tempvalueC = (value if self.qmc.mode == 'C' else round(fromCtoFstrict(value)))
         sign = ''
-        if 4 < et < 9 and value > 0:
+        percent = ''
+        if et != 9 and 4 < et < 14 and value > 0:
             sign = '+'
+        if 9 < et < 14:
+            percent = '%'
+        if et > 8:
+            et = et - 10
         if et > 4:
             et = et - 5
-        if et < 4:
+        if et < 4 and eventtype != 9:
             res = res.replace('\\t',self.qmc.etypes[et])
         state:int = 0
         if len(self.buttonStates) > buttonNr > -1:
@@ -26276,8 +26871,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 ('\\R', QApplication.translate('Label','RELEASE')),
                 ('\\s', QApplication.translate('Label','START')),
                 ('\\S', (QApplication.translate('Label','STOP') if state else QApplication.translate('Label','START'))),
-                ('\\T', f'{tempvalueC}{self.qmc.mode}'),
-                ('\\V', f'{sign}{value}'),
+                ('\\T', f'{sign}{tempvalueC}{self.qmc.mode}'),
+                ('\\V', f'{sign}{value}{percent}'),
                 ('\\w', self.qmc.etypes[1])
                 ]:
             res = res.replace(var,subst)
@@ -26288,43 +26883,18 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     def realignbuttons(self) -> None:
         #clear buttons
-        self.clearBoxLayout(self.e1buttonbarLayout)
-        self.clearBoxLayout(self.e2buttonbarLayout)
-        self.clearBoxLayout(self.e3buttonbarLayout)
-        self.clearBoxLayout(self.e4buttonbarLayout)
-        self.clearBoxLayout(self.e5buttonbarLayout)
-        self.clearBoxLayout(self.e6buttonbarLayout)
-        self.clearBoxLayout(self.e7buttonbarLayout)
-        self.clearBoxLayout(self.e8buttonbarLayout)
-        self.clearBoxLayout(self.e9buttonbarLayout)
-        self.clearBoxLayout(self.e10buttonbarLayout)
+        for buttonbar in self.extrabuttonbars:
+            buttondialogLayout = buttonbar.layout()
+            if buttondialogLayout is not None:
+                self.clearBoxLayout(buttondialogLayout)
+            #hide all extra button rows
+            buttonbar.setVisible(False)
 
         self.extraeventbuttonround = []
 
         self.buttonlist = []
         self.buttonStates = []
-        #hide all extra button rows
-        self.e1buttondialog.setVisible(False)
-        self.e2buttondialog.setVisible(False)
-        self.e3buttondialog.setVisible(False)
-        self.e4buttondialog.setVisible(False)
-        self.e5buttondialog.setVisible(False)
-        self.e6buttondialog.setVisible(False)
-        self.e7buttondialog.setVisible(False)
-        self.e8buttondialog.setVisible(False)
-        self.e9buttondialog.setVisible(False)
-        self.e10buttondialog.setVisible(False)
 
-        row1count = 0
-        row2count = 0
-        row3count = 0
-        row4count = 0
-        row5count = 0
-        row6count = 0
-        row7count = 0
-        row8count = 0
-        row9count = 0
-        row10count = 0
 
         # hidden buttons at the top of the table are for actions and don't count in the first row
         # find the index of the first visible button
@@ -26333,6 +26903,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             if self.extraeventsvisibility[i]:
                 first_visible_idx = i
                 break
+
+        rowcounts:list[int] = [0 for _ in range(len(self.extrabuttonbars))]
 
         for i, eet in enumerate(self.extraeventstypes):
             # next button in this group is hidden
@@ -26385,104 +26957,29 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
             #add button to row
             if i < first_visible_idx:
                 pass
-            elif row1count < self.buttonlistmaxlen:
-                self.e1buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e1buttonbarLayout.addSpacing(5)
-                row1count += 1
-            elif row2count < self.buttonlistmaxlen:
-                self.e2buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e2buttonbarLayout.addSpacing(5)
-                row2count += 1
-            elif row3count < self.buttonlistmaxlen:
-                self.e3buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e3buttonbarLayout.addSpacing(5)
-                row3count += 1
-            elif row4count < self.buttonlistmaxlen:
-                self.e4buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e4buttonbarLayout.addSpacing(5)
-                row4count += 1
-            elif row5count < self.buttonlistmaxlen:
-                self.e5buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e5buttonbarLayout.addSpacing(5)
-                row5count += 1
-            elif row6count < self.buttonlistmaxlen:
-                self.e6buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e6buttonbarLayout.addSpacing(5)
-                row6count += 1
-            elif row7count < self.buttonlistmaxlen:
-                self.e7buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e7buttonbarLayout.addSpacing(5)
-                row7count += 1
-            elif row8count < self.buttonlistmaxlen:
-                self.e8buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e8buttonbarLayout.addSpacing(5)
-                row8count += 1
-            elif row9count < self.buttonlistmaxlen:
-                self.e9buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e9buttonbarLayout.addSpacing(5)
-                row9count += 1
             else:
-                self.e10buttonbarLayout.addWidget(self.buttonlist[i])
-                if not self.extraeventsvisibility[i]:
-                    self.e10buttonbarLayout.addSpacing(5)
-                row10count += 1
-                if row10count == self.buttonlistmaxlen:
-                    break
+                for j, rowcount in enumerate(rowcounts):
+                    if rowcount < self.buttonlistmaxlen:
+                        buttondialogLayout = self.extrabuttonbars[j].layout()
+                        if buttondialogLayout is not None and isinstance(buttondialogLayout, QHBoxLayout):
+                            buttondialogLayout.addWidget(self.buttonlist[i])
+                            if not self.extraeventsvisibility[i]:
+                                buttondialogLayout.addSpacing(5)
+                            rowcounts[j] += 1
+                            break
 
-        if self.e1buttonbarLayout.count() > 0:
-            self.e1buttondialog.setVisible(True)
-            self.e1buttonbarLayout.insertStretch(0)
-            self.e1buttonbarLayout.insertStretch(self.e1buttonbarLayout.count())
-        if self.e2buttonbarLayout.count() > 0:
-            self.e2buttondialog.setVisible(True)
-            self.e2buttonbarLayout.insertStretch(0)
-            self.e2buttonbarLayout.insertStretch(self.e2buttonbarLayout.count())
-        if self.e3buttonbarLayout.count() > 0:
-            self.e3buttondialog.setVisible(True)
-            self.e3buttonbarLayout.insertStretch(0)
-            self.e3buttonbarLayout.insertStretch(self.e3buttonbarLayout.count())
-        if self.e4buttonbarLayout.count() > 0:
-            self.e4buttondialog.setVisible(True)
-            self.e4buttonbarLayout.insertStretch(0)
-            self.e4buttonbarLayout.insertStretch(self.e4buttonbarLayout.count())
-        if self.e5buttonbarLayout.count() > 0:
-            self.e5buttondialog.setVisible(True)
-            self.e5buttonbarLayout.insertStretch(0)
-            self.e5buttonbarLayout.insertStretch(self.e5buttonbarLayout.count())
-        if self.e6buttonbarLayout.count() > 0:
-            self.e6buttondialog.setVisible(True)
-            self.e6buttonbarLayout.insertStretch(0)
-            self.e6buttonbarLayout.insertStretch(self.e6buttonbarLayout.count())
-        if self.e7buttonbarLayout.count() > 0:
-            self.e7buttondialog.setVisible(True)
-            self.e7buttonbarLayout.insertStretch(0)
-            self.e7buttonbarLayout.insertStretch(self.e7buttonbarLayout.count())
-        if self.e8buttonbarLayout.count() > 0:
-            self.e8buttondialog.setVisible(True)
-            self.e8buttonbarLayout.insertStretch(0)
-            self.e8buttonbarLayout.insertStretch(self.e8buttonbarLayout.count())
-        if self.e9buttonbarLayout.count() > 0:
-            self.e9buttondialog.setVisible(True)
-            self.e9buttonbarLayout.insertStretch(0)
-            self.e9buttonbarLayout.insertStretch(self.e9buttonbarLayout.count())
-        if self.e10buttonbarLayout.count() > 0:
-            self.e10buttondialog.setVisible(True)
-            self.e10buttonbarLayout.insertStretch(0)
-            self.e10buttonbarLayout.insertStretch(self.e10buttonbarLayout.count())
+        for buttondialog in self.extrabuttonbars:
+            buttondialogLayout = buttondialog.layout()
+            if buttondialogLayout is not None and isinstance(buttondialogLayout, QHBoxLayout) and buttondialogLayout.count() > 0:
+                buttondialog.setVisible(True)
+                buttondialogLayout.insertStretch(0)
+                buttondialogLayout.insertStretch(buttondialogLayout.count())
+
         self.settooltip()
         if self.app.artisanviewerMode:
             self.buttonsAction.setEnabled(False)
         else:
-            self.buttonsAction.setEnabled(bool(len(self.extraeventslabels) > 0))
+            self.buttonsAction.setEnabled(len(self.extraeventslabels) > 0)
         if not self.buttonsAction.isEnabled():
             # hide buttons widget and reset the flag
             self.hideExtraButtons()
@@ -26548,7 +27045,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.eventsliders == len(palette[9]) == len(palette[10]) == len(palette[11]) == len(palette[12]) and
                 self.eventsliders == len(palette[13]) == len(palette[14]) == len(palette[15]) == len(palette[16]) and
                 self.eventsliders == len(palette[17]) == len(palette[18]) == len(palette[19]) == len(palette[20]) and
-                self.eventsliders == len(palette[21]) == len(palette[23]) == len(palette[23]) == len(palette[24]) and
+                self.eventsliders == len(palette[21]) == len(palette[22]) == len(palette[23]) == len(palette[24]) and
                 self.eventsliders == len(palette[26]) == len(palette[27]))
 
     #restores a palette number to current buttons
@@ -26596,6 +27093,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 #
                 self.realignbuttons()
                 self.updateSlidersProperties()
+                self.updateSliderMinMax()
+                self.computeLinespaces() # update quantifier linespaces as ranges might have been changed!
                 self.lastbuttonpressed = -1
                 message = QApplication.translate('Message','Palette #%i restored')%pindex
                 if self.buttonpalette_label != '':
@@ -26792,9 +27291,8 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot(str)
     def loadAlarms(self, filename:str) -> None:
         try:
-            from json import load as json_load
             with open(filename, encoding='utf-8') as infile:
-                alarms = json_load(infile)
+                alarms = json.load(infile)
             self.qmc.alarmflag = alarms['alarmflags']
             self.qmc.alarmguard = alarms['alarmguards']
             self.qmc.alarmnegguard = alarms['alarmnegguards']
@@ -26829,6 +27327,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
     @pyqtSlot()
     @pyqtSlot(bool)
     def analysisfitCurvesLN(self, _:bool = False) -> None:
+        self.dashboard.hide_dashboard()
         self.analysisfitCurves(0)
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -26854,6 +27353,9 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
         self.qmc.redraw(recomputeAllDeltas=True)
 
     def analysisfitCurves(self, exp:int = -1) -> None:
+        # first we need to hide the dashboard if shown
+        self.dashboard.hide_dashboard()
+        #
         curvefit_starttime=0.
         curvefit_endtime=0.
         analysis_starttime=0.
@@ -26963,11 +27465,13 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     self.sendmessage(QApplication.translate('Error Message', 'Analyze: no background profile data available'))
                     self.qmc.backgroundDetails = orig_backgroundDetails
                     self.redrawOnResize = True
+                    progress.cancel()
                     return
                 if not (self.qmc.timeindexB[0] > -1 and self.qmc.timeindexB[6]):
                     self.sendmessage(QApplication.translate('Error Message', 'Analyze: background profile requires CHARGE and DROP events'))
                     self.qmc.backgroundDetails = orig_backgroundDetails
                     self.redrawOnResize = True
+                    progress.cancel()
                     return
 
                 # set curvefit_starttime to match analysis_starttime
@@ -27141,9 +27645,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
 
             # show warning if the analysis starts earlier than curve fit
             if curvefit_starttime > analysis_starttime:
-                string = QApplication.translate('Message','Warning: The start of the analysis interval of interest is earlier than the start of curve fitting.\nCorrect this on the Config>Curves>Analyze tab.')
-                QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                        QApplication.translate('Message','Analysis earlier than Curve fit'),string)
+#                string = QApplication.translate('Message','Warning: The start of the analysis interval of interest is earlier than the start of curve fitting.\nCorrect this on the Config>Curves>Analyze tab.')
+#                QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                        QApplication.translate('Message','Analysis earlier than Curve fit'),string)
+                artisan_warning(self, self,
+                    QApplication.translate('Message','Warning: The start of the analysis interval of interest is earlier than the start of curve fitting.\nCorrect this on the Config>Curves>Analyze tab.'),
+                    QApplication.translate('Message','Analysis earlier than Curve fit'))
 
             #reset the annotation location if the origin is out of the screen
             for dim in self.qmc.analysisresultsloc:
@@ -27271,9 +27778,12 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 error = f'P2: \n-{iv}\n\n[{EQU[1]}]'
 
         if error:
-            string = QApplication.translate('Message','Incompatible variables found in %s')%error # pylint: disable=consider-using-f-string
-            QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                QApplication.translate('Message','Assignment problem'),string)
+#            string = QApplication.translate('Message','Incompatible variables found in %s')%error # pylint: disable=consider-using-f-string
+#            QMessageBox.warning(None, #self, # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                QApplication.translate('Message','Assignment problem'),string)
+            artisan_warning(self, self,
+                QApplication.translate('Message','Incompatible variables found in {}').format(error),
+                QApplication.translate('Message','Assignment problem'))
         else:
             try:
                 equ = EQU[0]
@@ -27289,7 +27799,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         else:
                             toff = 0
                     else:
-                        x_range = list(range(int(self.qmc.startofx),int(self.qmc.endofx))) # ty:ignore[invalid-assignment] # Object of type `list[int]` is not assignable to `list[int | float]`
+                        x_range = [float(x) for x in range(int(self.qmc.startofx),int(self.qmc.endofx))]
                         toff = 0
                     #create y range
                     y_range:list[float] = []
@@ -27382,6 +27892,7 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                     from artisanlib.comparator import roastCompareDlg
                     self.comparator = roastCompareDlg(self,self,foreground,background)
                     self.comparator.addProfiles(filenames)
+                    self.dashboard.hide_dashboard()
                     self.comparator.show()
             self.roastCompareAction.setChecked(bool(self.comparator))
 
@@ -27409,8 +27920,16 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                 self.simulator = None
                 self.qmc.timeclock.setBase(1000)
                 self.sample_loop_running = True # we enable the sampling loop again that might have been stopped during the simulation via a timerLCD click
-                self.buttonONOFF.setStyleSheet(self.pushbuttonstyles['OFF'])
-                self.buttonSTARTSTOP.setStyleSheet(self.pushbuttonstyles['STOP'])
+                self.buttonONOFF.setStyleSheet(push_button_style(bool(self.simulator), 'OFF',
+                    min_height=self.main_button_min_height,
+                    min_width=self.main_button_min_width,
+                    font_size=self.button_font_size,
+                    border_radius=self.button_border_radius))
+                self.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.simulator), 'STOP',
+                    min_height=self.main_button_min_height,
+                    min_width=self.main_button_min_width,
+                    font_size=self.button_font_size,
+                    border_radius=self.button_border_radius))
                 self.qmc.updateDeltaSamples() # to get the delta_spans right
                 self.sendmessage(QApplication.translate('Message','Simulator stopped'))
                 self.updateWindowTitle()
@@ -27440,10 +27959,19 @@ class ApplicationWindow(QMainWindow): # pyrefly:ignore[invalid-inheritance] # py
                         self.qmc.timeclock.setBase(1000*speed)
                         profile = deserialize(filename)
                         self.plusAddPath(profile, filename)
+                        from artisanlib.simulator import Simulator
                         self.simulator = Simulator(self.qmc.mode, profile)
                         self.simulatorpath = filename
-                        self.buttonONOFF.setStyleSheet(self.pushbuttonstyles_simulator['OFF'])
-                        self.buttonSTARTSTOP.setStyleSheet(self.pushbuttonstyles_simulator['STOP'])
+                        self.buttonONOFF.setStyleSheet(push_button_style(bool(self.simulator), 'OFF',
+                            min_height=self.main_button_min_height,
+                            min_width=self.main_button_min_width,
+                            font_size=self.button_font_size,
+                            border_radius=self.button_border_radius))
+                        self.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.simulator), 'STOP',
+                            min_height=self.main_button_min_height,
+                            min_width=self.main_button_min_width,
+                            font_size=self.button_font_size,
+                            border_radius=self.button_border_radius))
                         self.qmc.updateDeltaSamples() # to get the delta_spans right
                         self.sendmessage(QApplication.translate('Message','Simulator started @{}x').format(speed))
                         self.updateWindowTitle()
@@ -27535,15 +28063,16 @@ def excepthook(excType:type, excValue:BaseException, tracebackobj:'TracebackType
 sys.excepthook = excepthook
 
 
+# 2026 update: the cocoa lib loads slow and the issue seems not to occur any longer
 # the following avoids the "No document could be created" dialog and the Console message
 # "The Artisan Profile type doesn't map to any NSDocumentClass." on startup (since pyobjc-core 3.1.1)
-if sys.platform.startswith('darwin'):
-    from Cocoa import NSDocument # type: ignore[import-untyped] # @UnresolvedImport # pylint: disable=import-error,no-name-in-module
-    class Document(NSDocument): # type: ignore[misc,no-any-unimported] # pylint: disable= too-few-public-methods
-#        def windowNibName(self):
-#            return None #"Document"
-        def makeWindowControllers(self) -> None:
-            pass
+#if sys.platform.startswith('darwin'):
+#    from Cocoa import NSDocument # type: ignore[import-untyped, attr-defined, unused-ignore] # @UnresolvedImport # pylint: disable=import-error,no-name-in-module
+#    class Document(NSDocument): # type:ignore[misc,no-any-unimported] # zuban: ignore # pylint: disable= too-few-public-methods
+##        def windowNibName(self):
+##            return None #"Document"
+#        def makeWindowControllers(self) -> None:
+#            pass
 
 def qt_message_handler(mode:QtMsgType, context:'QMessageLogContext', message:str|None) -> None:
     if mode == QtMsgType.QtInfoMsg:
@@ -27574,9 +28103,9 @@ def initialize_locale(my_app:Artisan) -> str:
 #        'qtwebengine' # we do not use any UI
     ]
 
-    # NOTE: on updates, need to update util.py:locale2full_local() as well
     supported_languages:list[str] = [
         'ar',
+        'bg',
         'cs',
         'da',
         'de',
@@ -27612,7 +28141,7 @@ def initialize_locale(my_app:Artisan) -> str:
 
     if locale == '':
         if platform.system() == 'Darwin':
-            from Cocoa import NSUserDefaults # type:ignore[import-not-found,unused-ignore]  # @UnresolvedImport # pylint: disable=import-error,no-name-in-module
+            from Cocoa import NSUserDefaults # type:ignore[import-not-found,attr-defined,unused-ignore,import-untyped]  # @UnresolvedImport # pylint: disable=import-error,no-name-in-module # ty:ignore[missing-module-member]
             defs = NSUserDefaults.standardUserDefaults()
             langs = defs.objectForKey_('AppleLanguages') # pyright:ignore[reportUnknownArgumentType]
             if langs.objectAtIndex_(0)[:7] == 'zh_Hans': # pyright:ignore[reportUnknownArgumentType]
@@ -27624,7 +28153,7 @@ def initialize_locale(my_app:Artisan) -> str:
             else:
                 locale = str(langs.objectAtIndex_(0)[:2]) # pyright:ignore[reportUnknownArgumentType]
         else:
-            lname:str = str(QLocale.system().name())
+            lname:str = QLocale.system().name()
             if lname[:7] == 'zh_Hans':
                 locale = 'zh_CN'
             elif lname[:7] == 'zh_Hant':
@@ -27662,7 +28191,7 @@ def initialize_locale(my_app:Artisan) -> str:
             trans_path_list:list[str] = [qt_trans_path] + trans_paths
             for trans_path in trans_path_list: # start with the default PyQt/Qt translations location
                 if qtTranslator.load(qt_qm_file, trans_path):
-                    _log.info('loading qt translations %s from %s', str(qt_qm_file), str(trans_path))
+                    _log.info('loading qt translations %s from %s', qt_qm_file, trans_path)
                     break
             my_app.installTranslator(qtTranslator)
 
@@ -27700,14 +28229,14 @@ def main() -> None:
     locale_str = initialize_locale(app)
     _log.info('locale: %s',locale_str)
 
-    appWindow = ApplicationWindow(locale=locale_str, WebEngineSupport=QtWebEngineSupport, artisanviewerFirstStart=artisanviewerFirstStart)
+    appWindow = ApplicationWindow(locale=locale_str, artisanviewerFirstStart=artisanviewerFirstStart)
 
     app.setActivationWindow(appWindow,activateOnMessage=False) # set the activation window for the QtSingleApplication
 
 
-    # only here deactivating the app napping seems to have an effect
+    # only here deactivating the app napping seems to have an effect (after GUI has been initialized)
     if sys.platform.startswith('darwin'):
-        import appnope # pyright: ignore # @UnresolvedImport # type: ignore # pylint: disable=import-error,redefined-outer-name
+        import appnope # type:ignore[import-not-found, import-untyped, unused-ignore] # pylint: disable=import-error,redefined-outer-name # pyright:ignore # @UnresolvedImport
         appnope.nope()
 
     if locale_str in {'ar', 'he', 'fa'}:
@@ -27731,7 +28260,7 @@ def main() -> None:
     _log.info('loaded %s settings in %.2fs', len(QSettings().allKeys()), libtime.process_time() - start_time)
 #    _log.debug("PRINT mpl.get_cachedir(): %s",mpl.get_cachedir())
 
-    appWindow.set_ui_mode(appWindow.ui_mode)
+    appWindow.set_ui_mode(appWindow.ui_mode, False)
 
     # inform the user the debug logging is on
     if debugLogLevelActive():
@@ -27741,7 +28270,7 @@ def main() -> None:
 
     try:
         if sys.argv and len(sys.argv) > 1:
-            argv_file = str(sys.argv[1])
+            argv_file = sys.argv[1]
 
             if platform.system() in {'Windows', 'Linux'}:
                 # send argv_file to running instance and exit this one
@@ -27795,7 +28324,7 @@ def main() -> None:
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
             else:  #ensure background image aspect ratio is calculated and default weight from last_batchsize is set
-                appWindow.qmc.reset(redraw=False, soundOn=False)
+                appWindow.qmc.reset(redraw=False, soundOn=False, showDashboard=True)
             if appWindow.lastLoadedBackground and appWindow.lastLoadedBackground != '' and not appWindow.curFile:
                 try:
                     appWindow.loadbackground(appWindow.lastLoadedBackground)
@@ -27856,6 +28385,17 @@ def main() -> None:
         # ret = app.exec()
         # app = None
         # sys.exit()
+
+    if RESTART_ON_QUIT and appFrozen():
+        executable = sys.executable
+        arguments = sys.argv
+        env = os.environ.copy()
+        env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+        try:
+            os.execve(executable, arguments, env)
+        except Exception as e:
+            print(f"Failed to restart: {e}")
+            sys.exit(1)
 
 # the following seems to create issue on Mac and Windows builds on exit
 #    del aw

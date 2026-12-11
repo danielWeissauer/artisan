@@ -1,12 +1,32 @@
 #
 # ABOUT
-# Cropster XLS Roast Profile importer for Artisan
+# Cropster XLS Roast Profile importer for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
 
 import time as libtime
 import xlrd
 import logging
 from collections.abc import Callable
-from typing import Final
+from typing import Final, cast, Any
 
 from PyQt6.QtCore import QDateTime, Qt
 
@@ -103,7 +123,7 @@ def extractProfileCropsterXLS(file:str,
 
     # list of Artisan tags for strings associated to tuple of (fixed) column nr (or Null) and list of tag translations
     string_tag_labels_trans:list[tuple[str,int|None,list[str]]] = [
-        ('beans', 1, [
+        ('title', 1, [
             'Lot name',                 # EN
             'Chargenname',              # DE
             'Nombre del lote',          # ES
@@ -116,17 +136,30 @@ def extractProfileCropsterXLS(file:str,
             '\u6279\u6b21\u540d\u79f0', # CN Simplified
             '\u6279\u6b21\u540d\u7a31', # CN Traditional
             ]),
-        ('title', 2, [
-            'Profile',         # EN
-            'Profil',          # DE, FR
-            'Perfil',          # ES, pT
-            'Profilo',         # IT
-            '\u041f\u0440\u043e\u0444\u0438\u043b\u044c', # RU
-            '\ud504\ub85c\ud30c\uc77c',                   # KO
-            '\u30d7\u30ed\u30d5\u30a1\u30a4\u30eb',       # JP
-            '\u66f2\u7ebf\u6863\u6848',                   # CN Simplified
-            '\u66f2\u7dda\u6a94\u6848',                   # CN Traditional
+        ('beans', 1, [
+            'Green lots',               # EN
+            'Rohkaffeechargen',         # DE
+            'Lotes de café verde',      # ES
+            'Lots de café vert',        # FR
+            'Lotti di verde',           # IT
+            'Lotes verdes',             # PT
+            '\u041b\u043e\u0442\u044b\u0020\u0437\u0435\u043b\u0435\u043d\u043e\u0433\u043e\u0020\u043a\u043e\u0444\u0435', # RU
+            '\uc0dd\ub450\u0020\u004c\u006f\u0074', # KO
+            '\u751f\u8c46\u30ed\u30c3\u30c8', # JP
+            '\u751f\u8c46\u6279\u6b21', # CN Simplified
+            '\u751f\u8c46\u6279\u6b21', # CN Traditional
             ]),
+#        ('template', 2, [
+#            'Profile',         # EN
+#            'Profil',          # DE, FR
+#            'Perfil',          # ES, pT
+#            'Profilo',         # IT
+#            '\u041f\u0440\u043e\u0444\u0438\u043b\u044c', # RU
+#            '\ud504\ub85c\ud30c\uc77c',                   # KO
+#            '\u30d7\u30ed\u30d5\u30a1\u30a4\u30eb',       # JP
+#            '\u66f2\u7ebf\u6863\u6848',                   # CN Simplified
+#            '\u66f2\u7dda\u6a94\u6848',                   # CN Traditional
+#            ]),
         ('roastertype', 3,[
             'Machine',            # EN, FR
             'Maschine',           # DE
@@ -535,6 +568,7 @@ def extractProfileCropsterXLS(file:str,
 
     curve_gas_control_trans:list[str] = [
         'Curve - Gas control', # EN
+        'Curve - gasControl', # EN alt
         'Kurve - Gas-Kontrolle', # DE
         'Curva - Control del gas', # ES
         'Curva  Control del gas', # ES new
@@ -549,6 +583,7 @@ def extractProfileCropsterXLS(file:str,
     ]
     curve_drum_speed_trans:list[str] = [
         'Curve - Drum speed', # EN
+        'Curve - drumSpeed', # EN alt
         'Kurve - Trommelgeschw.', # DE
         'Curva - Velocidad del tambor', # ES
         'Curva  Velocidad del tambor', # ES new
@@ -606,6 +641,7 @@ def extractProfileCropsterXLS(file:str,
 #    ]
     curve_drum_pressure_trans:list[str] = [
         'Curve - Drum pressure', # EN
+        'Curve - drumPressure', # EN alt
         'Kurve - Trommeldruck', # DE
         'Curva - Presi\u00f3n del tambor', # ES
         'Curva  Presi\u00f3n del tambor', # ES new
@@ -620,6 +656,8 @@ def extractProfileCropsterXLS(file:str,
     ]
     curve_airflow_control_trans:list[str] = [
         'Curve - Airflow control', # EN
+        'Curve - airflowControl', # EN alt
+        'Curve - airFlowControl', # EN alt2
         'Kurve - Airflow-Steuerung', # DE
         'Curva - Regulaci\u00f3n del caudal de aire', # ES
         'Curva  Regulaci\u00f3n del caudal de', # ES new
@@ -638,47 +676,103 @@ def extractProfileCropsterXLS(file:str,
     ]
     curve_fan_speed_trans:list[str] = [
         'Curve - fanSpeed', # EN
+        'Curve - Fan speed', # EN alt
         'Kurve - fanSpeed', # DE
+        'Kurve - Fan speed', # DE alt
         'Curva - Velocidad del ventilador', # ES
         'Curva  Velocidad del ventilador', # ES new
         'Courbe fanSpeed', # FR
-        'Curva - fanSpeed', # IT, ES
-        'Curva - fanSpeed', # PT
+        'Courbe Fan speed', # FR alt
+        'Curva - fanSpeed', # IT, ES, PT
+        'Curva - Fan speed', # IT, ES, PT alt
         '\u041a\u0440\u0438\u0432\u0430\u044f - fanSpeed', # RU
+        '\u041a\u0440\u0438\u0432\u0430\u044f - Fan speed', # RU alt
         '\ucee4\ube0c - fanSpeed', # KO
+        '\ucee4\ube0c - Fan speed', # KO alt
         '\u30ab\u30fc\u30d6 - fanSpeed', # JP
+        '\u30ab\u30fc\u30d6 - Fan speed', # JP alt
         '\u66f2\u7ebf - fanSpeed', # CN Simplified
+        '\u66f2\u7ebf - Fan speed', # CN Simplified alt
         '\u66f2\u7dda - fanSpeed', # CN Traditional
+        '\u66f2\u7dda - Fan speed', # CN Traditional alt
     ]
 
     # Drum speed control
     curve_drum_speed_control_trans:list[str] = [
         'Curve - drumSpeedControl', # EN
+        'Curve - Drum speed control', # EN alt
         'Kurve - drumSpeedControl', # DE
+        'Kurve - Drum speed control', # DE alt
         'Curva  drumSpeedControl', # ES
+        'Curva  Drum speed control', # ES alt
         'Courbe drumSpeedControl', # FR
+        'Courbe Drum speed control', # FR alt
         'Curva - drumSpeedControl', # IT
+        'Curva - Drum speed control', # IT alt
         'Curva - drumSpeedControl', # PT
+        'Curva - Drum speed control', # PT alt
         '\u041a\u0440\u0438\u0432\u0430\u044f - drumSpeedControl', # RU
+        '\u041a\u0440\u0438\u0432\u0430\u044f - Drum speed control', # RU alt
         '\ucee4\ube0c - drumSpeedControl', # KO
+        '\ucee4\ube0c - Drum speed control', # KO alt
         '\u30ab\u30fc\u30d6 - drumSpeedControl', # JP
+        '\u30ab\u30fc\u30d6 - Drum speed control', # JP alt
         '\u66f2\u7ebf - drumSpeedControl', # CN Simplified
+        '\u66f2\u7ebf - Drum speed control', # CN Simplified alt
         '\u66f2\u7dda - drumSpeedControl', # CN Traditional
+        '\u66f2\u7dda - Drum speed control', # CN Traditional alt
+    ]
+
+    # Drum pressure control
+    curve_drum_pressure_control_trans:list[str] = [
+        'Curve - Drum pressure control', # EN
+        'Curve - drumPressureControl', # EN alt
+        'Kurve - Drum pressure control', # DE
+        'Kurve - drumPressureControl', # DE alt
+        'Curva  Drum pressure control', # ES
+        'Curva  drumPressureControl', # ES alt
+        'Courbe Drum pressure control', # FR
+        'Courbe drumPressureControl', # FR alt
+        'Curva - Drum pressure control', # IT
+        'Curva - drumPressureControl', # IT alt
+        'Curva - Drum pressure control', # PT
+        'Curva - drumPressureControl', # PT alt
+        '\u041a\u0440\u0438\u0432\u0430\u044f - Drum pressure control', # RU
+        '\u041a\u0440\u0438\u0432\u0430\u044f - drumPressureControl', # RU alt
+        '\ucee4\ube0c - Drum pressure control', # KO
+        '\ucee4\ube0c - drumPressureControl', # KO alt
+        '\u30ab\u30fc\u30d6 - Drum pressure control', # JP
+        '\u30ab\u30fc\u30d6 - drumPressureControl', # JP alt
+        '\u66f2\u7ebf - Drum pressure control', # CN Simplified
+        '\u66f2\u7ebf - drumPressureControl', # CN Simplified alt
+        '\u66f2\u7dda - Drum pressure control', # CN Traditional
+        '\u66f2\u7dda - drumPressureControl', # CN Traditional alt
     ]
 
     # Set temperature
     curve_set_temperature_control_trans:list[str] = [
         'Curve - setTemperatureControl', # EN
+        'Curve - Set temperature control', # EN alt
         'Kurve - setTemperatureControl', # DE
+        'Kurve - Set temperature control', # DE alt
         'Curva  setTemperatureControl', # ES
+        'Curva  Set temperature control', # ES alt
         'Courbe setTemperatureControl', # FR
+        'Courbe Set temperature control', # FR alt
         'Curva - setTemperatureControl', # IT
+        'Curva - Set temperature control', # IT at
         'Curva - setTemperatureControl', # PT
+        'Curva - Set temperature control', # PT alt
         '\u041a\u0440\u0438\u0432\u0430\u044f - setTemperatureControl', # RU
+        '\u041a\u0440\u0438\u0432\u0430\u044f - Set temperature control', # RU alt
         '\ucee4\ube0c - setTemperatureControl', # KO
+        '\ucee4\ube0c - Set temperature control', # KO alt
         '\u30ab\u30fc\u30d6 - setTemperatureControl', # JP
+        '\u30ab\u30fc\u30d6 - Set temperature control', # JP alt
         '\u66f2\u7ebf - setTemperatureControl', # CN Simplified
+        '\u66f2\u7ebf - Set temperature control', # CN Simplified alt
         '\u66f2\u7dda - setTemperatureControl', # CN Traditional
+        '\u66f2\u7dda - Set temperature control', # CN Traditional alt
     ]
 
     curve_custom_trans:list[str] = [
@@ -737,6 +831,7 @@ def extractProfileCropsterXLS(file:str,
         curve_airflow_control_trans + \
         curve_fan_speed_trans + \
         curve_drum_speed_control_trans + \
+        curve_drum_pressure_control_trans + \
         curve_custom_trans
         #curve_gas_comments_trans
 
@@ -775,7 +870,7 @@ def extractProfileCropsterXLS(file:str,
     general_sh = book.sheet_by_index(0)
     if general_sh.nrows >= 1:
         row1 = general_sh.row(1)
-        general_data = dict(zip([x.value for x in general_sh.row(0)], row1, strict=True)) # ty:ignore
+        general_data:dict[str, Any] = dict(zip([cast(str, x.value) for x in general_sh.row(0)], row1, strict=True))
 
         res['samplinginterval'] = 1.0
 
@@ -789,7 +884,7 @@ def extractProfileCropsterXLS(file:str,
                     break
             # 2. take the first value of row1
             if id_tag_value is None and len(row1)>0:
-                id_tag_value = str(row1[0].value)
+                id_tag_value = str(row1[0].value) # pyright:ignore[reportUnknownArgumentType]
             if id_tag_value is not None:
                 batch_prefix = id_tag_value.rstrip('0123456789')
                 batch_number = int(id_tag_value[len(batch_prefix):])
@@ -810,7 +905,7 @@ def extractProfileCropsterXLS(file:str,
                 if value is None and len(row1)>ipos:
                     value = row1[ipos].value
                 if value is not None:
-                    res[itag] = float(value) # type: ignore[literal-required] # mypy cannot check generic labels accessing the res of type TypedDict
+                    res[itag] = float(value) # type: ignore[literal-required, misc, unused-ignore] # mypy cannot check generic labels accessing the res of type TypedDict
             except Exception: # pylint: disable=broad-except
                 pass
 
@@ -826,7 +921,7 @@ def extractProfileCropsterXLS(file:str,
                 if value is None and pos is not None and len(row1)>pos:
                     value = row1[pos].value
                 if value is not None:
-                    res[tag] = encodeLocalStrict(value) # type: ignore[literal-required] # mypy cannot check generic labels accessing the res of type TypedDict
+                    res[tag] = encodeLocalStrict(value) # type: ignore[literal-required, misc, unused-ignore] # mypy cannot check generic labels accessing the res of type TypedDict
             except Exception: # pylint: disable=broad-except
                 pass
 
@@ -840,7 +935,7 @@ def extractProfileCropsterXLS(file:str,
                     break
             # 2. take the first value of row1
             if date_tag_value is None:
-                date_tag_value = float(row1[7].value)
+                date_tag_value = float(row1[7].value) # pyright:ignore[reportUnknownArgumentType]
             date_tuple = xlrd.xldate_as_tuple(date_tag_value, book.datemode)
             date = QDateTime(*date_tuple)
             if date.isValid():
@@ -853,7 +948,7 @@ def extractProfileCropsterXLS(file:str,
                 roasttime:str|None = encodeLocal(date.time().toString())
                 if roasttime is not None:
                     res['roasttime'] = roasttime
-                res['roastepoch'] = int(date.toSecsSinceEpoch())
+                res['roastepoch'] = date.toSecsSinceEpoch()
                 res['roasttzoffset'] = libtime.timezone
         except Exception: # pylint: disable=broad-except
             pass
@@ -986,12 +1081,12 @@ def extractProfileCropsterXLS(file:str,
                     time = BT_sh.col(0)
                     temp = BT_sh.col(1)
                     if len(time) > 0 and len(temp) > 0 and len(time) == len(temp):
-                        if 'FAHRENHEIT' in str(temp[0].value):
+                        if 'FAHRENHEIT' in str(temp[0].value):  # pyright:ignore[reportUnknownArgumentType]
                             res['mode'] = 'F'
                         else:
                             res['mode'] = 'C'
-                        res['timex'] = [float(t.value) for t in time[1:]]
-                        res['temp2'] = [float(t.value) for t in temp[1:]]
+                        res['timex'] = [float(t.value) for t in time[1:]] # pyright:ignore[reportUnknownArgumentType]
+                        res['temp2'] = [float(t.value) if float(t.value)>-1 else -float(t.value) for t in temp[1:]] # pyright:ignore[reportUnknownArgumentType]
                         res['temp1'] = [-1.0]*len(res['timex'])
                         charge_idx = 0
                         try:
@@ -1014,15 +1109,25 @@ def extractProfileCropsterXLS(file:str,
                         time = ET_sh.col(0)
                         temp = ET_sh.col(1)
                         if len(time) > 0 and len(temp) > 0 and len(time) == len(temp):
-                            if 'FAHRENHEIT' in str(temp[0].value):
+                            if 'FAHRENHEIT' in str(temp[0].value): # pyright:ignore[reportUnknownArgumentType]
                                 res['mode'] = 'F'
                             else:
                                 res['mode'] = 'C'
-                            res['temp1'] = [float(t.value) for t in temp[1:]]
+                            # we invert negative readings (might stem from wrongly connected TCs)
+                            res['temp1'] = [float(t.value) if float(t.value)>-1 else -float(t.value) for t in temp[1:]] # pyright:ignore[reportUnknownArgumentType]
+                            timex_ET = [float(t.value) for t in time[1:]] # pyright:ignore[reportUnknownArgumentType]
+                            if 'timex' not in res or len(timex_ET) > len(res['timex']):
+                                # we take the longer ET timeline
+                                res['timex'] = timex_ET
+                            # ensure that timex and temp1 lists are equal length
                             if len(res['timex']) != len(res['temp1']):
-                                res['timex'] = [float(t.value) for t in time[1:]]
-                            if 'temp2' not in res or len(res['temp2']) != len(res['timex']):
+                                res['temp1'] = res['temp1'][:len(res['timex'])] + [-1]*(max(0,len(res['timex'])-len(res['temp1'])))
+                            # ensure that timex and temp2 lists are equal length
+                            if 'temp2' not in res:
                                 res['temp2'] = [-1.0]*len(res['timex'])
+                            if len(res['timex']) != len(res['temp2']):
+                                res['temp2'] = res['temp2'][:len(res['timex'])] + [-1]*(max(0,len(res['timex'])-len(res['temp2'])))
+
                             charge_idx = 0
                             try:
                                 charge_idx = res['timex'].index(0)
@@ -1035,8 +1140,6 @@ def extractProfileCropsterXLS(file:str,
     except Exception: # pylint: disable=broad-except
         pass
 
-#    ordered_sheet_names:Sequence[str|None]
-
     ordered_sheet_names:list[str] = sheet_names
 
     # sheet names to indexes in the original table order (note the ordered_sheet_names now are in a different order!)
@@ -1044,102 +1147,11 @@ def extractProfileCropsterXLS(file:str,
 
     # extra temperature curves (only if ET or BT and its corresponding timex was already parsed successfully)
     if len(res['timex']) > 0:
-        channel = 1 # toggle between channel 1 and 2 to be filled with extra temperature curve data
-        for sno in ordered_sheet_names:
-            snn:str = sno.strip()
-            if snn in extra_temp_curve_trans:
-                temp_curve = True
-            elif snn in extra_nontemp_curve_trans:
-                temp_curve = False
-            else:
-                continue
-            try:
-                if 'extradevices' not in res:
-                    res['extradevices'] = []
-                if 'extraname1' not in res:
-                    res['extraname1'] = []
-                if 'extraname2' not in res:
-                    res['extraname2'] = []
-                if 'extratimex' not in res:
-                    res['extratimex'] = []
-                if 'extratemp1' not in res:
-                    res['extratemp1'] = []
-                if 'extratemp2' not in res:
-                    res['extratemp2'] = []
-                if 'extramathexpression1' not in res:
-                    res['extramathexpression1'] = []
-                if 'extramathexpression2' not in res:
-                    res['extramathexpression2'] = []
-                if 'extraNoneTempHint1' not in res:
-                    res['extraNoneTempHint1'] = []
-                if 'extraNoneTempHint2' not in res:
-                    res['extraNoneTempHint2'] = []
-
-                CT_idx = sheet_idx[snn]
-                CT_sh = book.sheet_by_index(CT_idx)
-                if CT_sh.ncols >= 1:
-                    time = CT_sh.col(0)
-                    temp = CT_sh.col(1)
-                    if len(time) > 0 and len(temp) > 0 and len(time) == len(temp):
-                        extra_curve_name = snn
-                        # we split of the "Curve -" prefix
-                        for px in curve_prefixa:
-                            if extra_curve_name.startswith(px):
-                                sp = extra_curve_name.split(px)
-                                extra_curve_name = sp[1] if len(sp) > 1 else sp[0]
-                                extra_curve_name = extra_curve_name.strip()
-                                break
-
-                        # we split of also the "temp." postfix
-                        for px in curve_postfixa:
-                            if extra_curve_name.endswith(px):
-                                extra_curve_name = extra_curve_name.split(px)[0].strip()
-                                break
-                        if channel == 1:
-                            channel = 2
-                            if temp_curve:
-                                # apply temp conversion
-                                res['extraNoneTempHint1'].append(False)
-                            else:
-                                # no temp conversion
-                                res['extraNoneTempHint1'].append(True)
-                            res['extradevices'].append(25) # Virtual Device
-
-                            name1:str = 'extra1'
-                            name1 = encodeLocalStrict(extra_curve_name)
-                            res['extraname1'].append(name1)
-
-                            res['extratimex'].append([float(t.value) for t in time[1:]])
-                            res['extratemp1'].append([float(t.value) for t in temp[1:]])
-                            res['extramathexpression1'].append('')
-                        elif (len(time) -1) == len(res['extratimex'][-1]): # only if time lengths is same as of channel 1
-                            channel = 1
-                            if temp_curve:
-                                # apply temp conversion
-                                res['extraNoneTempHint2'].append(False)
-                            else:
-                                # no temp conversion
-                                res['extraNoneTempHint2'].append(True)
-
-                            name2:str = 'extra2'
-                            name2 = encodeLocalStrict(extra_curve_name)
-                            res['extraname2'].append(name2)
-
-                            res['extratemp2'].append([float(t.value) for t in temp[1:]])
-                            res['extramathexpression2'].append('')
-            except Exception: # pylint: disable=broad-except
-                pass
 
 
-        if 'extratemp1' in res and 'extratemp2' in res and 'extraNoneTempHint2' in res and 'extramathexpression2' in res and 'extraname1' in res and 'extraname2' in res and len(res['extraname1']) != len(res['extraname2']):
-
-            res['extraname2'].append('Extra 2')
-
-            res['extratemp2'].append([-1.0]*len(res['extratemp1'][-1]))
-            res['extraNoneTempHint2'].append(True)
-            res['extramathexpression2'].append('')
 
         # add events
+        control_curve_events:set[int] = set() # set of control curve sheet idx from which events have been extracted
         try:
             COMMENTS_idx = 1
             try:
@@ -1147,20 +1159,23 @@ def extractProfileCropsterXLS(file:str,
             except Exception: # pylint: disable=broad-except
                 pass
             COMMENTS_sh = book.sheet_by_index(COMMENTS_idx)
-            gas_event = False # set to True if a Gas event exists
-            airflow_event = False # set to True if an Airflow event exists
+            gas_event:bool = False # set to True if a Gas event have been extracted
+            airflow_event:bool = False # set to True if an Airflow event have been extracted
             specialevents:list[int] = []
             specialeventstype:list[int] = []
             specialeventsvalue:list[float] = []
             specialeventsStrings:list[str] = []
+            # import custom events from COMMENTS section (if any)
             if COMMENTS_sh.ncols >= 4:
                 for r in range(COMMENTS_sh.nrows):
                     if r>0:
                         try:
-                            time_epoc = float(COMMENTS_sh.cell(r, 0).value)
-                            comment_type = str(COMMENTS_sh.cell(r, 2).value).strip()
+#                            time_epoc = float(COMMENTS_sh.cell(r, 0).value) # pyright:ignore[reportUnknownArgumentType]
+                            time_epoc = float(COMMENTS_sh.cell_value(r, 0)) # pyright:ignore[reportUnknownArgumentType]
+                            comment_type = str(COMMENTS_sh.cell(r, 2).value).strip() # pyright:ignore[reportUnknownArgumentType]
                             if comment_type not in turning_point_trans: # TP is ignored as it is automatically assigned
-                                comment_value = COMMENTS_sh.cell(r, 3).value
+#                                comment_value = COMMENTS_sh.cell(r, 3).value # pyright:ignore[reportUnknownArgumentType]
+                                comment_value = COMMENTS_sh.cell_value(r, 3) # pyright:ignore[reportUnknownArgumentType]
                                 c = takeClosest(time_epoc,res['timex'])
                                 timex_idx = res['timex'].index(c)
                                 if comment_type in color_change_trans:
@@ -1191,7 +1206,7 @@ def extractProfileCropsterXLS(file:str,
                                         specialeventstype.append(4)
                                     try:
                                         v = float(comment_value)
-                                        specialeventsvalue.append(eventsExternal2InternalValue(int(round(v))))
+                                        specialeventsvalue.append(eventsExternal2InternalValue(round(v)))
                                     except Exception: # pylint: disable=broad-except
                                         specialeventsvalue.append(0)
                                     if not ae and not ge and comment_type not in comment_trans:
@@ -1206,25 +1221,173 @@ def extractProfileCropsterXLS(file:str,
                                         specialeventsStrings.append(event_value_str)
                         except Exception: # pylint: disable=broad-except
                             pass
+            # import custom events from control curves (if any)
+            # associates control curve name tags to Artisan event types
+            control_curves:list[tuple[list[str], int]] = [
+                (curve_airflow_control_trans, 0),
+                (curve_drum_speed_control_trans, 1),
+                (curve_drum_pressure_control_trans, 2),
+                (curve_gas_control_trans, 3),
+            ]
+            for control_curve_tags, event_type in control_curves:
+                event_value:int|None = None # holds last processed curve event value
+                for sno in ordered_sheet_names:
+                    snn:str = sno.strip()
+                    if snn in control_curve_tags:
+                        CT_idx = sheet_idx[snn]
+                        CT_sh = book.sheet_by_index(CT_idx)
+                        if CT_sh.ncols >= 1:
+                            for timex, control_curve in zip(CT_sh.col(0), CT_sh.col(1), strict=False):
+                                try:
+                                    time_epoc = float(timex.value) # pyright:ignore[reportUnknownArgumentType]
+                                    c = takeClosest(time_epoc,res['timex'])
+                                    timex_idx = res['timex'].index(c)
+                                    value = round(float(control_curve.value)) # pyright:ignore[reportUnknownArgumentType]
+                                    if event_value is None or event_value != value:
+                                        # value changed
+                                        event_value = value
+                                        control_curve_events.add(CT_idx)
+                                        specialeventsvalue.append(eventsExternal2InternalValue(value))
+                                        specialevents.append(timex_idx)
+                                        specialeventstype.append(event_type)
+                                        specialeventsStrings.append(f"{value}")
+                                except Exception: # pylint: disable=broad-except
+                                    # first row contains title and will thus fail to convert
+                                    pass
+
+            # generate the special event data
             if len(specialevents) > 0:
                 res['specialevents'] = specialevents
                 res['specialeventstype'] = specialeventstype
                 res['specialeventsvalue'] = specialeventsvalue
                 res['specialeventsStrings'] = specialeventsStrings
-                if gas_event or airflow_event:
+                if gas_event or airflow_event or not bool(control_curve_events):
                     # first set etypes to defaults
-                    res['etypes'] = etypesdefault
+                    res['etypes'] = [encodeLocalStrict(etype) for etype in etypesdefault]
         except Exception as e: # pylint: disable=broad-except
             _log.error(e)
+
+        channel = 1 # toggle between channel 1 and 2 to be filled with extra temperature curve data
+        for sno in ordered_sheet_names:
+            snn = sno.strip()
+            if snn in extra_temp_curve_trans:
+                temp_curve = True
+            elif snn in extra_nontemp_curve_trans:
+                temp_curve = False
+            else:
+                continue
+            try:
+                if 'extradevices' not in res:
+                    res['extradevices'] = []
+                if 'extraname1' not in res:
+                    res['extraname1'] = []
+                if 'extraname2' not in res:
+                    res['extraname2'] = []
+                if 'extratimex' not in res:
+                    res['extratimex'] = []
+                if 'extratemp1' not in res:
+                    res['extratemp1'] = []
+                if 'extratemp2' not in res:
+                    res['extratemp2'] = []
+                if 'extraCurveVisibility1' not in res:
+                    res['extraCurveVisibility1'] = []
+                if 'extraCurveVisibility2' not in res:
+                    res['extraCurveVisibility2'] = []
+                if 'extramathexpression1' not in res:
+                    res['extramathexpression1'] = []
+                if 'extramathexpression2' not in res:
+                    res['extramathexpression2'] = []
+                if 'extraCurveVisibility1' not in res:
+                    res['extraCurveVisibility1'] = []
+                if 'extraCurveVisibility2' not in res:
+                    res['extraCurveVisibility2'] = []
+                if 'extraNoneTempHint1' not in res:
+                    res['extraNoneTempHint1'] = []
+                if 'extraNoneTempHint2' not in res:
+                    res['extraNoneTempHint2'] = []
+
+                CT_idx = sheet_idx[snn]
+                CT_sh = book.sheet_by_index(CT_idx)
+                if CT_sh.ncols >= 1:
+                    time = CT_sh.col(0)
+                    temp = CT_sh.col(1)
+                    if len(time) > 0 and len(temp) > 0 and len(time) == len(temp):
+                        extra_curve_name = snn
+                        # we split of the "Curve -" prefix
+                        for px in curve_prefixa:
+                            if extra_curve_name.startswith(px):
+                                sp = extra_curve_name.split(px)
+                                extra_curve_name = sp[1] if len(sp) > 1 else sp[0]
+                                extra_curve_name = extra_curve_name.strip()
+                                break
+
+                        # we split of also the "temp." postfix
+                        for px in curve_postfixa:
+                            if extra_curve_name.endswith(px):
+                                extra_curve_name = extra_curve_name.split(px)[0].strip()
+                                break
+
+                        # hide the curve if it was used to extract custom events from
+                        curve_visible:bool = CT_idx not in control_curve_events
+
+                        if channel == 1:
+                            channel = 2
+                            if temp_curve:
+                                # apply temp conversion
+                                res['extraNoneTempHint1'].append(False)
+                            else:
+                                # no temp conversion
+                                res['extraNoneTempHint1'].append(True)
+                            res['extradevices'].append(25) # Virtual Device
+
+                            name1:str = 'extra1'
+                            name1 = encodeLocalStrict(extra_curve_name)
+                            res['extraname1'].append(name1)
+
+                            res['extratimex'].append([float(t.value) for t in time[1:]]) # pyright:ignore[reportUnknownArgumentType]
+                            res['extratemp1'].append([float(t.value) for t in temp[1:]]) # pyright:ignore[reportUnknownArgumentType]
+                            res['extramathexpression1'].append('')
+                            res['extraCurveVisibility1'].append(curve_visible)
+                        elif (len(time) -1) == len(res['extratimex'][-1]): # only if time lengths is same as of channel 1
+                            channel = 1
+                            if temp_curve:
+                                # apply temp conversion
+                                res['extraNoneTempHint2'].append(False)
+                            else:
+                                # no temp conversion
+                                res['extraNoneTempHint2'].append(True)
+
+                            name2:str = 'extra2'
+                            name2 = encodeLocalStrict(extra_curve_name)
+                            res['extraname2'].append(name2)
+
+                            res['extratemp2'].append([float(t.value) for t in temp[1:]]) # pyright:ignore[reportUnknownArgumentType]
+                            res['extramathexpression2'].append('')
+                            res['extraCurveVisibility2'].append(curve_visible)
+            except Exception: # pylint: disable=broad-except
+                pass
+
+
+        # add another Extra2 data set if needed
+        if ('extratemp1' in res and 'extratemp2' in res and 'extraNoneTempHint2' in res and 'extramathexpression2' in res and 'extraCurveVisibility2' in res
+                and 'extraname1' in res and 'extraname2' in res and len(res['extraname1']) != len(res['extraname2'])):
+
+            res['extraname2'].append('Extra 2')
+
+            res['extratemp2'].append([-1.0]*len(res['extratemp1'][-1]))
+            res['extraNoneTempHint2'].append(True)
+            res['extramathexpression2'].append('')
+            res['extraCurveVisibility2'].append(False)
+
 
     # extra device data can be shorter, make them all equal in length to main device
     if 'timex' in res and 'extradevices' in res and 'samplinginterval' in res:
         main_data_len = len(res['timex'])
-        sampling_interval = int(round(res['samplinginterval']))
+        sampling_interval = round(res['samplinginterval'])
         for i,_ in enumerate(res['extradevices']):
             if 'extratimex' in res and len(res['extratimex'])>i:
-                missing_timex = [float(tx) for tx in range(int(round(res['extratimex'][i][-1]))+sampling_interval,
-                        int(round(res['extratimex'][i][-1])) + (main_data_len - len(res['extratimex'][i]))+sampling_interval,
+                missing_timex = [float(tx) for tx in range(round(res['extratimex'][i][-1])+sampling_interval,
+                        round(res['extratimex'][i][-1]) + (main_data_len - len(res['extratimex'][i]))+sampling_interval,
                         sampling_interval)]
                 res['extratimex'][i].extend(missing_timex)
                 res['extratimex'][i] = res['extratimex'][i][:main_data_len] # ensure that the list is not too long

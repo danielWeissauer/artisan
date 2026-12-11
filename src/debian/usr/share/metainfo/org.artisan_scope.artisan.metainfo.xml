@@ -2,11 +2,11 @@
 <component type="desktop-application">
   <id>org.artisan_scope.artisan</id>
 
-  <name>Artisan</name>
+  <name>artisan scope</name>
   <summary>Visual scope for coffee roasters</summary>
 
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-only</project_license>
+  <project_license>AGPL-3.0-or-later</project_license>
 
   <supports>
     <control>pointing</control>
@@ -15,45 +15,56 @@
   </supports>
 
   <description>
-    <p>Artisan is an open-source software that helps coffee roasters record, analyze, and control roast profiles. This software can automate the creation of roasting metrics to help make decisions that influence the final coffee flavor.</p>
+    <p>artisan scope is open-source software that helps coffee roasters record, analyze, and control roast profiles. It automates tedious roasting tasks and streamlines processes, enabling roasters to consistently produce exceptional-tasting coffee. With support for over 200 brands of roasting machines, including the capability to control roaster functions, Scope stands out as the most versatile software available to roasters – and it's completely free!</p>
 
-    <p>Notable features</p>
+    <p>**Notable features**</p>
     <ul>
-      <li>we believe in Open-Source, check out our code and contribute</li>
-      <li>seamless integration into the artisan.plus inventory management service</li>
-      <li>extensive machine and device support including control</li>
-      <li>unlimited number of curves</li>
-      <li>rate-of-rise (RoR), area-under-the-curve (AUC), development-time-ratio (DTR) calculations and projection lines</li>
-      <li>statistics, roast profile evaluation, Profile Analyzerg, Roast Comparatorg, Profile Transposerg and Roast Simulatorg</li>
-      <li>roast-, production- and ranking reportsg</li>
-      <li>automated reproduction of roasts via alarm programs, replay of eventsg or PID controlg</li>
-      <li>batch counterg</li>
-      <li>profile designerg, cupping editor, spider- and wheel graph</li>
-      <li>user defined buttons and slidersg with programmable actions</li>
-      <li>many import and export formats like Aillio Roastime, Cropster XLS, Giesen CSV, IKAWA CSV, Probat Pilot, RoastLogger, RoastLog, RoastPath,..</li>
+      <li>Fully open-source under AGPLv3</li>
+      <li>Extensive machine and device support, including the ability to control roasters</li>
+      <li>Local-First data management. Your curves live on your machine!</li>
+      <li>Rate-of-rise (RoR), area-under-the-curve (AUC), development-time-ratio (DTR), and projection lines</li>
+      <li>Statistics, Profile Analyzer, Roast Comparator, Profile Transposer, Profile designer, and Roast Simulator</li>
+      <li>Automated reproduction of roasts via replay, alarm programs, or PID control</li>
+      <li>Customizable interface with programmable actions</li>
+      <li>Multiple import and export formats</li>
+      <li>Localized in more than 30 languages</li>
     </ul>
 
-    <p>The Artisan project runs on donations from individuals and companies recognising the value of Artisan for their work or leisure. Consider supporting this project with your donation, or even better, purchase an artisan.plus membership!</p>
+    <p>**More features with the artisan platform**</p>
+
+    <p>Subscribers to our artisan platform unlock access to even more features of artisan scope, including:</p>
+    <ul>
+      <li>Inventory management</li>
+      <li>Roast scheduling with scale integration</li>
+      <li>RoastGuard automated quality control flagging</li>
+      <li>Production reporting</li>
+      <li>Maintenance reminders</li>
+      <li>Multiple users under one organization</li>
+    </ul>
+
+    <p>The artisan project runs on donations from individuals and companies recognizing the value of artisan for the coffee community. Consider supporting this project with a donation or by purchasing an artisan platform membership!</p>
   </description>
 
   <developer id="org.artisan-scope">
-    <name>Artisan developers</name>
+    <name>artisan</name>
   </developer>
 
   <url type="bugtracker">https://github.com/artisan-roaster-scope/artisan/issues</url>
-  <url type="homepage">https://artisan-scope.org/</url>
-  <url type="donation">https://artisan-scope.org/donate/</url>
-  <url type="contact">https://artisan-roasterscope.blogspot.com/p/contact-me.html</url>
-  <url type="faq">https://artisan-scope.org/help/#faq</url>
+  <url type="homepage">https://artisan.tools/</url>
+  <url type="donation">https://artisan.tools/about/#donate</url>
+  <url type="contact">https://artisan.tools/support/contact/</url>
+  <url type="faq">https://docs.artisan.tools/desktop/getting-started/faq</url>
   <url type="vcs-browser">https://github.com/artisan-roaster-scope/artisan</url>
 
   <launchable type="desktop-id">org.artisan_scope.artisan.desktop</launchable>
   <screenshots>
     <screenshot type="default">
-      <image>https://github.com/artisan-roaster-scope/artisan/blob/2c94e7d03f51221771a6f5e10c3a55fd1a26e744/wiki/screenshots/artisan-cover.png?raw=true</image>
+      <image>https://raw.githubusercontent.com/artisan-roaster-scope/artisan/eb5d87d6577625ada2a9524a4efa9a1407e4e18b/wiki/screenshots/artisan-cover-linux.png</image>
+      <caption>artisan in light mode roasting</caption>
     </screenshot>
     <screenshot>
-      <image>https://github.com/artisan-roaster-scope/artisan/blob/2c94e7d03f51221771a6f5e10c3a55fd1a26e744/wiki/screenshots/artisan-cover2.png?raw=true</image>
+      <image>https://github.com/artisan-roaster-scope/artisan/blob/eb5d87d6577625ada2a9524a4efa9a1407e4e18b/wiki/screenshots/artisan-cover-linux-dark.png?raw=true</image>
+      <caption>artisan in dark mode displaying a profile</caption>
     </screenshot>
   </screenshots>
 
@@ -68,23 +79,177 @@
 
   <releases>
 
+    <release version="5.0.0" date="2026-11-05">
+      <url type="details">https://artisan.tools/blog/artisan-v5-0/</url>
+      <description>
+        <p>ADDITIONS</p>
+        <ul>
+          <li>adds dashboard</li>
+          <li>adds support for Dutch Master Roasters</li>
+          <li>adds support for FreshRoast SR900</li>
+          <li>adds improved machine setups for Sivetz original fluid bed roasters</li>
+          <li>adds improved support for Orbiter smart roasters</li>
+          <li>adds autoCHARGE/autoDROP synchronization for IMF machines</li>
+          <li>adds autoCHARGE/DROP and drum speed control to the Schuilenburg PLC machine setup</li>
+          <li>adds device setup for Lebrews online-color sensor RoastSee NEXT</li>
+          <li>adds configuration to use the artisan internal software PID instead of the Kaleido machines internal one</li>
+          <li>adds Aillio CSV import</li>
+          <li>adds MCR RoastPATH .rpath import</li>
+          <li>adds Catppuccin and Chalkboard themes</li>
+          <li>adds UI scaling</li>
+          <li>adds two more MODBUS device channels</li>
+          <li>adds Artisan Commands pidDerivativeFilter, pidDerivativeLimit, pidILF, pidIWP, pidIRoC, pidPositiveTargetMin, pidPositiveTargetMax, pidNegativeTargetMin, pidNegativeTargetMax, zoom, pan, center, clamp, followMode, followModePanning, home, back, forward</li>
+        </ul>
+        <p>CHANGES</p>
+        <ul>
+          <li>tightened license from GPLv3 to AGPLv3 to prevent commercialization as headless engine</li>
+          <li>smaller builds by replacing headless Chromium engine by Rust-based fulgur lib for HTML2PDF conversion (size reduced by ~45%)</li>
+          <li>faster app start (startup time reduced by ~50% on macOS)</li>
+          <li>refreshed UI</li>
+          <li>improved translations</li>
+          <li>automatic restart on switching the language and on Factory Reset</li>
+        </ul>
+        <p>FIXES</p>
+        <ul>
+          <li>fixes faulty hash generation on files created using Save As causing modified file warnings on load (Issue #2205)</li>
+          <li>fixes regression causing canvas color not being applied correctly (Issue #2212)</li>
+          <li>fixes wrong time formatting in Artisan CSV export (Issue #2233)</li>
+          <li>fixes incorrect BT/ET readings on newer Santoker R machines (Discussion #2232 and Discussion #2085)</li>
+          <li>fixes the image export of profiles with very long titles that could result in compressed time axis (Discussion #2231)</li>
+          <li>fixes random crashes of v4.2 on latest macOS versions (26.7.2 and 27.2) caused by issues in the bundled Qt 6.11.0 version (Issue #2245 and Issue #2246)</li>
+        </ul>
+      </description>
+    </release>
+
+    <release version="4.2.0" date="2026-06-30">
+      <url type="details">https://artisan.tools/blog/artisan-v4-2/</url>
+      <description>
+        <p>ADDITIONS</p>
+        <ul>
+          <li>adds support for ROEST sample and production roasters</li>
+          <li>adds support for Orbiter smart roasters</li>
+          <li>adds support for Pratter roasting machines</li>
+          <li>adds support for Probat G/UG 2026 models communicating via WebSockets</li>
+          <li>adds support for Neuhaus Neotec RFB Junior, RFB-S and Neoroast machines</li>
+          <li>adds support for North Roasters</li>
+          <li>adds support for Schuilenburg machines equipped with Unitronics PLC</li>
+          <li>adds MQTT support</li>
+          <li>adds IO Command publish(topic, data) to publish payloads to the connected MQTT broker</li>
+          <li>adds Artisan Command pidSVbuttons(bool) (Issue #2121)</li>
+          <li>adds Excel and Orbiter formats to the autosave "save also" options</li>
+          <li>adds Bulgarian localization (Issue #2175)</li>
+          <li>adds validation of profiles and settings</li>
+          <li>adds PID derivative filter size setting</li>
+          <li>adds option to disable UNDO actions on main event buttons</li>
+          <li>adds ALT/OPTION click on template name to toggle event replay</li>
+          <li>adds notification message if schedule fails to load template</li>
+        </ul>
+        <p>CHANGES</p>
+        <ul>
+          <li>added a popup explaining the reason the Roast Properties dialog is opened on START if plus is connected until beans are specified  (Issue #2133)</li>
+          <li>adds hack to prevent dtr/rts signaling on connecting serial ports</li>
+          <li>preserves weight/volume unit setup on loading/importing profiles</li>
+          <li>enables extra device curve fills on recording</li>
+          <li>timer LCD displays cooling time after DROP</li>
+          <li>enables title click to open Roast Properties also during sampling and recording</li>
+          <li>tooltip on scheduler item displays weight of all blend components in selected weight unit (thanks to HB:Theophilus for reporting)</li>
+          <li>deactivates shortcut key J to toggle event replay to avoid the danger of activating it accidentally</li>
+          <li>connects scale LCDs directly to scale 1 and 2</li>
+        </ul>
+        <p>FIXES</p>
+        <ul>
+          <li>fixes autosave as PDF on regular `Save` on macOS (Issue #2118)</li>
+          <li>fixes regression which led to large automatic x-axis extensions for larger sampling rates (Issue #2142)</li>
+          <li>fixes issue w.r.t. alarm set activations which could cause alarm table to be lost on re-opening the Alarms dialog in some cases (Issue #2144)</li>
+          <li>prevents undo of main events for events triggered from alarm rule actions or custom event button actions (Issue #2157)</li>
+          <li>fixes regression that prevented to set the p-i-d parameters on external MODBUS PIDs (Issue #2159)</li>
+          <li>fixes regression where Iterm of the internal PID did not get reset between roasts (thanks Peter for reporting!)</li>
+          <li>fixes a regression in the software PID calculation of the Dterm (thanks Peter for reporting!)</li>
+          <li>fixes long standing regression which broke the Rubasse importer (Issue #1958)</li>
+          <li>fixes a typo in the Petronciini TT i06 Avantgarde machine setup which prevented the Airflow and DrumSpeed to be rendered correctly</li>
+          <li>improves the endian label in MODBUS dialog (Issue #2174)</li>
+          <li>adds explicit `clear settings` on Factory Reset to prevent issues on migrating from releases before v4 (Issue #2173)</li>
+          <li>improving robustness of profile loading w.r.t. unknown devices</li>
+          <li>enables keypad number keys to update event slider values (thanks Balázs for the hint!)</li>
+        </ul>
+        <p>REMOVALS</p>
+        <ul>
+          <li>removes RoastTime, RoastPath and Probat Pilot import/exports</li>
+        </ul>
+      </description>
+    </release>
+
+    <release version="4.0.2" date="2026-02-07">
+      <url type="details">https://github.com/artisan-roaster-scope/artisan/releases/tag/v4.0.2</url>
+      <description>
+        <p>CHANGES</p>
+        <ul>
+          <li>event replay is OFF by default for all event types</li>
+          <li>reset CM ET/BT device calculation on background profile horizontal re-alignment</li>
+        </ul>
+        <p>FIXES</p>
+        <ul>
+          <li>fixes regression where cut/copy/paste shortcuts are not working in file selector dialogs (Issue #2114)</li>
+          <li>fixes build issues which broke PDF reports on Linux and macOS (Issue #2113)</li>
+          <li>fixes issue with delta axis assignments in extra device setups on loading background profiles</li>
+        </ul>
+      </description>
+    </release>
+
+    <release version="4.0.0" date="2026-01-27">
+      <url type="details">https://github.com/artisan-roaster-scope/artisan/releases/tag/v4.0.0</url>
+      <description>
+        <p>ADDITIONS</p>
+        <ul>
+          <li>adds UI modes (production, standard, expert)</li>
+          <li>adds support for Lebrew RoastSee NEXT real-time Agtron and crack analyzer</li>
+          <li>adds support for Acaia Pyxis Black (2025)</li>
+          <li>adds support for Yoccto Meteo as well as Phidget TMP1000, HUM1000 and PRE1000 configured as extra devices (Issue #1251)</li>
+          <li>adds Kaleido CSV importer (PR #2090 contributed by Terracotta-6)</li>
+          <li>adds possibility to overwrite the event button value on alarm action 'Event Button' by the number given after the button number and the &gt; sign</li>
+          <li>adds relative percent event types (Issue #2086)</li>
+          <li>adds visual clue to curve LCDs indicating hidden curves</li>
+          <li>adds Designer spline fitting (PR #2050) contributed by Thomas)</li>
+          <li>adds 2DOF PID implementation including classical DoE, PoE, DoM, and PoM PID variants, interpolated gain scheduling, bumpless transfer, duty and derivative IIR SOS filter respecting sampling interval, and SV FIR filter for background follow mode</li>
+          <li>adds Artisan Command pidWeights to set 2DOFPID parameters beta and gamma</li>
+          <li>adds calculation of energy data from PID Duty %</li>
+          <li>adds OPTION click on ET/BT or DeltaET/DeltaBT LCDs to hide/show the corresponding background curves</li>
+          <li>adds title click shortcut to open Roast Properties dialog</li>
+          <li>adds deselection of selected event using key ESC</li>
+          <li>adds temporary autozoom gesture (double-click on the graph canvas) to scale the y-axis such that all data is rendered on screen</li>
+          <li>adds legend to cupping spider chart</li>
+        </ul>
+        <p>CHANGES</p>
+        <ul>
+          <li>improved ramping event tracking with lookahead, avoiding non-linearities and bumps</li>
+          <li>removed the term `slave` from the project but for 2 lines (to be removed in later versions) needed to keep compatibility with older settings</li>
+          <li>removes support for Qt5, Python versions before v3.12 as well as previous legacy build infrastructure</li>
+        </ul>
+        <p>FIXES</p>
+        <ul>
+          <li>fixes regression which skipped the second sample (Issue #2091)</li>
+          <li>fixes encoding errors on loading points in designer (Issue #2103)</li>
+        </ul>
+      </description>
+    </release>
+
     <release version="3.4.0" date="2025-10-11">
       <url type="details">https://github.com/artisan-roaster-scope/artisan/releases/tag/v3.4.0</url>
       <description>
         <p>ADDITIONS</p>
         <ul>
           <li>adds tooltip to phases widget in Comparator displaying 2nd and 3rd phase bean temperatures (or RoR if ALT/Option key is pressed) limits (Issue #1906)</li>
-          <li>adds support for Kraffe](https://artisan-scope.org/machines/kraffe/) shop roasters</li>
-          <li>adds support for [Berto Essential and Autonics](https://artisan-scope.org/machines/berto/) models</li>
-          <li>adds support for [Nordic](https://artisan-scope.org/machines/nordic/) PLC models supporting burner, airflow, and drum speed control</li>
-          <li>adds support for [Prisma](https://artisan-scope.org/machines/prisma/) USB and PLC models supporting burner, airflow, and drum speed control</li>
-          <li>adds support for [Cogen roasting machines](https://artisan-scope.org/machines/cogen/) with Siemens PLC (v2)</li>
-          <li>adds support for [Easyster Smart](https://artisan-scope.org/machines/easyster/), legacy [Proaster](https://artisan-scope.org/machines/proaster/) THCR-01A as well as Easyster/Proaster machines with air pressure sensor</li>
-          <li>adds support for [Toper roasting machines](https://artisan-scope.org/machines/toper/) with PLC and touch screen produced after 2025 supporting burner, airflow, and drum speed control</li>
-          <li>extended setups for [Sweet Coffee Italia Gemma_2IND and Gemma_6-8IND machines](https://artisan-scope.org/machines/sci/)</li>
-          <li>extended setup for [Joper](https://joper-roasters.com/) PLC-based machines adding buttons to control the burner, cooler and stirrer states (ON/OFF)</li>
-          <li>adds support for the 4 channel K/J type TC meter [Tasi TA612C](https://artisan-scope.org/devices/meters/) (Discussion #1997)</li>
-          <li>adds support for [Shelly energy meters](https://artisan-scope.org/devices/shelly/)</li>
+          <li>adds support for Kraffe shop roasters</li>
+          <li>adds support for Berto Essential and Autonics models</li>
+          <li>adds support for Nordic PLC models supporting burner, airflow, and drum speed control</li>
+          <li>adds support for Prisma USB and PLC models supporting burner, airflow, and drum speed control</li>
+          <li>adds support for Cogen roasting machines with Siemens PLC (v2)</li>
+          <li>adds support for Easyster Smart, legacy Proaster THCR-01A as well as Easyster/Proaster machines with air pressure sensor</li>
+          <li>adds support for Toper roasting machines with PLC and touch screen produced after 2025 supporting burner, airflow, and drum speed control</li>
+          <li>extended setups for Sweet Coffee Italia Gemma_2IND and Gemma_6-8IND machines</li>
+          <li>extended setup for Joper PLC-based machines adding buttons to control the burner, cooler and stirrer states (ON/OFF)</li>
+          <li>adds support for the 4 channel K/J type TC meter Tasi TA612C (Discussion #1997)</li>
+          <li>adds support for Shelly energy meters</li>
           <li>adds batch conversion from Cropster XLS, Giesen CSV, IKAWA CSV, Loring CSV, Petroncini CSV, ROEST CSV, Rubase CSV, and Stronghold XLSX profiles to Artisan `.alog` profiles</li>
           <li>adds drag-and-drop import of a Artisan JSON, Cropster XLS, Giesen CSV and Stronghold XLSX profiles</li>
           <li>adds HiBean importer/converter</li>
@@ -103,7 +268,7 @@
           <li>BREAKING VISUAL CHANGE, but only when consecutive hidden buttons with Type or Action defined are first at the top of the Events Buttons table: The visual button layout may change as hidden buttons with Type or Action defined at the top of the Events Buttons table are no longer counted in the first row's button count, which is limited by the Max Buttons per Row setting.  All other hidden buttons continue to be counted in each row's button count.</li>
           <li>updates Spanish localization (thanks to Juan Carlos Bonilla)</li>)
           <li>updates Chinese localization (thanks to Terracotta-6)</li>
-          <li>updates Korean localization (thanks to [HarioSwitch](https://github.com/hakulog))</li>
+          <li>updates Korean localization (thanks to HarioSwitch)</li>
           <li>unlimited number of buttons can be created while display is limited to maximum 10 rows with maximum 50 buttons each</li>
           <li>palette load uses and updates the user selected profile path</li>
           <li>increases the maximum number of recent roast entries from 25 to 40</li>
@@ -116,11 +281,11 @@
           <li>updates MPL default font selection for Asian and Arabic languages under Windows</li>
           <li>the batch counter and autosave mechanisms are now active by default after first installation or a factory reset</li>
           <li>the configuration for taking ambient temperature from a data curve moved from the Roast Properties dialog to the Devices configuration dialog and configurations for taking ambient humidity and ambient pressure from curve data have been added (Issue #586 and PR #1882)</li>
-          <li>ensures that the default file suffixes on file save are applied (PR #1965). Thanks [Scott](https://github.com/scottjames)!</li>
+          <li>ensures that the default file suffixes on file save are applied (PR #1965). Thanks Scott!</li>
           <li>activates large PID LCDs for internal software PID and external TC4/MODBUS/S7 PIDs</li>
-          <li>the scheduler indicates now significant changes to the current schedule as received from [artisan.aplus](https://artisan.aplus), which have to be acknowledged by the user</li>
+          <li>the scheduler indicates now significant changes to the current schedule as received from artisan.aplus, which have to be acknowledged by the user</li>
           <li>changes `COOL` in alarms to `COOL END` for consistency (PR #1976)</li>
-          <li>remember loaded settings filename as default on save ([PR #1975)</li>
+          <li>remember loaded settings filename as default on save (PR #1975)</li>
           <li>BatchManager resets on tare triggered by button press on the Acaia scale</li>
           <li>automatic timeline extension now relative to sampling interval</li>
           <li>Linux builds require now glibc >=2.39</li>
@@ -156,7 +321,7 @@
       <description>
         <p>ADDITIONS</p>
         <ul>
-          <li>adds [batch manager](https://doc.artisan.plus/docs/batch-manager)</li>
+          <li>adds batch manager</li>
           <li>adds support for Acaia relay scales like the Umbra and the Cosmo</li>
           <li>adds custom local scale names</li>
           <li>adds button to manual update the roast schedule</li>
@@ -176,7 +341,7 @@
         </ul>
         <p>FIXES</p>
         <ul>
-          <li>fixes an unhandled exception on loading settings related to scales configurations ([ssue #1847)</li>
+          <li>fixes an unhandled exception on loading settings related to scales configurations (ssue #1847)</li>
           <li>fixes regression which broke show-events-on-BT in v3.1.2 and v3.1.4</li>
           <li>fixes delayed closing of the Roast Properties dialog on some configurations (Issue #1852)</li>
           <li>hardens event name substitution on background load (Issue #1863)</li>

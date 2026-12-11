@@ -36,7 +36,7 @@ import pytest
 
 
 @pytest.fixture(scope='session', autouse=True)
-def ensure_kaleido_isolation() -> Generator[None, None, None]:
+def ensure_kaleido_isolation() -> Generator[None]:
     """
     Ensure kaleido module is properly isolated for tests at session level.
 
@@ -70,7 +70,7 @@ def ensure_kaleido_isolation() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def reset_kaleido_state() -> Generator[None, None, None]:
+def reset_kaleido_state() -> Generator[None]:
     """Reset kaleido test state before each test to ensure test independence."""
     # Before each test, ensure asyncio and websockets modules are available
     # This is critical when other tests have mocked these modules
@@ -186,11 +186,11 @@ class TestKaleidoImplementationDetails:
         # Test that timeout constants are defined in the source
         assert 'self._open_timeout:Final[float] = 6      # in seconds' in source_content
         assert 'self._init_timeout:Final[float] = 6      # in seconds' in source_content
-        assert 'self._ping_timeout:Final[float] = 0.8    # in seconds' in source_content
-        assert 'self._send_timeout:Final[float] = 0.4    # in seconds' in source_content
-        assert 'self._read_timeout:Final[float] = 4      # in seconds' in source_content
+        assert 'self._ping_timeout:Final[float] = 1.2    # in seconds' in source_content
+        assert 'self._send_timeout:Final[float] = 0.6    # in seconds' in source_content
+        assert 'self._read_timeout:Final[float] = 5      # in seconds' in source_content
         assert 'self._ping_retry_delay:Final[float] = 1  # in seconds' in source_content
-        assert 'self._reconnect_delay:Final[float] = 0.2 # in seconds' in source_content
+        assert 'self._reconnect_delay:Final[float] = 0.5 # in seconds' in source_content
         assert 'self.send_button_timeout:Final[float] = 1.2  # in seconds' in source_content
 
     def test_default_constants_from_source_inspection(self) -> None:

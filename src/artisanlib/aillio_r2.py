@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
 
 # ABOUT
-# Aillio R2 support for Artisan
+# Aillio R2 support for artisan scope
 
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # mikefsq, r2 2025
+
+__lazy_modules__ = { 'json', 'threading' }
 
 import time
 import json
@@ -25,10 +37,10 @@ from platform import system
 from collections.abc import Generator
 
 import usb.core # type: ignore[import-untyped]
-import usb.util # type: ignore[import-untyped]
+import usb.util # type: ignore[import-untyped] # zuban: ignore[no-redef]
 
 if system().startswith('Windows'):
-    import libusb_package # pyright:ignore[reportMissingImports] # pylint: disable=import-error # ty:ignore[unresolved-import]
+    import libusb_package # type:ignore[import-not-found, unused-ignore] # pyright:ignore[reportMissingImports] # pylint: disable=import-error
 
 
 import logging
@@ -36,9 +48,9 @@ from typing import Final, Any, TypedDict, TYPE_CHECKING
 
 if TYPE_CHECKING:
     try:
-        from multiprocessing.connection import PipeConnection as Connection # type: ignore[unused-ignore,attr-defined,assignment] # pylint: disable=unused-import
+        from multiprocessing.connection import PipeConnection as Connection # type: ignore[unused-ignore,attr-defined,assignment] # pylint: disable=unused-import # ty:ignore[missing-module-member]
     except ImportError:
-        from multiprocessing.connection import Connection # type: ignore[unused-ignore,attr-defined,assignment] # pylint: disable=unused-import
+        from multiprocessing.connection import Connection # type:ignore[unused-ignore,attr-defined,assignment] # pylint: disable=unused-import
     from usb.core import Configuration, Interface, Endpoint
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
@@ -121,7 +133,7 @@ class AillioR2:
         self.__dbg('init')
 
         # USB handling
-        self.usbhandle:Generator[usb.core.Device, Any, None]|usb.core.Device|None = None # type:ignore[no-any-unimported,unused-ignore]
+        self.usbhandle:Generator[usb.core.Device, Any]|usb.core.Device|None = None # type:ignore[no-any-unimported,unused-ignore]
         self.protocol:int = 2
         self.model:str = 'Unknown'
         self.ep_in:Endpoint|None = None  # type:ignore[no-any-unimported]
@@ -282,14 +294,14 @@ class AillioR2:
                         '/usr/lib/aarch64-linux-gnu/libusb-1.0.so.0']:
                     if os.path.isfile(shared_libusb_path):
                         import usb.backend.libusb1 as libusb10  # type: ignore[import-untyped, unused-ignore]
-                        libusb10._load_library = _load_library  # pylint: disable=protected-access # ty: ignore[invalid-assignment] # overwrite the overwrite of the pyinstaller runtime hook pyi_rth_usb.py
+                        libusb10._load_library = _load_library  # pylint: disable=protected-access # overwrite the overwrite of the pyinstaller runtime hook pyi_rth_usb.py
                         from usb.backend.libusb1 import get_backend  # type: ignore[import-untyped, unused-ignore]
                         backend = get_backend(find_library=lambda _,shared_libusb_path=shared_libusb_path: shared_libusb_path)
                         break
 
             # Try each known device variant
             for variant in self.DEVICE_VARIANTS:
-                self.usbhandle = usb.core.find(idVendor=variant['vid'], # pyrefly: ignore[bad-assignment]
+                self.usbhandle = usb.core.find(idVendor=variant['vid'],
                                             idProduct=variant['pid'],
                                             backend=backend)
                 if self.usbhandle is not None:
@@ -340,10 +352,10 @@ class AillioR2:
             self.ep_in = None
 
             for ep in intf:
-                self.__dbg(f'Found endpoint: {ep.bEndpointAddress:#x}') # pyrefly:ignore[reportAttributeAccessIssue] # pyright:ignore[reportAttributeAccessIssue]
-                if usb.util.endpoint_direction(ep.bEndpointAddress) == usb.util.ENDPOINT_OUT: # pyrefly:ignore[reportAttributeAccessIssue] # pyright:ignore[reportAttributeAccessIssue,reportUnknownArgumentType]
+                self.__dbg(f'Found endpoint: {ep.bEndpointAddress:#x}') # type:ignore[attr-defined, unused-ignore] # pyright:ignore[reportAttributeAccessIssue]
+                if usb.util.endpoint_direction(ep.bEndpointAddress) == usb.util.ENDPOINT_OUT: # type:ignore[attr-defined, unused-ignore] # pyright:ignore[reportUnknownArgumentType,reportAttributeAccessIssue]
                     self.ep_out = ep
-                elif usb.util.endpoint_direction(ep.bEndpointAddress) == usb.util.ENDPOINT_IN: # pyrefly:ignore[reportAttributeAccessIssue]  # pyright:ignore[reportAttributeAccessIssue,reportUnknownArgumentType]
+                elif usb.util.endpoint_direction(ep.bEndpointAddress) == usb.util.ENDPOINT_IN: # type:ignore[attr-defined, unused-ignore] # pyright:ignore[reportUnknownArgumentType,reportAttributeAccessIssue]
                     self.ep_in = ep
 
             if self.ep_out is None:
@@ -352,8 +364,8 @@ class AillioR2:
                 raise OSError('Input endpoint not found')
 
             self.__dbg('Endpoints configured successfully')
-            self.__dbg(f'Output endpoint: {self.ep_out.bEndpointAddress:#x}') # pyrefly:ignore[reportAttributeAccessIssue] # pyright:ignore[reportAttributeAccessIssue]
-            self.__dbg(f'Input endpoint: {self.ep_in.bEndpointAddress:#x}') # pyrefly:ignore[reportAttributeAccessIssue] # pyright:ignore[reportAttributeAccessIssue]
+            self.__dbg(f'Output endpoint: {self.ep_out.bEndpointAddress:#x}') # type:ignore[attr-defined, unused-ignore] # pyright:ignore[reportAttributeAccessIssue]
+            self.__dbg(f'Input endpoint: {self.ep_in.bEndpointAddress:#x}') # type:ignore[attr-defined, unused-ignore] # pyright:ignore[reportAttributeAccessIssue]
 
             self.parent_pipe, self.child_pipe = Pipe() # pyright:ignore[reportAttributeAccessIssue]
             self.worker_thread = threading.Thread(target=self.__updatestate,
@@ -771,7 +783,7 @@ class AillioR2:
         d = abs(f - value)
         if d <= 0:
             return
-        d = int(round(min(d,11)))
+        d = round(min(d,11))
         if f > value:
             cmd = self.prepare_command(self.AILLIO_CMD_FAN_DECR)
             if self.parent_pipe is not None:
@@ -940,7 +952,7 @@ class AillioR2:
         cmd[2] = (temp >> 8) & 0xFF
         cmdOut = self.prepare_command(cmd)
         if self.parent_pipe is not None:
-            self.parent_pipe.send(bytes(cmdOut))
+            self.parent_pipe.send(cmdOut)
             print(f"Sent preheat command: temp={temp}°C")
 
 if __name__ == '__main__':

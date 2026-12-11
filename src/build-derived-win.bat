@@ -1,16 +1,26 @@
 :: ABOUT
 :: Windows batch file to generate translation, ui and help files derived
-:: on sources in the Artisan repository.
+:: on sources in the artisan repository.
+::
+:: COPYRIGHT (C) 2010-2026 The artisan team represented by
+::   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
 ::
 :: LICENSE
-:: This program or module is free software: you can redistribute it and/or
-:: modify it under the terms of the GNU General Public License as published
-:: by the Free Software Foundation, either version 2 of the License, or
-:: version 3 of the License, or (at your option) any later versison. It is
-:: provided for educational purposes and is distributed in the hope that
-:: it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-:: warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-:: the GNU General Public License for more details.
+:: This program or module is free software: you can redistribute it and/or modify
+:: it under the terms of the GNU Affero General Public License as
+:: published by the Free Software Foundation, either version 3 of the
+:: License, or (at your option) any later version.
+::
+:: This program is distributed in the hope that it will be useful,
+:: but WITHOUT ANY WARRANTY; without even the implied warranty of
+:: MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+:: GNU Affero General Public License for more details.
+::
+:: You should have received a copy of the GNU Affero General Public License
+:: along with this program.  If not, see <https://www.gnu.org/licenses/>.
+::
+:: MAINTAINER
+:: Marko Luther, 2026
 ::
 :: AUTHOR
 :: Dave Baxter, Marko Luther 2023
@@ -23,11 +33,6 @@
 @echo off
 :: test for existence of required environment variables
 setlocal enabledelayedexpansion
-if not defined QT_PATH (
-    echo QT_PATH not set, be sure Qt 6.x is installed.
-    echo Set QT_PATH appropriately, something like C:\Qt\6.4\msvc2019_64.  Exiting...
-    exit /b 1
-)
 if not defined PYTHON_PATH (
     if defined PYTHONPATH (
         set PYTHON_PATH=%PYTHONPATH%
@@ -36,16 +41,6 @@ if not defined PYTHON_PATH (
         echo PYTHON_PATH not set, set it manually.  Exiting...
         exit /b 1
     )
-)
-if not defined ARTISAN_LEGACY (
-    echo ARTISAN_LEGACY not set, defaulting to False
-    set ARTISAN_LEGACY=False
-    set ARTISAN_SPEC=win
-)
-if not defined ARTISAN_SPEC (
-    echo ARTISAN_SPEC not set.
-    echo Set it manually to win or win-legacy.  Exiting...
-    exit /b 1
 )
 if not defined PYUIC (
     echo PYUIC not set, defaulting to pyuic6.exe
@@ -76,26 +71,23 @@ echo ** Success
 
 :: Process translation files
 echo ************* pylupdate **************
-if /i "%ARTISAN_LEGACY%" == "True" (
-    echo *** Processing translation files defined in artisan.pro with pylupdate5.py
-    %PYTHON_PATH%\Scripts\pylupdate5.exe artisan.pro
-    if ERRORLEVEL 1 (echo ** Failed in pylupdate5.py & exit /b 1) else (echo ** Success)
-) else (
-    echo *** Processing translation files with pylupdate6pro.py
-    python pylupdate6pro.py
-    if ERRORLEVEL 1 (echo ** Failed in pylupdate6pro.py & exit /b 1) else (echo ** Success)
-)
+echo *** Processing translation files with pylupdate6pro.py
+python pylupdate6pro.py
+if ERRORLEVEL 1 (echo ** Failed in pylupdate6pro.py & exit /b 1) else (echo ** Success)
+
 echo ************* lrelease **************
 cd translations
+if not exist "%LRELEASE_PATH%\lrelease.exe" (echo ** Error: Cannot find lrelease.exe in %LRELEASE_PATH% & exit /b 1)
+%LRELEASE_PATH%\lrelease.exe -version
 for /r %%a IN (*.ts) DO (
-    qt%PYQT%-tools lrelease %%~a
-    if ERRORLEVEL 1 (echo ** Failed in qt%PYQT%-tools lrelease step 2 & exit /b 1)
+    %LRELEASE_PATH%\lrelease.exe %%~a
+    if ERRORLEVEL 1 (echo ** Failed in %LRELEASE_PATH%\lrelease.exe %%~a & exit /b 1)
 )
 echo ** Success
 cd ..
 
 :: Zip the generated files
-7z a ..\generated-%ARTISAN_SPEC%.zip ..\doc\help_dialogs\Output_html\ help\ translations\ uic\
+7z a ..\generated-win.zip ..\doc\help_dialogs\Output_html\ help\ translations\ uic\
 if ERRORLEVEL 1 (echo ** Failed in 7z & exit /b 1) else (echo ** Success)
 ::
 ::  End of generating derived files

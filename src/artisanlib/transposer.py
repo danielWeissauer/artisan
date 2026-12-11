@@ -1,17 +1,27 @@
 #
 # ABOUT
-# Artisan Profile Transposer
-
+# artisan scope profile transposer
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
@@ -30,19 +40,20 @@ if TYPE_CHECKING:
     from PyQt6.QtGui import QCloseEvent # pylint: disable=unused-import
     import numpy.typing as npt  # pylint: disable=unused-import
 
-from artisanlib.dialogs import ArtisanDialog
-from artisanlib.util import stringfromseconds, stringtoseconds, float2float
 
-
-from PyQt6.QtCore import Qt, pyqtSlot, QSettings, QRegularExpression, QDateTime
-from PyQt6.QtGui import QRegularExpressionValidator
+from PyQt6.QtCore import Qt, pyqtSlot, QSettings, QRegularExpression, QDateTime, QSize
+from PyQt6.QtGui import QRegularExpressionValidator, QIcon
 from PyQt6.QtWidgets import (QApplication, QHeaderView, QAbstractItemView, QWidget, QLabel, QLineEdit, QComboBox, QDialogButtonBox,
             QTableWidget, QTableWidgetItem, QGroupBox, QLayout, QHBoxLayout, QVBoxLayout, QFrame)
+
+from artisanlib.dialogs import ArtisanDialog
+from artisanlib.util import stringfromseconds, stringtoseconds, float2float, getStyleIconPath
+from artisanlib.styles import horizontal_header_style, vertical_header_style, line_edit_style, table_style, artisan_minor_push_button_style
 
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
 
-class MyQRegularExpressionValidator(QRegularExpressionValidator): # pyrefly:ignore[invalid-inheritance] # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class MyQRegularExpressionValidator(QRegularExpressionValidator):
     # we fix partial time input like '12' => '12:00', '12:' => '12:00' and '12:0' => '12:00'
 
     @override
@@ -89,6 +100,11 @@ class profileTransformatorDlg(ArtisanDialog):
         self.timetable = QTableWidget()
         self.temptable = QTableWidget()
 
+        # apply style
+        for table in [self.phasestable, self.timetable, self.temptable]:
+            table.setStyleSheet(table_style(self.aw.app.darkmode))
+            table.setShowGrid(False)
+
         # time table widgets initialized by createTimeTable() to a list (target/result) with 4 widgets each
         #   DRY, FCs, SCs, DROP
         # if an event is not set in the profile, None is set instead of a widget
@@ -129,16 +145,34 @@ class profileTransformatorDlg(ArtisanDialog):
         if self.applyButton is not None:
             self.applyButton.clicked.connect(self.apply)
             self.setButtonTranslations(self.applyButton,'Apply',QApplication.translate('Button','Apply'))
+            self.applyButton.setIconSize(QSize(14,14))
+            self.applyButton.setStyleSheet(artisan_minor_push_button_style(self.aw.app.darkmode))
+            self.applyButton.setIcon(QIcon(getStyleIconPath(
+                'tick-01-stroke-rounded-dark.svg' if self.aw.app.darkmode else 'tick-01-stroke-rounded-white.svg')))
+            self.dialogbuttons.removeButton(self.applyButton)
         if self.resetButton is not None:
             self.resetButton.clicked.connect(self.restore)
             self.setButtonTranslations(self.resetButton,'Reset',QApplication.translate('Button','Reset'))
+            self.resetButton.setIconSize(QSize(14,14))
+            self.resetButton.setStyleSheet(artisan_minor_push_button_style(self.aw.app.darkmode))
+            self.resetButton.setIcon(QIcon(getStyleIconPath('undo-03-stroke-rounded-dark.svg' if self.aw.app.darkmode else 'undo-03-stroke-rounded-white.svg')))
+            self.dialogbuttons.removeButton(self.resetButton)
         if self.helpButton is not None:
             self.helpButton.clicked.connect(self.openHelp)
             self.setButtonTranslations(self.helpButton,'Help',QApplication.translate('Button','Help'))
+            self.helpButton.setStyleSheet(artisan_minor_push_button_style(self.aw.app.darkmode))
+            self.helpButton.setIcon(QIcon(getStyleIconPath('help-square-stroke-rounded-dark.svg' if self.aw.app.darkmode else 'help-square-stroke-rounded-white.svg')))
+            self.dialogbuttons.removeButton(self.helpButton)
 
         #buttons
         buttonsLayout = QHBoxLayout()
-        buttonsLayout.addWidget(self.dialogbuttons)
+        buttonsLayout.addWidget(self.helpButton)
+        buttonsLayout.addWidget(self.resetButton)
+        buttonsLayout.addWidget(self.applyButton)
+        buttonsLayout.addStretch()
+        standardButtonsLayout = QHBoxLayout()
+        standardButtonsLayout.addStretch()
+        standardButtonsLayout.addWidget(self.dialogbuttons)
 
         mappingLabel = QLabel(QApplication.translate('Label','Mapping'))
         self.mappingModeComboBox = QComboBox()
@@ -199,6 +233,11 @@ class profileTransformatorDlg(ArtisanDialog):
         mainlayout.addWidget(tempGroupLayout)
         mainlayout.addStretch()
         mainlayout.addLayout(buttonsLayout)
+        mainlayout.addLayout(standardButtonsLayout)
+        buttonsLayout.setContentsMargins(0, 5, 0, 0)  # left, top, right, bottom
+        standardButtonsLayout.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        mainlayout.setContentsMargins(10, 5, 10, 5)  # left, top, right, bottom
+        mainlayout.setSpacing(5)
 
         self.setLayout(mainlayout)
         ok_button = self.dialogbuttons.button(QDialogButtonBox.StandardButton.Ok)
@@ -227,49 +266,49 @@ class profileTransformatorDlg(ArtisanDialog):
     def clearPhasesTargetTimes(self) -> None:
         if self.phases_target_widgets_time is not None and len(self.phases_target_widgets_time)>2:
             for i in range(3):
-                phases_target_widgets_time = self.phases_target_widgets_time[i] # pyrefly: ignore[unsupported-operation]
+                phases_target_widgets_time = self.phases_target_widgets_time[i]
                 if phases_target_widgets_time is not None:
                     phases_target_widgets_time.setText('')
 
     def clearPhasesTargetPercent(self) -> None:
         if self.phases_target_widgets_percent is not None and len(self.phases_target_widgets_percent)>2:
             for i in range(3):
-                phases_target_widgets_percent = self.phases_target_widgets_percent[i] # pyrefly: ignore[unsupported-operation]
+                phases_target_widgets_percent = self.phases_target_widgets_percent[i]
                 if phases_target_widgets_percent is not None:
                     phases_target_widgets_percent.setText('')
 
     def clearPhasesResults(self) -> None:
         if self.phases_result_widgets is not None and len(self.phases_result_widgets)>2:
             for i in range(3):
-                phases_result_widgets = self.phases_result_widgets[i] # pyrefly: ignore[unsupported-operation]
+                phases_result_widgets = self.phases_result_widgets[i]
                 if phases_result_widgets is not None:
                     phases_result_widgets.setText('')
 
     def clearTimeTargets(self) -> None:
         if self.time_target_widgets is not None and len(self.time_target_widgets)>3:
             for i in range(4):
-                time_target_widgets = self.time_target_widgets[i] # pyrefly: ignore[unsupported-operation]
+                time_target_widgets = self.time_target_widgets[i]
                 if time_target_widgets is not None:
                     time_target_widgets.setText('')
 
     def clearTimeResults(self) -> None:
         if self.time_result_widgets is not None and len(self.time_result_widgets)>3:
             for i in range(4):
-                time_result_widgets = self.time_result_widgets[i] # pyrefly: ignore[unsupported-operation]
+                time_result_widgets = self.time_result_widgets[i]
                 if time_result_widgets is not None:
                     time_result_widgets.setText('')
 
     def clearTempTargets(self) -> None:
         if self.temp_target_widgets is not None and len(self.temp_target_widgets)>4:
             for i in range(5):
-                temp_target_widget:QLineEdit|None = self.temp_target_widgets[i] # pyrefly: ignore[unsupported-operation]
+                temp_target_widget:QLineEdit|None = self.temp_target_widgets[i]
                 if temp_target_widget is not None:
                     temp_target_widget.setText('')
 
     def clearTempResults(self) -> None:
         if self.temp_result_widgets is not None and len(self.temp_result_widgets)>4:
             for i in range(5):
-                temp_result_widget:QTableWidgetItem|None = self.temp_result_widgets[i] # pyrefly: ignore[unsupported-operation]
+                temp_result_widget:QTableWidgetItem|None = self.temp_result_widgets[i]
                 if temp_result_widget is not None:
                     temp_result_widget.setText('')
         self.temp_formula.setText('')
@@ -309,11 +348,12 @@ class profileTransformatorDlg(ArtisanDialog):
             for w in self.phases_target_widgets_time:
                 ri:int|None = None
                 if w is not None:
-                    try:
-                        txt = w.text()
-                        ri = stringtoseconds(txt)
-                    except Exception as e: # pylint: disable=broad-except
-                        _log.error(e) # widget should not allow for malformed time string input on which stringtoseconds raises an exception
+                    txt = w.text()
+                    if txt != '':
+                        try:
+                            ri = stringtoseconds(txt)
+                        except Exception as e: # pylint: disable=broad-except
+                            _log.error(e) # widget should not allow for malformed time string input on which stringtoseconds raises an exception
                 res_times.append(ri)
         if self.phases_target_widgets_percent is not None:
             for w in self.phases_target_widgets_percent:
@@ -454,7 +494,7 @@ class profileTransformatorDlg(ArtisanDialog):
         self.clearTimeTargets()
         if self.phases_target_widgets_time is not None and self.phases_target_widgets_percent is not None:
             sender = self.sender()
-            assert isinstance(sender, QLineEdit) # pyrefly: ignore[invalid-argument]
+            assert isinstance(sender, QLineEdit)
             # clear corresponding time target if percentage target is set, or the otherway around
             if sender.text() != '':
                 try:
@@ -497,7 +537,7 @@ class profileTransformatorDlg(ArtisanDialog):
             result_times = self.calcTimeResults()
             if self.time_result_widgets is not None:
                 for i in range(4):
-                    time_result_widget = self.time_result_widgets[i] # pyrefly: ignore[unsupported-operation]
+                    time_result_widget = self.time_result_widgets[i]
                     if time_result_widget is not None:
                         s = stringfromseconds(result_times[i],leadingzero=False)
                         time_result_widget.setText(s)
@@ -539,7 +579,7 @@ class profileTransformatorDlg(ArtisanDialog):
         elif self.temp_result_widgets is not None and len(self.temp_result_widgets)>4:
             result_temps,fit = self.calcTempResults()
             for i in range(5):
-                temp_result_widget:QTableWidgetItem|None = self.temp_result_widgets[i]  # pyrefly: ignore[unsupported-operation]
+                temp_result_widget:QTableWidgetItem|None = self.temp_result_widgets[i]
                 result_temp = result_temps[i]
                 if temp_result_widget is not None and result_temp is not None:
                     temp_result_widget.setText(str(float2float(result_temp)) + self.aw.qmc.mode)
@@ -645,9 +685,9 @@ class profileTransformatorDlg(ArtisanDialog):
                     fit:npt.NDArray[numpy.float64]|None = fits[i+1]
                     profileTime = self.profileTimes[i]
                     if fit is not None and profileTime is not None:
-                        res.append(numpy.poly1d(fit)(profileTime))
+                        res.append(float(numpy.poly1d(fit)(profileTime)))
                     else:
-                        res.append(0)
+                        res.append(0.)
         else:
             with warnings.catch_warnings():
                 warnings.filterwarnings('error')
@@ -656,9 +696,9 @@ class profileTransformatorDlg(ArtisanDialog):
                     for i in range(4):
                         profileTime = self.profileTimes[i]
                         if fit_fuc is not None and profileTime is not None:
-                            res.append(fit_fuc(profileTime))
+                            res.append(float(fit_fuc(profileTime)))
                         else:
-                            res.append(0)
+                            res.append(0.)
 #                except numpy.exceptions.RankWarning:
 #                    pass
                 except Exception: # pylint: disable=broad-except
@@ -681,7 +721,7 @@ class profileTransformatorDlg(ArtisanDialog):
                     res.append(numpy.poly1d(fit)(profileTemp))
                 else:
                     res.append(None)
-            active_fits = list(filter(lambda x: x[1][1] is not None,zip(fits,zip(self.profileTemps,self.targetTemps, strict=True), strict=True))) # ty:ignore
+            active_fits = list(filter(lambda x: x[1][1] is not None,zip(fits,zip(self.profileTemps,self.targetTemps, strict=True), strict=True)))
             if len(active_fits) > 0 and len(active_fits) < 3:
                 fit_str = self.aw.fit2str(fits[0])
             else:
@@ -709,7 +749,7 @@ class profileTransformatorDlg(ArtisanDialog):
                                 res.append(None)
                         fit_str = self.aw.fit2str(fit_func)
                     else:
-                        res = [None]*5 # pyrefly: ignore[bad-assignment]
+                        res = [None]*5
 #                except numpy.exceptions.RankWarning:
 #                    pass
                 except Exception: # pylint: disable=broad-except
@@ -861,12 +901,12 @@ class profileTransformatorDlg(ArtisanDialog):
                             # set a simple offset only as there is no previous nor next fit
                             fits[i] = numpy.array([1,targets_i - sources_i])
                         else:
-                            fits[i] = numpy.array([1,0])
+                            fits[i] = numpy.array([1,0], dtype=numpy.float64)
                     else:
                         sources_next = sources[next_idx]
                         targets_next = targets[next_idx]
                         if sources_i is None or targets_i is None or sources_next is None or targets_next is None:
-                            fits[i] = numpy.array([1,0])
+                            fits[i] = numpy.array([1,0], dtype=numpy.float64)
                         else:
                             fits[i] = numpy.polyfit([sources_i, sources_next], [targets_i, targets_next] ,1)
                     # if this is the first fit, we copy it to all previous positions
@@ -883,20 +923,20 @@ class profileTransformatorDlg(ArtisanDialog):
         offset = self.forgroundOffset()
         res_timex = []
         if offset == 0 or fits[0] is None:
-            new_offset = 0
+            new_offset = 0.
         else:
             new_offset = numpy.poly1d(fits[0])(offset)
         for i, _ in enumerate(timex):
             # first fit is to be applied for all readings before DRY
             j = 0
-            if self.aw.qmc.timeindex[6] > 0 and i >= self.aw.qmc.timeindex[6]:
+            if 0 < self.aw.qmc.timeindex[6] <= i:
                 # last fit counts after DROP
                 j = 4
-            elif self.aw.qmc.timeindex[4] > 0 and i >= self.aw.qmc.timeindex[4]:
+            elif 0 < self.aw.qmc.timeindex[4] <= i:
                 j = 3 # after SCs
-            elif self.aw.qmc.timeindex[2] > 0 and i >= self.aw.qmc.timeindex[2]:
+            elif 0 < self.aw.qmc.timeindex[2] <= i:
                 j = 2 # after FCs
-            elif self.aw.qmc.timeindex[1] > 0 and i >= self.aw.qmc.timeindex[1]:
+            elif 0 < self.aw.qmc.timeindex[1] <= i:
                 j = 1 # after DRY
             fitsj = fits[j]
             if fitsj is None:
@@ -977,14 +1017,14 @@ class profileTransformatorDlg(ArtisanDialog):
             for i, _ in enumerate(self.org_temp2):
                 # first fit is to be applied for all readings before DRY
                 j = 0
-                if self.aw.qmc.timeindex[6] > 0 and i >= self.aw.qmc.timeindex[6]:
+                if 0 < self.aw.qmc.timeindex[6] <= i:
                     # last fit counts after DROP
                     j = 4
-                elif self.aw.qmc.timeindex[4] > 0 and i >= self.aw.qmc.timeindex[4]:
+                elif 0 < self.aw.qmc.timeindex[4] <= i:
                     j = 3 # after SCs
-                elif self.aw.qmc.timeindex[2] > 0 and i >= self.aw.qmc.timeindex[2]:
+                elif  0 < self.aw.qmc.timeindex[2] <= i:
                     j = 2 # after FCs
-                elif self.aw.qmc.timeindex[1] > 0 and i >= self.aw.qmc.timeindex[1]:
+                elif 0 < self.aw.qmc.timeindex[1] <= i:
                     j = 1 # after DRY
 
                 tp = self.org_temp2[i]
@@ -1015,14 +1055,19 @@ class profileTransformatorDlg(ArtisanDialog):
         vheader = self.phasestable.verticalHeader()
         hheader = self.phasestable.horizontalHeader()
 
+        self.phasestable.clear()
         self.phasestable.setRowCount(3)
         self.phasestable.setColumnCount(3)
         if hheader is not None:
             hheader.setStretchLastSection(False)
             hheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
             hheader.setHighlightSections(False)
+            hheader.setStyleSheet(horizontal_header_style(self.aw.app.darkmode))
+            hheader.setMinimumSectionSize(120)
         if vheader is not None:
             vheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+            vheader.setStyleSheet(vertical_header_style(self.aw.app.darkmode))
+            vheader.setDefaultAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
 
         self.phasestable.setHorizontalHeaderLabels([QApplication.translate('Label','Drying'),
                                                          QApplication.translate('Label','Maillard'),
@@ -1034,6 +1079,7 @@ class profileTransformatorDlg(ArtisanDialog):
         self.phasestable.setAlternatingRowColors(True)
         self.phasestable.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.phasestable.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.phasestable.setFrameStyle(QFrame.Shape.NoFrame)
         if hheader is not None and vheader is not None:
             self.phasestable.setFixedSize(
                 hheader.length() +
@@ -1053,8 +1099,8 @@ class profileTransformatorDlg(ArtisanDialog):
         self.phases_target_widgets_percent = []
         self.phases_result_widgets = []
 
-        profilePhasesTimes:list[float|None] = [None]*3 # DRYING, MAILARD, FINISHING # pyrefly: ignore[bad-assignment]
-        profilePhasesPercentages:list[float|None] = [None] * 3 # pyrefly: ignore[bad-assignment]
+        profilePhasesTimes:list[float|None] = [None]*3 # DRYING, MAILARD, FINISHING
+        profilePhasesPercentages:list[float|None] = [None] * 3
         #
         # the phases transformation are only enabled if at least DRY, FCs and DROP events are set
         phases_enabled = self.aw.qmc.timeindex[1] and self.aw.qmc.timeindex[2] and self.aw.qmc.timeindex[6]
@@ -1073,12 +1119,14 @@ class profileTransformatorDlg(ArtisanDialog):
             profilePhasesPercentage = profilePhasesPercentages[i]
             if len(profilePhasesTimes) > i and profilePhasesTime is not None and profilePhasesPercentage is not None:
                 profile_phases_time_str = \
-                    f'{stringfromseconds(int(round(profilePhasesTime)),leadingzero=False)}    {float2float(profilePhasesPercentage)}%'
+                    f' {stringfromseconds(round(profilePhasesTime), leadingzero=False)}     {float2float(profilePhasesPercentage)}%'
                 profile_phases_widget = QTableWidgetItem(profile_phases_time_str)
                 profile_phases_widget.setTextAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)
                 self.phasestable.setItem(0,i,profile_phases_widget)
                 #
                 target_widget_time = QLineEdit('')
+                target_widget_time.setStyleSheet(line_edit_style(self.aw.app.darkmode))
+                target_widget_time.setMinimumWidth(50)
                 target_widget_time.setValidator(MyQRegularExpressionValidator(self.regextime))
                 target_widget_time.setAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)
                 if phases_enabled:
@@ -1086,6 +1134,8 @@ class profileTransformatorDlg(ArtisanDialog):
                 else:
                     target_widget_time.setEnabled(False)
                 target_widget_percent = QLineEdit('')
+                target_widget_percent.setStyleSheet(line_edit_style(self.aw.app.darkmode))
+                target_widget_percent.setMinimumWidth(50)
                 target_widget_percent.setValidator(QRegularExpressionValidator(self.regexpercent))
                 target_widget_percent.setAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)
                 if phases_enabled:
@@ -1122,8 +1172,11 @@ class profileTransformatorDlg(ArtisanDialog):
             hheader.setStretchLastSection(False)
             hheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
             hheader.setHighlightSections(False)
+            hheader.setStyleSheet(horizontal_header_style(self.aw.app.darkmode))
         if vheader is not None:
             vheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+            vheader.setStyleSheet(vertical_header_style(self.aw.app.darkmode))
+            vheader.setDefaultAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
         self.timetable.setHorizontalHeaderLabels([QApplication.translate('Label','DRY END'),
                                                          QApplication.translate('Label','FC START'),
                                                          QApplication.translate('Label','SC START'),
@@ -1157,12 +1210,13 @@ class profileTransformatorDlg(ArtisanDialog):
         for i in range(4):
             profileTime = self.profileTimes[i]
             if len(self.profileTimes) > i and profileTime is not None:
-                profile_time_str = stringfromseconds(int(round(profileTime)),leadingzero=False)
+                profile_time_str = stringfromseconds(round(profileTime),leadingzero=False)
                 profile_widget = QTableWidgetItem(profile_time_str)
                 profile_widget.setTextAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)
                 self.timetable.setItem(0,i,profile_widget)
                 #
                 target_widget = QLineEdit('')
+                target_widget.setStyleSheet(line_edit_style(self.aw.app.darkmode))
                 target_widget.setValidator(MyQRegularExpressionValidator(self.regextime))
                 target_widget.setAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)
                 target_widget.editingFinished.connect(self.updateTimesWidget)
@@ -1192,8 +1246,11 @@ class profileTransformatorDlg(ArtisanDialog):
         if hheader is not None:
             hheader.setStretchLastSection(False)
             hheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+            hheader.setStyleSheet(horizontal_header_style(self.aw.app.darkmode))
         if vheader is not None:
             vheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+            vheader.setStyleSheet(vertical_header_style(self.aw.app.darkmode))
+            vheader.setDefaultAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
         self.temptable.setHorizontalHeaderLabels([QApplication.translate('Label','CHARGE'),
                                                          QApplication.translate('Label','DRY END'),
                                                          QApplication.translate('Label','FC START'),
@@ -1235,6 +1292,7 @@ class profileTransformatorDlg(ArtisanDialog):
                 self.temptable.setItem(0,i,profile_widget)
                 #
                 target_widget = QLineEdit('')
+                target_widget.setStyleSheet(line_edit_style(self.aw.app.darkmode))
                 target_widget.setValidator(QRegularExpressionValidator(self.regextemp))
                 target_widget.editingFinished.connect(self.updateTempResults)
                 target_widget.setAlignment(Qt.AlignmentFlag.AlignCenter|Qt.AlignmentFlag.AlignVCenter)

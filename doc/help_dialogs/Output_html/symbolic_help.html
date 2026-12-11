@@ -1,3 +1,22 @@
+<!DOCTYPE html>
+<!--
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-->
 <head><style> td, th {border: 1px solid #ddd;  padding: 6px;} th {padding-top: 6px;padding-bottom: 6px;text-align: left;background-color: #0C6AA6; color: white;} </style></head> <body><b>SYMBOLIC VARIABLES</b><table width="100%" border="1" padding="1" border-collapse="collapse">
     <tbody>
         <tr>
@@ -241,11 +260,11 @@
     <tbody>
         <tr>
             <td>k</td>
-            <td>Scaling factor from RoR to Temp axis. The range of the temperature scale divided by the range of the delta scale. </td>
+            <td>Scaling factor from RoR to Temp axis. The range of the temperature scale divided by the range of the delta scale.</td>
         </tr>
         <tr>
             <td>o</td>
-            <td>Offset from RoR to Temp axis. </td>
+            <td>Offset from RoR to Temp axis.</td>
         </tr>
     </tbody>
 </table><table width="100%" border="1" padding="1" border-collapse="collapse">
@@ -384,6 +403,12 @@
             <td>Conditional. Evaluates to the value of the expression &lt;true-expr&gt; if the condition &lt;cond&gt; holds, otherwise to the value of the expression &lt;false-expr&gt;. The rules of Python are applied to decide if a value holds or not. Thus the boolean values &quot;True&quot; and &quot;False&quot; have the obvious semantic. Any number unequal to 0 evaluates to True and 0 evaluates to False. The value &quot;None&quot; is also evaluated to False.</td>
         </tr>
     </tbody>
+</table><table width="100%" border="1" padding="1" border-collapse="collapse">
+    <tbody>
+        <tr>
+            <td>Note: If any of the referenced symbolic variables contained in a symbolic expression evaluates to the error value -1, the whole expression evaluates to -1. This can be prevented by surrounding the whole expression by regular brackets. Thus, with Y1 evaluating to -1, the expression &quot;Y1 + 1&quot; evaluates to -1, but &quot;(Y1 + 1)&quot; evaluates to 0.</td>
+        </tr>
+    </tbody>
 </table><br/><br/><b>MATHEMATICAL FORMULAS</b><table width="100%" border="1" padding="1" border-collapse="collapse">
     <thead>
         <tr>
@@ -455,6 +480,10 @@
         <tr>
             <td>bit(n,x)</td>
             <td>Return 1 if the bit n of value x (interpreted as integer) is set, otherwise 0.</td>
+        </tr>
+        <tr>
+            <td>round(x)</td>
+            <td>Return the rounded value of x.</td>
         </tr>
     </tbody>
 </table><br/><br/><b>MATHEMATICAL CONSTANTS</b><table width="100%" border="1" padding="1" border-collapse="collapse">

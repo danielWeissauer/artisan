@@ -1,32 +1,40 @@
 #
 # ABOUT
-# Artisan Main Canvas
-
+# artisan main canvas
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
+
+__lazy_modules__ = { 'json', 're', 'psutil', 'psutil._common', 'plus', 'plus.queue', 'plus.sync' }
 
 from artisanlib import __version__
 from artisanlib import __revision__
 from artisanlib import __build__
 
-from artisanlib import __release_sponsor_domain__
-from artisanlib import __release_sponsor_url__
-
 #import gc
 import time as libtime
 import os
 import sys  # @UnusedImport
-import ast
 import platform
 import math
 import warnings
@@ -36,9 +44,7 @@ import logging
 import re
 import textwrap
 import functools
-import psutil
-from psutil._common import bytes2human # pyright:ignore[reportPrivateImportUsage]
-from babel.units import get_unit_name
+
 
 from collections.abc import Callable, Sequence
 from typing import override, Final, Literal, Any, cast, TYPE_CHECKING
@@ -47,34 +53,38 @@ if TYPE_CHECKING:
     from artisanlib.comm import serialport # pylint: disable=unused-import
     from artisanlib.atypes import ProfileData, BTU # pylint: disable=unused-import
     from artisanlib.main import ApplicationWindow # pylint: disable=unused-import
+    from artisanlib import pid # pylint: disable=unused-import
     from plus.stock import Blend # pylint: disable=unused-import
     from plus.blend import CustomBlend # pylint: disable=unused-import
     from matplotlib.collections import PolyCollection # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
-    from matplotlib.axes import Axes # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.axes._base import _AxesBase # type:ignore[untyped-import,unused-ignore]# pyright:ignore[reportPrivateImportUsage] # pylint: disable=unused-import
-    from matplotlib.image import AxesImage # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.legend import Legend # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.backend_bases import Event # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.font_manager import FontProperties # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.ticker import Locator # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
+    from matplotlib.axes import Axes # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.axes._base import _AxesBase # type:ignore[untyped-import,unused-ignore] # pyright:ignore[reportPrivateImportUsage] # pylint: disable=unused-import
+    from matplotlib.image import AxesImage # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.legend import Legend # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.backend_bases import Event # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.font_manager import FontProperties # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.ticker import Locator # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
     import numpy.typing as npt # pylint: disable=unused-import
     from PyQt6.QtGui import QResizeEvent # pylint: disable=unused-import
 
-from artisanlib.util import (uchr, fill_gaps, deltaLabelPrefix, deltaLabelUTF8, deltaLabelMathPrefix, stringfromseconds,
-        fromFtoC, fromFtoCstrict, fromCtoF, fromCtoFstrict, RoRfromFtoC, RoRfromFtoCstrict, RoRfromCtoF, RoRfromCtoFstrict,
-        toInt, toString, toFloat, application_name, getResourcePath, getDirectory, convertWeight, right_to_left, float2str,
+from artisanlib.util import (to_ascii, uchr, fill_gaps, deltaLabelPrefix, deltaLabelUTF8, deltaLabelMathPrefix, stringfromseconds,
+        fromFtoC, fromFtoCstrict, fromCtoF, fromCtoFstrict, RoRfromFtoC, RoRfromFtoCstrict, RoRfromCtoF, RoRfromCtoFstrict, toInt, toString,
+        toFloat, application_name, getResourcePath, getDirectory, convertWeight, right_to_left, float2str,
         abbrevString, scaleFloat2String, is_proper_temp, weight_units, render_weight, volume_units, float2float, timearray2index,
-        events_internal_to_external_value, events_external_to_internal_value, closestRoRGuidePoint)
-from artisanlib import pid
+        events_internal_to_external_value, events_external_to_internal_value, smooth_list, computeDeltas, debugLogLevelActive, closestRoRGuidePoint)
 from artisanlib.time import ArtisanTime
 #from artisanlib.filters import LiveMedian
-from artisanlib.dialogs import ArtisanMessageBox
+from artisanlib.dialogs import (DesignerSplineNodesDlg, ArtisanMessageBox, artisan_information, artisan_question,
+    artisan_confirm_save_dialog, artisan_confirmation_dialog)
 from artisanlib.atypes import SerialSettings, BTBreakParams, BbpCache, AlarmSet, EnergyMetrics
+from artisanlib.styles import push_button_style
+from artisanlib.device_registry import is_special_device, is_non_temp_device, is_non_temp_device_chan, is_phidget_device, is_binary_device
 
 # import artisan.plus modules
 from plus.util import roastLink
 from plus.queue import addRoast, sendLockSchedule
 from plus.sync import clearSyncRecordHash
+from plus.controller import is_synced, is_connected
 
 from PyQt6.QtWidgets import (QApplication, QWidget, QMessageBox,
                          QGraphicsEffect,
@@ -103,18 +113,9 @@ from matplotlib.offsetbox import DraggableAnnotation # type:ignore[untyped-impor
 from matplotlib.colors import to_hex, to_rgba # type:ignore[untyped-import,unused-ignore]
 
 from artisanlib.phidgets import PhidgetManager
-from Phidget22.VoltageRange import VoltageRange # type: ignore[import-untyped]
-
-try:
-    # spanning a second multiprocessing instance on macOS falils to import the YAPI interface
-    from yoctopuce.yocto_api import YAPI # type: ignore[import-untyped]
-except Exception: # pylint: disable=broad-except
-    pass
-
-
+#from Phidget22.VoltageRange import VoltageRange
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
-
 
 
 type Interp1dKind = Literal['linear', 'nearest', 'nearest-up', 'zero', 'slinear', 'quadratic', 'cubic', 'previous', 'next']
@@ -148,7 +149,7 @@ type Interp1dKind = Literal['linear', 'nearest', 'nearest-up', 'zero', 'slinear'
 #################### Ambient Data Collection  #########################################
 #######################################################################################
 
-class AmbientWorker(QObject): # pyrefly:ignore[invalid-inheritance] # pylint: disable=too-few-public-methods # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class AmbientWorker(QObject):
     finished = pyqtSignal()
 
     def __init__(self, aw:'ApplicationWindow') -> None:
@@ -181,26 +182,30 @@ class MplCanvas(FigureCanvas):
 
     @pyqtSlot()
     def lazyredraw_on_resize(self) -> None:
-        self.lazyredraw(recomputeAllDeltas=False)
+        try:
+            # self.aw.qmc might not be established yet
+            if self.aw.redrawOnResize and self.aw.logofilename != '' and self.aw.qmc.flagon or not self.aw.qmc.statssummary or len(self.aw.qmc.timex) <= 3:
+                self.aw.qmc.lazyredraw(recomputeAllDeltas=False, smooth=False)
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
 
+    # NOTE: this resizesEvent triggers a redraw timer action to adjust a visible logo icon. A similar action is defined in main.py:resizeEvent. Read the longer comment there.
     @override
-    def resizeEvent(self, event:'QResizeEvent') -> None: # pyrefly:ignore[bad-override]
+    def resizeEvent(self, event:'QResizeEvent') -> None:
         super().resizeEvent(event) # type:ignore[no-untyped-call]
         # we only trigger a redraw on resize if a watermark is displayed to fix its aspect ratio
-        if self.aw.redrawOnResize and self.aw.logofilename != '':
+        if self.aw.redrawOnResize and self.aw.logofilename != '' and not self.aw.dashboard.dashboard_active() and (
+                # no redraw triggered through main resizeEvent; see main:aw.resizeEvent
+                self.aw.qmc.flagon or not self.aw.qmc.statssummary or len(self.aw.qmc.timex) <= 3):
             dw = event.size().width() - event.oldSize().width()   # width change
             dh = event.size().height() - event.oldSize().height() # height change
-#            t = libtime.time()
-#            # ensure that we redraw during resize only once per second
-#            if self.resizeredrawing + 0.5 < t and ((dw != 0) or (dh != 0)):
-#                self.resizeredrawing = t
-#                QTimer.singleShot(1, lazyredraw_on_resize)
             if ((dw != 0) or (dh != 0)):
-                self.lazyredraw_on_resize_timer.start(10)
+                self.lazyredraw_on_resize_timer.start(1)
 
 
 # NOTE: to have pylint to verify proper __slot__ definitions using pylint one has to remove the super class FigureCanvas here temporarily
 #   as this does not has __slot__ definitions and thus __dict__ is contained which suppresses the warnings
+#class tgraphcanvas:
 class tgraphcanvas(QObject):
     updategraphicsSignal = pyqtSignal()
     updateLargeLCDsTimeSignal = pyqtSignal(str)
@@ -235,6 +240,9 @@ class tgraphcanvas(QObject):
     showBackgroundEventsSignal = pyqtSignal(bool)
     redrawSignal = pyqtSignal(bool,bool,bool,bool,bool)
     redrawKeepViewSignal = pyqtSignal(bool,bool,bool,bool,bool)
+    monitorClosedDown = pyqtSignal()
+    canvasZoomSignal = pyqtSignal(float, float)
+    canvasPanSignal = pyqtSignal(float, float, int)
 
     umlaute_dict : Final[dict[str, str]] = {
        uchr(228): 'ae',  # U+00E4   \xc3\xa4
@@ -252,7 +260,7 @@ class tgraphcanvas(QObject):
     __slots__ = [ 'aw', 'canvas', 'alignnames', 'locale_str', 'alpha', 'palette', 'palette1', 'EvalueColor_default', 'EvalueTextColor_default', 'artisanflavordefaultlabels', 'customflavorlabels',
         'SCAAflavordefaultlabels', 'SCAflavordefaultlabels', 'CQIflavordefaultlabels', 'SweetMariasflavordefaultlabels', 'Cflavordefaultlabels', 'Eflavordefaultlabels', 'coffeegeekflavordefaultlabels',
         'Intelligentsiaflavordefaultlabels', 'IstitutoInternazionaleAssaggiatoriCaffe', 'WorldCoffeeRoastingChampionship', 'ax1', 'ax2', 'ambiWorker', 'ambiThread', 'afterTP',
-        'decay_weights', 'temp_decay_weights', 'flavorlabels', 'flavors', 'flavors_total_correction', 'flavorstartangle', 'flavoraspect', 'flavorchart_plotf', 'flavorchart_angles', 'flavorchart_plot',
+        'decay_weights', 'temp_decay_weights', 'flavorlabels', 'flavors', 'flavors_total_correction', 'flavorstartangle', 'flavoraspect', 'flavorchart_plotf', 'flavorchart_angles', 'flavorchart_plot', 'flavorchart_background_plot',
         'flavorchart_fill', 'flavorchart_labels', 'flavorchart_total', 'mode', 'mode_tempsliders', 'errorlog', 'default_delay', 'delay', 'min_delay', 'extra_event_sampling_delay',
         'phases_fahrenheit_defaults', 'phases_celsius_defaults', 'phases', 'phasesbuttonflag', 'phasesfromBackgroundflag', 'watermarksflag', 'step100temp', 'phasesLCDflag',
         'phasesLCDmode', 'phasesLCDmode_l', 'phasesLCDmode_all', 'statisticsflags', 'statisticsmode', 'AUCbegin', 'AUCbase', 'AUCbaseFlag', 'AUCtarget', 'AUCbackground',
@@ -270,8 +278,8 @@ class tgraphcanvas(QObject):
         'YOCTO_dataRate', 'YOCTO_dataRatesStrings', 'YOCTO_dataRatesValues', 'phidget1018valueFactor', 'phidget1018_async', 'phidget1018_ratio', 'phidget1018_dataRates',
         'phidget1018_changeTriggers', 'phidget1018_changeTriggersValues', 'phidget1018_changeTriggersStrings', 'phidgetVCP100x_voltageRanges', 'phidgetVCP100x_voltageRangeValues',
         'phidgetVCP100x_voltageRangeStrings', 'phidgetDAQ1400_powerSupplyStrings', 'phidgetDAQ1400_powerSupply', 'phidgetDAQ1400_inputModeStrings', 'phidgetDAQ1400_inputMode',
-        'devices', 'phidgetDevices', 'nonSerialDevices', 'nonTempDevices', 'specialDevices', 'binaryDevices', 'extradevices', 'extratimex', 'extradevicecolor1', 'extradevicecolor2', 'extratemp1',
-        'extratemp2', 'extrastemp1', 'extrastemp2', 'extractimex1', 'extractimex2', 'extractemp1', 'extractemp2', 'extratemp1lines', 'extratemp2lines',
+        'extradevices', 'extratimex', 'extradevicecolor1', 'extradevicecolor2', 'extratemp1',
+        'extratemp2', 'extrastemp1', 'extrastemp2', 'extractimex1', 'extractimex2', 'extractemp1', 'extractemp2', 'extratemp1lines', 'extratemp2lines', 'extrafill1lines', 'extrafill2lines',
         'extraname1', 'extraname2', 'extramathexpression1', 'extramathexpression2', 'extralinestyles1', 'extralinestyles2', 'extradrawstyles1', 'extradrawstyles2',
         'extralinewidths1', 'extralinewidths2', 'extramarkers1', 'extramarkers2', 'extramarkersizes1', 'extramarkersizes2', 'devicetablecolumnwidths', 'energytablecolumnwidths', 'extraNoneTempHint1',
         'extraNoneTempHint2', 'plotcurves', 'plotcurvecolor', 'overlapList', 'tight_layout_params', 'cupping_tight_layout_params', 'fig', 'ax', 'delta_ax', 'legendloc', 'legendloc_pos', 'onclick_cid',
@@ -305,7 +313,7 @@ class tgraphcanvas(QObject):
         'patheffects', 'graphstyle', 'graphfont', 'buttonvisibility', 'buttonactions', 'buttonactionstrings', 'extrabuttonactions', 'extrabuttonactionstrings',
         'xextrabuttonactions', 'xextrabuttonactionstrings', 'chargeTimerFlag', 'autoChargeFlag', 'autoDropFlag', 'autoChargeMode', 'autoDropMode', 'autoChargeIdx', 'autoDropIdx', 'markTPflag',
         'autoDRYflag', 'autoFCsFlag', 'autoCHARGEenabled', 'autoDRYenabled', 'autoFCsenabled', 'autoDROPenabled', 'projectionconstant',
-        'projectionmode', 'transMappingMode', 'weight', 'roasted_defects_weight', 'volume', 'density', 'roasted_defects_mode', 'density_roasted', 'volumeCalcUnit', 'volumeCalcWeightInStr',
+        'projectionmode', 'transMappingMode', 'weight', 'end_weight_est', 'roasted_defects_weight', 'volume', 'density', 'roasted_defects_mode', 'density_roasted', 'volumeCalcUnit', 'volumeCalcWeightInStr',
         'volumeCalcWeightOutStr', 'container_names', 'container_weights', 'specialevents', 'etypes', 'etypesdefault',
         'alt_etypesdefault', 'default_etypes_set', 'specialeventstype',
         'specialeventsStrings', 'specialeventsvalue', 'eventsGraphflag', 'clampEvents', 'renderEventsDescr', 'eventslabelschars', 'eventsshowflag',
@@ -360,10 +368,10 @@ class tgraphcanvas(QObject):
         'ax_background', 'block_update', 'fmt_data_RoR', 'fmt_data_curve', 'running_LCDs', 'plotterstack', 'plotterequationresults', 'plottermessage', 'alarm_popup_timout',
         'RTtemp1', 'RTtemp2', 'RTextratemp1', 'RTextratemp2', 'RTextratx', 'idx_met', 'showmet', 'met_annotate', 'met_timex_temp1_delta',
         'extendevents', 'statssummary', 'showtimeguide', 'statsmaxchrperline', 'energyunits', 'powerunits', 'sourcenames', 'loadlabels_setup',
-        'loadratings_setup', 'ratingunits_setup', 'sourcetypes_setup', 'load_etypes_setup', 'presssure_percents_setup', 'loadevent_zeropcts_setup',
+        'loadratings_setup', 'ratingunits_setup', 'sourcetypes_setup', 'load_etypes_setup', 'pressure_percents_setup', 'loadevent_zeropcts_setup',
         'loadevent_hundpcts_setup', 'preheatDuration_setup', 'preheatenergies_setup', 'betweenbatchDuration_setup', 'betweenbatchenergies_setup',
         'coolingDuration_setup', 'coolingenergies_setup', 'betweenbatch_after_preheat_setup', 'electricEnergyMix_setup', 'gasMix_setup', 'energyresultunit_setup',
-        'kind_list', 'perKgRoastMode', 'loadlabels', 'loadratings', 'ratingunits', 'sourcetypes', 'load_etypes', 'presssure_percents', 'loadevent_zeropcts',
+        'kind_list', 'perKgRoastMode', 'loadlabels', 'loadratings', 'ratingunits', 'sourcetypes', 'load_etypes', 'pressure_percents', 'loadevent_zeropcts',
         'loadevent_hundpcts', 'preheatDuration', 'preheatenergies', 'betweenbatchDuration', 'betweenbatchenergies', 'coolingDuration', 'coolingenergies',
         'betweenbatch_after_preheat', 'electricEnergyMix', 'gasMix', 'baseX', 'baseY', 'base_horizontalcrossline', 'base_verticalcrossline',
         'base_messagevisible', 'colorDifferenceThreshold', 'handles', 'labels', 'legend_lines', 'eventmessage', 'backgroundeventmessage',
@@ -372,14 +380,18 @@ class tgraphcanvas(QObject):
         'segmentpickflag', 'segmentdeltathreshold', 'segmentsamplesthreshold', 'stats_summary_rect', 'title_text', 'title_artist', 'title_width',
         'background_title_width', 'xlabel_text', 'xlabel_artist', 'xlabel_width', 'mathdictionary_base',
         'ambient_pressure_sampled', 'ambient_humidity_sampled', 'ambientTemp_sampled', 'backgroundmovespeed', 'chargeTimerPeriod', 'flavors_default_value',
-        'fmt_data_ON', 'l_subtitle', 'projectDeltaFlag', 'btbreak_params','bbpCache', 'glow',
+        'fmt_data_ON', 'l_subtitle', 'projectDeltaFlag', 'btbreak_params','bbpCache', 'bbpPrevRoast', 'glow',
         'custom_event_dlg_default_type', 'custom_event_dlg_default_type', 'foreground_event_ind', 'foreground_event_pick_position', 'foreground_event_last_picked_ind',
         'foreground_event_last_picked_pos', 'background_event_ind', 'background_event_pos', 'background_event_pick_position',
         'background_event_last_picked_ind', 'background_event_last_picked_pos', 'event_selected',
         'foreground_event_pos', 'plus_lockSchedule_sent_account', 'plus_lockSchedule_sent_date', 'specialeventplaybackramp', 'ramp_lookahead',
         'CO2kg_per_BTU_default', 'CO2kg_per_BTU', 'Biogas_CO2_Reduction', 'Biogas_CO2_Reduction_default',
         'meterunitnames', 'meterreads_default', 'meterreads', 'meterlabels_setup', 'meterlabels', 'meterunits_setup', 'meterunits',
-        'meterfuels_setup', 'meterfuels', 'metersources_setup', 'metersources', 'playbackdrop_min_roasttime', 'TP_max_roasttime'
+        'meterfuels_setup', 'meterfuels', 'metersources_setup', 'metersources', 'playbackdrop_min_roasttime', 'TP_max_roasttime',
+        'single_click_mpl_upperleft_corner_timer', 'single_click_mpl_upperleft_corner_TIMEOUT',
+        'profile_upload_limit', 'last_profile_upload_times',
+        'zoom_follow_pan_x', 'zoom_follow_pan_y', 'main_event_buttons_undo_enabled', 'plus_beans_reminder_on_start',
+        'last_fit_title_max_chars', 'designer_dashboard_was_active_on_open', 'designer_background_mode', 'designer_loaded_foreground_profile_file'
         ]
 
 
@@ -395,7 +407,7 @@ class tgraphcanvas(QObject):
 
         #default palette of colors
         self.locale_str:str = locale
-        self.alpha:dict[str,float] = {'analysismask':0.4,'statsanalysisbkgnd':1.0,'legendbg':0.4}
+        self.alpha:dict[str,float] = {'analysismask':0.4,'statsanalysisbkgnd':1.0,'legendbg':0.8}
         self.palette:dict[str,str] = {'background':'#ffffff','grid':'#e5e5e5','ylabel':'#808080','xlabel':'#808080','title':'#0c6aa6',
                         'title_focus':'#cc0f50', 'title_hidden':'#808080',
                         'rect1':'#e5e5e5','rect2':'#b2b2b2','rect3':'#e5e5e5','rect4':'#bde0ee','rect5':'#d3d3d3',
@@ -405,7 +417,7 @@ class tgraphcanvas(QObject):
                         'specialeventbox':'#ff5871','specialeventtext':'#ffffff',
                         'bgeventmarker':'#7f7f7f','bgeventtext':'#000000',
                         'mettext':'#ffffff','metbox':'#cc0f50',
-                        'aucguide':'#0c6aa6','messages':'#000000','aucarea':'#767676',
+                        'aucguide':'#0c6aa6','messages':'#585656','aucarea':'#767676',
                         'rorguide':'#ff8c00',
                         'analysismask':'#bababa','statsanalysisbkgnd':'#ffffff'}
         self.palette1 = self.palette.copy()
@@ -418,11 +430,12 @@ class tgraphcanvas(QObject):
 
 
         # standard math functions allowed in symbolic formulas
-        self.mathdictionary_base:dict[str,float|Callable[[Any], float]|Callable[[Any, Any], float]] = {
+        self.mathdictionary_base:dict[str,float|Callable[[Any], float]|Callable[[Any, Any], float]] = { # zuban:ignore[assignment,unused-ignore]
             'min':min,'max':max,'sin':math.sin,'cos':math.cos,'tan':math.tan,
             'pow':math.pow,'exp':math.exp,'pi':math.pi,'e':math.e,
             'abs':abs,'acos':math.acos,'asin':math.asin,'atan':math.atan,
             'log':math.log,'radians':math.radians,
+            'round':round,
             'sqrt':math.sqrt,'degrees':math.degrees,'bit':lambda n,x:min(1,(int(x) & (1<<int(n))))} # pyright:ignore[reportUnknownArgumentType]
 
 
@@ -576,6 +589,7 @@ class tgraphcanvas(QObject):
         self.flavorchart_plotf:list[float]|None = None
         self.flavorchart_angles:list[float]|None = None
         self.flavorchart_plot:Line2D|None = None
+        self.flavorchart_background_plot:Line2D|None = None
         self.flavorchart_fill:PolyCollection|None = None
         self.flavorchart_labels:list[Annotation]|None = None
         self.flavorchart_total:Text|None = None
@@ -604,7 +618,7 @@ class tgraphcanvas(QObject):
         self.errorlog:list[str] = []
 
         # default delay between readings in milliseconds
-        self.default_delay: Final[int] = 2000 # default 2s
+        self.default_delay: Final[int] = 1000 # default 1s
         self.delay:int = self.default_delay
         self.min_delay: Final[int] = 100 #250 # 1000 # Note that already a 0.25s min delay puts a lot of performance pressure on the app
 
@@ -612,8 +626,8 @@ class tgraphcanvas(QObject):
         self.extra_event_sampling_delay:int = 0 # sync, 0.5s, 1.0s, 1.5s,.., 5s => 0, 500, 1000, 1500, .. # 0, 500, 1000, 1500, ...
 
         #watermarks limits: dryphase1, dryphase2 (DRY), midphase (FCs), and finish phase Y limits
-        self.phases_fahrenheit_defaults: Final[list[int]] = [300,300,390,450]
-        self.phases_celsius_defaults: Final[list[int]] = [150,150,200,230]
+        self.phases_fahrenheit_defaults: Final[list[int]] = [212,300,390,450]
+        self.phases_celsius_defaults: Final[list[int]] = [100,150,200,230]
         self.phases:list[int] = self.phases_fahrenheit_defaults # contains either the phases_filter or phases_espresso, depending on the mode
         #this flag makes the main push buttons DryEnd, and FCstart change the phases[1] and phases[2] respectively
         self.phasesbuttonflag:bool = True #False no change; True make the DRY and FC buttons change the phases during roast automatically
@@ -624,7 +638,7 @@ class tgraphcanvas(QObject):
         #show phases LCDs during roasts
         self.phasesLCDflag:bool = True
         self.phasesLCDmode:int = 1 # one of 0: time, 1: percentage, 2: temp mode
-        self.phasesLCDmode_l:list[int] = [1,1,1] # stores last phases LCD mode per app state (OFF/ON/RECORDING)
+        self.phasesLCDmode_l:list[int] = [1,1,1] # stores last phases LCD mode per roast phase (Drying, Mailard, Finishing)
         self.phasesLCDmode_all:list[bool] = [False,False,True]
 
 
@@ -637,7 +651,7 @@ class tgraphcanvas(QObject):
 
         # Area Under Curve (AUC)
         self.AUCbegin:int = 1 # counting begins after 0: CHARGE, 1: TP (default), 2: DE, 3: FCs
-        self.AUCbase:float = 212 # base temperature above which the area is calculated (default 212F/110C)
+        self.AUCbase:float = 212 # base temperature above which the area is calculated (default 212F/100C)
         self.AUCbaseFlag:bool = False # if True, base AUC is taken from BT at AUCbegin event
         self.AUCtarget:int = 640 # target AUC for prediction
         self.AUCbackground:float = -1 # AUC of background profile or -1 if none loaded
@@ -655,6 +669,7 @@ class tgraphcanvas(QObject):
 
         #DEVICES
         self.device:int = 18                                    # default device selected to None (18). Calls appropriate function
+                                                                # note that the self.device number is one higher than the index in self.devices thus we access as self.devices[self.device -1]
 
         self.device_logging:bool = False # turn on/off device debug logging (MODBUS, ..) # Note that MODBUS log messages are written to the main artisan log file
         # Phidget messages are logged to the artisan device log
@@ -756,19 +771,32 @@ class tgraphcanvas(QObject):
         self.phidget1018_changeTriggersValues: Final[list[int]] = list(range(0,51,1))
         self.phidget1018_changeTriggersStrings: Final[list[str]] = [f'{x*10}mV' for x in self.phidget1018_changeTriggersValues]
 
-        self.phidgetVCP100x_voltageRanges: list[int] = [VoltageRange.VOLTAGE_RANGE_AUTO]*8
+        self.phidgetVCP100x_voltageRanges: list[int] = [11]*8 # [int(VoltageRange.VOLTAGE_RANGE_AUTO)]*8
+#        self.phidgetVCP100x_voltageRangeValues: Final[list[VoltageRange]] = [
+#            VoltageRange.VOLTAGE_RANGE_AUTO,
+#            VoltageRange.VOLTAGE_RANGE_10mV,
+#            VoltageRange.VOLTAGE_RANGE_40mV,
+#            VoltageRange.VOLTAGE_RANGE_200mV,
+#            VoltageRange.VOLTAGE_RANGE_312_5mV,
+#            VoltageRange.VOLTAGE_RANGE_400mV,
+#            VoltageRange.VOLTAGE_RANGE_1000mV,
+#            VoltageRange.VOLTAGE_RANGE_2V,
+#            VoltageRange.VOLTAGE_RANGE_5V,
+#            VoltageRange.VOLTAGE_RANGE_15V,
+#            VoltageRange.VOLTAGE_RANGE_40V
+#        ]
         self.phidgetVCP100x_voltageRangeValues: Final[list[int]] = [
-            VoltageRange.VOLTAGE_RANGE_AUTO,
-            VoltageRange.VOLTAGE_RANGE_10mV,
-            VoltageRange.VOLTAGE_RANGE_40mV,
-            VoltageRange.VOLTAGE_RANGE_200mV,
-            VoltageRange.VOLTAGE_RANGE_312_5mV,
-            VoltageRange.VOLTAGE_RANGE_400mV,
-            VoltageRange.VOLTAGE_RANGE_1000mV,
-            VoltageRange.VOLTAGE_RANGE_2V,
-            VoltageRange.VOLTAGE_RANGE_5V,
-            VoltageRange.VOLTAGE_RANGE_15V,
-            VoltageRange.VOLTAGE_RANGE_40V
+            11,#VoltageRange.VOLTAGE_RANGE_AUTO,
+            1, #VoltageRange.VOLTAGE_RANGE_10mV,
+            2, #VoltageRange.VOLTAGE_RANGE_40mV,
+            3, #VoltageRange.VOLTAGE_RANGE_200mV,
+            4, #VoltageRange.VOLTAGE_RANGE_312_5mV,
+            5, #VoltageRange.VOLTAGE_RANGE_400mV,
+            6, #VoltageRange.VOLTAGE_RANGE_1000mV,
+            7, #VoltageRange.VOLTAGE_RANGE_2V,
+            8, #VoltageRange.VOLTAGE_RANGE_5V,
+            9, #VoltageRange.VOLTAGE_RANGE_15V,
+            10 #VoltageRange.VOLTAGE_RANGE_40V
         ]
         self.phidgetVCP100x_voltageRangeStrings: Final[list[str]] = [
             'Auto',
@@ -789,399 +817,6 @@ class tgraphcanvas(QObject):
         self.phidgetDAQ1400_inputModeStrings: Final[list[str]] = ['NPN','PNP']
         self.phidgetDAQ1400_inputMode:int = 0
 
-        #menu of thermocouple devices
-        #device with first letter + only shows in extra device tab
-        #device with first letter - does not show in any tab (but its position in the list is important)
-        # device labels (used in Dialog config).
-
-        # ADD DEVICE: to add a device you have to modify several places. Search for the tag "ADD DEVICE:" in the code
-        # (check also the tags in comm.py and devices.py!!)
-        # - add to self.devices
-        self.devices: Final[list[str]] = [
-                        #Fuji PID               #0
-                       'Omega HH806AU',         #1
-                       'Omega HH506RA',         #2
-                       'CENTER 309',            #3
-                       'CENTER 306',            #4
-                       'CENTER 305',            #5
-                       'CENTER 304',            #6
-                       'CENTER 303',            #7
-                       'CENTER 302',            #8
-                       'CENTER 301',            #9
-                       'CENTER 300',            #10
-                       'VOLTCRAFT K204',        #11
-                       'VOLTCRAFT K202',        #12
-                       'VOLTCRAFT 300K',        #13
-                       'VOLTCRAFT 302KJ',       #14
-                       'EXTECH 421509',         #15
-                       'Omega HH802U',          #16
-                       'Omega HH309',           #17
-                       'NONE',                  #18
-                       '-ARDUINOTC4',           #19
-                       'TE VA18B',              #20
-                       '+CENTER 309 34',        #21
-                       '+PID SV/DUTY %',        #22
-                       'Omega HHM28[6]',        #23
-                       '+VOLTCRAFT K204 34',    #24
-                       '+Virtual',              #25
-                       '-DTAtemperature',       #26
-                       'Program',               #27
-                       '+ArduinoTC4 34',        #28
-                       'MODBUS',                #29
-                       'VOLTCRAFT K201',        #30
-                       'Amprobe TMD-56',        #31
-                       '+ArduinoTC4 56',        #32
-                       '+MODBUS 34',            #33
-                       'Phidget 1048 4xTC 01',  #34
-                       '+Phidget 1048 4xTC 23', #35
-                       '+Phidget 1048 4xTC AT', #36
-                       'Phidget 1046 4xRTD 01', #37
-                       '+Phidget 1046 4xRTD 23',#38
-                       'Mastech MS6514',        #39
-                       'Phidget IO 01',         #40
-                       '+Phidget IO 23',        #41
-                       '+Phidget IO 45',        #42
-                       '+Phidget IO 67',        #43
-                       '+ArduinoTC4 78',        #44
-                       'Yocto Thermocouple',    #45
-                       'Yocto PT100',           #46
-                       'Phidget 1045 IR',       #47
-                       '+Program 34',           #48
-                       '+Program 56',           #49
-                       'DUMMY',                 #50
-                       '+CENTER 304 34',        #51
-                       'Phidget 1051 1xTC 01',  #52
-                       'Hottop BT/ET',          #53
-                       '+Hottop Heater/Fan',    #54
-                       '+MODBUS 56',            #55
-                       'Apollo DT301',          #56
-                       'EXTECH 755',            #57
-                       'Phidget TMP1101 4xTC 01',  #58
-                       '+Phidget TMP1101 4xTC 23', #59
-                       '+Phidget TMP1101 4xTC AT', #60
-                       'Phidget TMP1100 1xTC',     #61
-                       'Phidget 1011 IO 01',       #62
-                       'Phidget HUB IO 01',        #63
-                       '+Phidget HUB IO 23',       #64
-                       '+Phidget HUB IO 45',       #65
-                       '-Omega HH806W',            #66 NOT WORKING
-                       'VOLTCRAFT PL-125-T2',      #67
-                       'Phidget TMP1200 1xRTD A',  #68
-                       'Phidget IO Digital 01',    #69
-                       '+Phidget IO Digital 23',   #70
-                       '+Phidget IO Digital 45',   #71
-                       '+Phidget IO Digital 67',   #72
-                       'Phidget 1011 IO Digital 01', #73
-                       'Phidget HUB IO Digital 01', #74
-                       '+Phidget HUB IO Digital 23',#75
-                       '+Phidget HUB IO Digital 45',#76
-                       'VOLTCRAFT PL-125-T4',       #77
-                       '+VOLTCRAFT PL-125-T4 34',   #78
-                       'S7',                        #79
-                       '+S7 34',                    #80
-                       '+S7 56',                    #81
-                       '+S7 78',                    #82
-                       'Aillio Bullet R1 BT/DT',             #83
-                       '+Aillio Bullet R1 Heater/Fan',       #84
-                       '+Aillio Bullet R1 BT RoR/Drum',      #85
-                       '+Aillio Bullet R1 Voltage/Exhaust',  #86
-                       '+Aillio Bullet R1 State/Fan RPM',    #87
-                       '+Program 78',               #88
-                       '+Program 910',              #89
-                       '+Slider 01',                #90
-                       '+Slider 23',                #91
-                       '-Probat Middleware',                 #92
-                       '-Probat Middleware burner/drum',     #93
-                       '-Probat Middleware fan/pressure',    #94
-                       'Phidget DAQ1400 Current',   #95
-                       'Phidget DAQ1400 Frequency', #96
-                       'Phidget DAQ1400 Digital',   #97
-                       'Phidget DAQ1400 Voltage',   #98
-                       'Aillio Bullet R1 IBTS/BT',  #99
-                       'Yocto IR',                  #100
-                       'Behmor BT/CT',              #101
-                       '+Behmor 34',                #102
-                       'VICTOR 86B',                #103
-                       '+Behmor 56',                #104
-                       '+Behmor 78',                #105
-                       'Phidget HUB IO 0',          #106
-                       'Phidget HUB IO Digital 0',  #107
-                       'Yocto 4-20mA Rx',           #108
-                       '+MODBUS 78',                #109
-                       '+S7 910',                   #110
-                       'WebSocket',                 #111
-                       '+WebSocket 34',             #112
-                       '+WebSocket 56',             #113
-                       '+Phidget TMP1200 1xRTD B',  #114
-                       'HB BT/ET',                  #115
-                       '+HB DT/IT',                 #116
-                       '+HB AT',                    #117
-                       '+WebSocket 78',             #118
-                       '+WebSocket 910',            #119
-                       'Yocto 0-10V Rx',            #120
-                       'Yocto milliVolt Rx',        #121
-                       'Yocto Serial',              #122
-                       'Phidget VCP1000',           #123
-                       'Phidget VCP1001',           #124
-                       'Phidget VCP1002',           #125
-                       'ARC BT/ET',                 #126
-                       '+ARC MET/IT',               #127
-                       '+ARC AT',                   #128
-                       'Yocto Power',               #129
-                       'Yocto Energy',              #130
-                       'Yocto Voltage',             #131
-                       'Yocto Current',             #132
-                       'Yocto Sensor',              #133
-                       'Santoker BT/ET',            #134
-                       '+Santoker Power/Fan',       #135
-                       '+Santoker Drum',            #136
-                       'Phidget DAQ1500',           #137
-                       'Kaleido BT/ET',             #138
-                       '+Kaleido SV/AT',            #139
-                       '+Kaleido Drum/AH',          #140
-                       '+Kaleido Heater/Fan',       #141
-                       'IKAWA',                     #142
-                       '+IKAWA SET/RPM',            #143
-                       '+IKAWA Heater/Fan',         #144
-                       '+IKAWA State/Humidity',     #145
-                       'Phidget DAQ1000 01',        #146
-                       '+Phidget DAQ1000 23',       #147
-                       '+Phidget DAQ1000 45',       #148
-                       '+Phidget DAQ1000 67',       #149
-                       '+MODBUS 910',               #150
-                       '+S7 1112',                  #151
-                       'Phidget DAQ1200 01',        #152
-                       '+Phidget DAQ1200 23',       #153
-                       'Phidget DAQ1300 01',        #154
-                       '+Phidget DAQ1300 23',       #155
-                       'Phidget DAQ1301 01',        #156
-                       '+Phidget DAQ1301 23',       #157
-                       '+Phidget DAQ1301 45',       #158
-                       '+Phidget DAQ1301 67',       #159
-                       f'+IKAWA {deltaLabelUTF8}Humidity/{deltaLabelUTF8}Humidity Dir.',    #160
-                       '+Omega HH309 34',           #161
-                       'Digi-Sense 20250-07',       #162
-                       'Extech 42570',              #163
-                       'Mugma BT/ET',               #164
-                       '+Mugma Heater/Fan',         #165
-                       '+Mugma Heater/Catalyzer',   #166
-                       '+Mugma SV',                 #167
-                       'Phidget TMP1202 1xRTD A',   #168
-                       '+Phidget TMP1202 1xRTD B',  #169
-                       'ColorTrack Serial',         #170
-                       'Santoker R BT/ET',          #171
-                       '+Santoker IR/Board',        #172
-                       '+Santoker DelatBT/DeltaET', #173
-                       'ColorTrack BT',             #174
-                       'Thermoworks BlueDOT',       #175
-                       'Aillio Bullet R2',          #176
-                       '+PID P/I',                  #177
-                       '+PID D/Error',              #178
-                       '+Shelly 3EM Pro Energy/Return', #179
-                       '+Shelly Plug Energy/Last',      #180
-                       '+Shelly 3EM Pro Power/S',       #181
-                       '+Shelly Plug Power/Temp',       #182
-                       '+Shelly Plug Voltage/Current',  #183
-                       'TASI TA612C',                   #184
-                       '+TASI TA612C 34',               #185
-                       '+CM ET/BT',                     #186
-                       '+RoastSeeNEXT Agtron/Crack',    #187
-                       '+RoastSeeNEXT RoR/FoR',         #188
-                       '+RoastSeeNEXT Distance/Time',   #189
-                       '+RoastSeeNEXT Yellow',          #190
-                       '+Phidget TMP1000',           #191
-                       '+Phidget HUM1000 Hum/Temp',  #192
-                       '+Phidget PRE1000',           #193
-                       '+Yocto Meteo Hum/Temp',      #194
-                       '+Yocto Meteo Pressure'       #195
-                       ]
-
-        # ADD DEVICE:
-        # ids of (main) Phidget devices (without a + in front of their name string) as well as Phidget TMP100, HUM100 or PRE1000
-        self.phidgetDevices : Final[list[int]] = [
-            34, # Phidget 1048
-            37, # Phidget 1046
-            40, # Phidget IO
-            47, # Phidget 1045
-            52, # Phidget 1051
-            58, # Phidget TMP1101
-            61, # Phidget TMP1100
-            62, # Phidget 1011
-            63, # Phidget HUB IO 01
-            64, # Phidget HUB IO 23 # + device but need to be mounted directly
-            65, # Phidget HUB IO 45 # + device but need to be mounted directly
-            68, # Phidget TMP1200
-            69, # Phidget IO Digital
-            73, # Phidget 1011 IO Digital
-            74, # Phidget HUB IO Digital 01
-            75, # Phidget HUB IO Digital 23 # + device but need to be mounted directly
-            76, # Phidget HUB IO Digital 45 # + device but need to be mounted directly
-            95, # Phidget DAQ1400 Current
-            96, # Phidget DAQ1400 Frequency
-            97, # Phidget DAQ1400 Digital
-            98, # Phidget DAQ1400 Voltage
-            106, # Phidget HUB IO 0
-            107, # Phidget HUB IO Digital 0
-            123, # Phidget VCP1000
-            124, # Phidget VCP1001
-            125, # Phidget VCP1002
-            137, # Phidget DAQ1500
-            146, # Phidget DAQ1000 01
-            152, # Phidget DAQ1200 01
-            154, # Phidget DAQ1300 01
-            156, # Phidget DAQ1301 01
-            168, # Phidget TMP1202
-            191, # +Phidget TMP1000
-            192, # +Phidget HUM1000 Hum/Temp
-            193, # +Phidget PRE1000
-        ]
-
-        # ADD DEVICE:
-        # ids of (main) devices (without a + in front of their name string)
-        # that do NOT communicate via any serial port thus do not need any serial port configuration
-        self.nonSerialDevices : Final[list[int]] = self.phidgetDevices + [
-            18, # NONE (manual)
-            27, # Program
-            45, # Yocto Thermocouple
-            46, # Yocto PT100
-            79, # S7
-            83, # Aillio Bullet R1 BT/DT
-            99, # Aillio Bullet R1 IBTS/BT
-            100, # Yocto IR
-            108, # Yocto 4-20mA Rx
-            111, # WebSocket
-            120, # Yocto-0-10V-Rx
-            121, # Yocto-milliVolt-Rx
-            122, # Yocto-Serial
-            129, # Yocto Power
-            130, # Yocto Energy
-            131, # Yocto Voltage
-            132, # Yocto Current
-            133, # Yocto Sensor
-            134, # Santoker BT/ET
-            138, # Kaleido BT/ET
-            142, # IKAWA,
-            164, # Mugma BT/ET
-            171, # Santoker R BT/ET
-            174, # ColorTrack BT
-            175, # Thermoworks BlueDOT
-            176, # Aillio Bullet R2
-            194, # +Yocto Meteo Hum/Temp
-            195  # +Yocto Meteo Pressure
-        ]
-
-        # ADD DEVICE:
-        # ids of devices temperature conversions should not be applied
-        self.nonTempDevices : Final[list[int]] = [
-            22, # +PID SV/DUTY %
-            25, # +Virtual
-            40, # Phidget IO 01
-            41, # +Phidget IO 23
-            42, # +Phidget IO 45
-            43, # +Phidget IO 67
-            50, # DUMMY
-            54, # +Hottop Heater/Fan
-            57, # EXTECH 755
-            62, # Phidget 1011 IO 01
-            63, # Phidget HUB IO 01
-            64, # +Phidget HUB IO 23
-            65, # +Phidget HUB IO 45
-            69, # Phidget IO Digital 01
-            70, # +Phidget IO Digital 23
-            71, # +Phidget IO Digital 45
-            72, # +Phidget IO Digital 67
-            73, # Phidget 1011 IO Digital 01
-            74, # Phidget HUB IO Digital 0
-            75, # +Phidget HUB IO Digital 23
-            76, # +Phidget HUB IO Digital 45
-            84, # +Aillio Bullet R1 Heater/Fan
-            87, # +Aillio Bullet R1 State
-            90, # +Slider 01
-            91, # +Slider 23
-            95, # Phidget DAQ1400 Current
-            96, # Phidget DAQ1400 Frequency
-            97, # Phidget DAQ1400 Digital
-            98, # Phidget DAQ1400 Voltage
-            106, # Phidget HUB IO 0
-            107, # Phidget HUB IO Digital 0
-            108, # Yocto 4-20mA Rx
-            120, # Yocto-0-10V-Rx
-            121, # Yocto-milliVolt-Rx
-            122, # Yocto-Serial
-            123, # Phidget VCP1000
-            124, # Phidget VCP1001
-            125, # Phidget VCP1002
-            129, # Yocto Power
-            130, # Yocto Energy
-            131, # Yocto Voltage
-            132, # Yocto Current
-            133, # Yocto Sensor
-            135, # Santoker Power/Fan
-            136, # Santoker Drum
-            137, # Phidget DAQ1500
-            140, # Kaleido Drum/AH
-            141, # Kaleido Heater/Fan
-            143, # IKAWA Set/RPM
-            144, # IKAWA Heater/Fan
-            145, # IKAWA State/Humidity
-            146, # Phidget DAQ1000 01
-            147, # +Phidget DAQ1000 23
-            148, # +Phidget DAQ1000 45
-            149, # +Phidget DAQ1000 67
-            152, # Phidget DAQ1200 01
-            153, # +Phidget DAQ1200 23
-            154, # Phidget DAQ1300 01
-            155, # +Phidget DAQ1300 23
-            156, # Phidget DAQ1301 01
-            157, # +Phidget DAQ1301 23
-            158, # +Phidget DAQ1301 45
-            159, # +Phidget DAQ1301 67
-            160, # IKAWA \Delta Humidity / \Delat Humidity direction
-            165, # +Mugma Heater/Fan
-            166, # +Mugma Heater/Catalyzer
-            170, # ColorTrack Serial
-            173, # +Santoker BT RoR / ET RoR
-            174, # ColorTrack BT
-            177, # +PID P/I
-            178, # +PID D/Error
-            179, # +Shelly 3EM Pro Energy/Return
-            180, # +Shelly Plug Total/Last
-            181, # +Shelly 3EM Pro Power/S
-            182, # +Shelly Plug Power/Temp
-            183, # +Shelly Plug Voltage/Current
-            187, # +RoastSeeNEXT Agtron/Crack
-            188, # +RoastSeeNEXT RoR/FOR
-            189, # +RoastSeeNEXT Distance/Time
-            190, # +RoastSeeNEXT Yellow
-            191, # +Phidget TMP1000
-            192, # +Phidget HUM1000 Hum/Temp
-            193, # +Phidget PRE1000
-            194, # +Yocto Meteo Hum/Temp
-            195  # +Yocto Meteo Pressure
-        ]
-
-        # ADD DEVICE:
-        # ids of special devices certain input filters should not be applied
-        self.specialDevices : Final[list[int]] = [
-            18, # NONE (Manual)
-            25, # Virtual
-            50, # Dummy
-            90, # Slider01
-            91  # Slider23
-        ]
-
-        # ADD DEVICE:
-        # ids of devices with binary results (0 and 1) certain input filters should not be applied
-        self.binaryDevices : Final[list[int]] = [
-            69, # Phidget IO Digital 01
-            70, # Phidget IO Digital 23
-            71, # Phidget IO Digital 45
-            72, # Phidget IO Digital 67
-            73, # Phidget 1011 IO Digital 01
-            74, # Phidget HUB IO Digital 01
-            75, # Phidget HUB IO Digital 23
-            76  # Phidget HUB IO Digital 45
-        ]
 
         #extra devices
         self.extradevices:list[int] = []                            # list with indexes for extra devices
@@ -1203,6 +838,8 @@ class tgraphcanvas(QObject):
         # however, the invariants len(extractimex1) = len(extractemp1) and len(extractimex2) = len(extractemp2) always hold
         self.extratemp1lines:list[Line2D] = []                      # lists with extra lines for speed drawing
         self.extratemp2lines:list[Line2D] = []
+        self.extrafill1lines:list[PolyCollection|None] = []         # lists with extra polycollections from fill_inbetween for speed drawing (None if no file at that extratemp1lines position)
+        self.extrafill2lines:list[PolyCollection|None] = []           # extrafill1lines/extrafill2lines have always the same length as extratemp1lines/extratemp2lines
         self.extraname1:list[str] = []                              # name of labels for line (like ET or BT) - legend
         self.extraname2:list[str] = []
         self.extramathexpression1:list[str] = []                    # list with user defined math evaluating strings. Example "2*cos(x)"
@@ -1236,15 +873,17 @@ class tgraphcanvas(QObject):
         # with tight_layout=True, the matplotlib canvas expands to the maximum using figure.autolayout
         self.fig:Figure = self.canvas.fig
 
-        self.fig.patch.set_facecolor(str(self.palette['canvas']))
+        self.fig.patch.set_facecolor(self.palette['canvas'])
 
         self.ax:Axes|None
         self.ax = self.fig.add_subplot(111,facecolor=self.palette['background'])
         self.delta_ax:_AxesBase|None = None
-        self.delta_ax = self.ax.twinx()  # ty:ignore[possibly-missing-attribute]
+        self.delta_ax = self.ax.twinx()
+
+        self.last_fit_title_max_chars:int|None = None # remembers the title max chars as computed in fit_titles for on-screen rendering for pdf creation
 
         #legend location
-        self.legendloc:int = 7
+        self.legendloc:int = 4
         self.legendloc_pos:tuple[float,float]|None = None # holds the custom position of the legend set on profile load and reset after first redraw
 
         self.fig.subplots_adjust(
@@ -1257,7 +896,7 @@ class tgraphcanvas(QObject):
         #self.fig.canvas.set_cursor = lambda _: None # type: ignore[assignment, method-assign] # deactivate the busy cursor on slow full redraws
 
         # important to make the Qt canvas transparent (note that this changes stylesheets of children like popups too!):
-        if isinstance(self.fig.canvas, QWidget): # pyrefly: ignore[invalid-argument]
+        if isinstance(self.fig.canvas, QWidget):
             cast(QWidget, self.fig.canvas).setStyleSheet('background-color:transparent;') # default is white
 
         self.onclick_cid:int = self.fig.canvas.mpl_connect('button_press_event', self.onclick)
@@ -1306,6 +945,10 @@ class tgraphcanvas(QObject):
 
         self.zoom_follow:bool = False # if True, Artisan "follows" BT in the center by panning during recording. Activated via a click on the HOME icon
         self.zoom_follow_onET:bool = False # if True, the Zoom Follow follows ET (or ET RoR if fmt_data_RoR is set) instead of BT (or BT RoR if fmt_data_RoR is set)
+        # panning factor relative to the distance (xmax - xmin) applied after centering
+        #   0: no panning, 1: pan canvas one full screen to the left/bottom, -1: pan canvas one full screen to the right/top
+        self.zoom_follow_pan_x:float = 0
+        self.zoom_follow_pan_y:float = 0
 
         self.alignEvent = 0 # 0:CHARGE, 1:DRY, 2:FCs, 3:FCe, 4:SCs, 5:SCe, 6:DROP, 7:ALL
         self.alignnames = [
@@ -1341,6 +984,11 @@ class tgraphcanvas(QObject):
         self.roastpropertiesflag:int = 1  #resets roast properties if not zero
         self.roastpropertiesAutoOpenFlag:int = 0  #open roast properties dialog on CHARGE if not zero
         self.roastpropertiesAutoOpenDropFlag:int = 0  #open roast properties dialog on DROP if not zero
+
+        # if True and plus is connected reminds user to set beans and open Roast Properties dialog if not yet set (once)
+        # this flag is reset after the warning dialog popped up once and is set to True again on OFF and
+        self.plus_beans_reminder_on_start:bool = True
+
         self.title:str = QApplication.translate('Scope Title', 'Roaster Scope')
         self.title_show_always:bool = False
         self.ambientTemp:float = 0.
@@ -1484,7 +1132,7 @@ class tgraphcanvas(QObject):
         #ATTENTION: never change this flag directly. Use the methods self.fileDirty() and self.fileClean() instead!!
         self.safesaveflag:bool = False
 
-        self.pid = pid.PID()
+        self.pid:pid.PID|None = None
 
         #background profile
         self.background:bool = False # set to True if loaded background profile is shown and False if hidden
@@ -1608,7 +1256,7 @@ class tgraphcanvas(QObject):
         self.batchprefix:str = '#'
         self.neverUpdateBatchCounter:bool = False
         # profile batch nr
-        self.roastbatchnr:int = 0 # batch number of the roast; if roastbatchnr=0, prefix/counter is hidden/inactiv (initialized to 0 on roast START)
+        self.roastbatchnr:int = 0 # batch number of the roast; if roastbatchnr=0, prefix/counter is hidden/inactive (initialized to 0 on roast START)
         self.roastbatchprefix:str = self.batchprefix # batch prefix of the roast
         self.roastbatchpos:int = 1 # position of the roast in the roast session (first batch, second batch,..)
         self.roasttzoffset:int = libtime.timezone # timezone offset to be added to roastepoch to get time in local timezone; NOTE: this is not set/updated on loading a .alog profile!
@@ -1652,8 +1300,8 @@ class tgraphcanvas(QObject):
         self.BTlcd:bool = True
         self.swaplcds:bool = False # if set draw ET curver on top of BT curve and show ET LCD above BT LCD by default
         self.LCDdecimalplaces = 1
-        self.foregroundShowFullflag:bool = True
-        self.interpolateDropsflag:bool = True
+        self.foregroundShowFullflag:bool = False
+        self.interpolateDropsflag:bool = False
         self.DeltaETflag:bool = False
         self.DeltaBTflag:bool = True
         self.DeltaETlcdflag:bool = False
@@ -1683,18 +1331,33 @@ class tgraphcanvas(QObject):
         self.glow:int = 0
         self.graphstyle:int = 0
         self.graphfont:int = 0
+        # 0: Qt system default (system)
+        # 1: Humor (included)
+        # 2: Comic (system)
+        # 3: WenQuanYi Zen Hei (included)
+        # 4: Source Han Sans CN (included)
+        # 5: Source Han Sans TW (included)
+        # 6: Source Han Sans HK (included)
+        # 7: Source Han Sans KR (included)
+        # 8: Source Han Sans JP (included)
+        # 9: Dijkstra (included)
+        # 10: xkcd Script (included)
+        # 11: Comic Neue (included)
+        # 12: Nunito  (included)
+        # 13: Noto Sans Mono  (included)
 
         #variables to configure the 8 default buttons
         # button = 0:CHARGE, 1:DRY_END, 2:FC_START, 3:FC_END, 4:SC_START, 5:SC_END, 6:DROP, 7:COOL_END;
-        self.buttonvisibility = [True,True,True,True,True,False,True,False]
-        self.buttonactions = [0]*8
-        self.buttonactionstrings = ['']*8
+        self.buttonvisibility:list[bool] = [True,True,True,True,True,False,True,False]
+        self.buttonactions:list[int] = [0]*8
+        self.buttonactionstrings:list[str] = ['']*8
         #variables to configure the 0: ON, 1: OFF, 2: SAMPLE, 3:RESET, 4:START
-        self.extrabuttonactions = [0]*3
-        self.extrabuttonactionstrings = ['']*3
+        self.extrabuttonactions:list[int] = [0]*3
+        self.extrabuttonactionstrings:list[str] = ['']*3
         #variables to configure the 0:RESET, 1:START
-        self.xextrabuttonactions = [0]*2
-        self.xextrabuttonactionstrings = ['']*2
+        self.xextrabuttonactions:list[int] = [0]*2
+        self.xextrabuttonactionstrings:list[str] = ['']*2
+        self.main_event_buttons_undo_enabled:bool = True
 
         #flag to activate the automatic marking of the CHARGE and DROP events
         self.chargeTimerFlag: bool = False
@@ -1729,8 +1392,9 @@ class tgraphcanvas(QObject):
 
         #[0]weight in, [1]weight out, [2]units (string)
         self.weight:tuple[float,float,str] = (0, 0, weight_units[1])
+        self.end_weight_est:int = 0 # 1: weight out in self.weight[1] is an estimate an not measured or manuel set; 0: otherwise
 
-        self.roasted_defects_weight:float = 0 # weight of defects sorted from roasted weight in unit self.weight[2] (should always be positive and less than self.weight[1])
+        self.roasted_defects_weight:float = 0.0 # weight of defects sorted from roasted weight in unit self.weight[2] (should always be positive and less than self.weight[1])
 
         #[0]volume in, [1]volume out, [2]units (string)
         self.volume:tuple[float,float,str] = (0, 0, volume_units[0])
@@ -1745,7 +1409,7 @@ class tgraphcanvas(QObject):
 
 
         if platform.system() == 'Darwin':
-            # try to "guess" the users preferred temperature unit
+            # try to "guess" the users preferred weight unit
             try:
                 if not QSettings().value('AppleMetricUnits'):
                     self.weight = (0, 0, weight_units[2])
@@ -1786,7 +1450,7 @@ class tgraphcanvas(QObject):
                                 QApplication.translate('ComboBox', 'Heater'),
                                 '--']
         self.default_etypes_set: list[int] = [0,0,0,0,0] # if 1 the default is taken from alt_etypesdefault if 0 from etypesdefault
-        #stores the type of each event as index of self.etypes. None = 0, Power = 1, etc.
+        #stores the type of each event as index of self.etypes. Air = 0, Drum = 1, etc.
         self.specialeventstype:list[int] = []
         #stores text string descriptions for each event.
         self.specialeventsStrings:list[str] = []
@@ -1819,7 +1483,7 @@ class tgraphcanvas(QObject):
         self.EvalueColor:list[str] = self.EvalueColor_default.copy()
         self.EvalueTextColor:list[str] = self.EvalueTextColor_default.copy()
         self.EvalueMarker:list[str] = ['o','s','h','D']
-        self.EvalueMarkerSize:list[float] = [4,4,4,4]
+        self.EvalueMarkerSize:list[float] = [3,3,3,3]
         self.Evaluelinethickness:list[float] = [1,1,1,1]
         self.Evaluealpha:list[float] = [.8,.8,.8,.8]
         #the event value position bars are calculated at redraw()
@@ -1827,7 +1491,7 @@ class tgraphcanvas(QObject):
         self.specialeventannotations:list[str] = ['','','','']
         self.specialeventannovisibilities:list[int] = [0,0,0,0]
         self.specialeventplaybackaid:list[bool] = [True, True, True, True]          # per event type decides if playback aid is active (note that eventtype 4 "--" is not replayed)
-        self.specialeventplayback:list[bool] = [True, True, True, True]             # per event type decides if background events are play-backed or not
+        self.specialeventplayback:list[bool] = [False, False, False, False]         # per event type decides if background events are play-backed or not
         self.specialeventplaybackramp:list[bool] = [False, False, False, False]     # per event type decides if playback ramping is applied or not
         self.ramp_lookahead:int = 0 # lookahead of ramping event replay in seconds
         self.overlappct:int = 100
@@ -1839,21 +1503,21 @@ class tgraphcanvas(QObject):
         self.linestyle_default: Final[str] = '-'
         self.drawstyle_default: Final[str] = 'default'
         self.linewidth_default: Final[float] = 1.5
-        self.back_linewidth_default: Final[float] = 2
-        self.delta_linewidth_default: Final[float] = 1
-        self.back_delta_linewidth_default: Final[float] = 1.5
+        self.back_linewidth_default: Final[float] = 1.8
+        self.delta_linewidth_default: Final[float] = 0.8
+        self.back_delta_linewidth_default: Final[float] = 1.3
         self.extra_linewidth_default: Final[float] = 1
         self.marker_default: Final[str] = 'None'
         self.markersize_default: Final[float] = 6
 
         self.BTlinestyle:str = self.linestyle_default
         self.BTdrawstyle:str = self.drawstyle_default
-        self.BTlinewidth:float = self.linewidth_default
+        self.BTlinewidth:float = 2 # self.linewidth_default
         self.BTmarker:str = self.marker_default
         self.BTmarkersize:float = self.markersize_default
         self.ETlinestyle:str = self.linestyle_default
         self.ETdrawstyle:str = self.drawstyle_default
-        self.ETlinewidth:float = self.linewidth_default
+        self.ETlinewidth:float = 1.5 # self.linewidth_default
         self.ETmarker:str = self.marker_default
         self.ETmarkersize:float = self.markersize_default
         self.BTdeltalinestyle:str = self.linestyle_default
@@ -1914,7 +1578,7 @@ class tgraphcanvas(QObject):
         self.alarmcond: list[int] = []      # 0 = falls below; 1 = rises above; 2 = equal; 3 not equal
         # alarmstate is set to 'not triggered' on reset(). This is needed so that the user does not have to turn the alarms ON next roast after alarm being used once.
         self.alarmstate: list[int] = []   # <idx>=triggered, -1=not triggered.
-        self.alarmsource: list[int] = []    # -3=None, -2=DeltaET, -1=DeltaBT, 0=ET , 1=BT, 2=extratemp1[0], 3=extratemp2[0], 4=extratemp2[1],....
+        self.alarmsource: list[int] = []    # -3=None, -2=DeltaET, -1=DeltaBT, 0=ET , 1=BT, 2=extratemp1[0], 3=extratemp2[0], 4=extratemp1[1],....
         self.alarmtemperature: list[float] = []  # set temperature number (example 500; can be negative)
         self.alarmaction: list[int] = []         # -1 = no action; 0 = open a window;
                                     # 1 = call program with a filepath equal to alarmstring;
@@ -1983,8 +1647,8 @@ class tgraphcanvas(QObject):
         # RoR display limits
         # user configurable RoR limits (only applied if flag is True; applied before TP during recording as well as full redraw)
         self.RoRlimitFlag:bool = True
-        self.RoRlimit:int = 95
-        self.RoRlimitm:int = -95
+        self.RoRlimit:int = round(RoRfromCtoFstrict(83)) # 150F/min = 83C/min
+        self.RoRlimitm:int = round(RoRfromCtoFstrict(-10)) # -18F/min = -10C/min
         # system fixed RoR limits (only applied if flag is True; usually higher than the user configurable once and always applied)
         self.maxRoRlimit: Final[int] = 170
         # RoR guide ("training wheels") settings
@@ -2035,22 +1699,22 @@ class tgraphcanvas(QObject):
 
         self.autosaveimage:bool = False # if true save an image along alog files
 
-        self.autoasaveimageformat_types:list[str] = ['PDF', 'PDF Report', 'SVG', 'PNG', 'JPEG', 'CSV', 'JSON']
+        self.autoasaveimageformat_types:list[str] = ['PDF', 'PDF Report', 'SVG', 'PNG', 'JPEG', 'CSV', 'JSON', 'Excel', 'Orbiter']
         self.autosaveimageformat:str = 'PDF' # one of the supported image file formats PDF, PDF Report, SVG, PNG, JPEG, CSV, JSON
 
         #used to place correct height of text to avoid placing text over text (annotations)
         self.ystep_down:int = 0
         self.ystep_up:int = 0
 
-        self.ax.set_xlim(self.startofx, self.endofx)  # ty:ignore[possibly-missing-attribute]
-        self.ax.set_ylim(self.ylimit_min,self.ylimit) # ty:ignore[possibly-missing-attribute]
+        self.ax.set_xlim(self.startofx, self.endofx)
+        self.ax.set_ylim(self.ylimit_min,self.ylimit)
 
-        self.delta_ax.set_xlim(self.startofx, self.endofx)  # ty:ignore[possibly-missing-attribute]
-        self.delta_ax.set_ylim(self.zlimit_min,self.zlimit) # ty:ignore[possibly-missing-attribute]
-        self.delta_ax.set_autoscale_on(False)  # ty:ignore[possibly-missing-attribute]
+        self.delta_ax.set_xlim(self.startofx, self.endofx)
+        self.delta_ax.set_ylim(self.zlimit_min,self.zlimit)
+        self.delta_ax.set_autoscale_on(False)
 
         # disable figure autoscale
-        self.ax.set_autoscale_on(False)  # ty:ignore[possibly-missing-attribute]
+        self.ax.set_autoscale_on(False)
 
         #set grid + axis labels + title
         grid_axis:str|None = None
@@ -2061,7 +1725,7 @@ class tgraphcanvas(QObject):
         elif self.time_grid:
             grid_axis = 'x'
         if grid_axis is not None:
-            self.ax.grid(True, # ty:ignore[possibly-missing-attribute]
+            self.ax.grid(True,
                 axis=grid_axis, # type: ignore[arg-type] # "grid" of "_AxesBase" has incompatible type "str"; expected "Literal['both', 'x', 'y']
                 color=self.palette['grid'],
                 linestyle = self.gridstyles[self.gridlinestyle],
@@ -2155,7 +1819,10 @@ class tgraphcanvas(QObject):
 
 
         ##########################     Designer variables       #################################
-        self.designerflag:bool = False
+        self.designerflag:bool = False # True if in designer mode
+        self.designer_dashboard_was_active_on_open:bool = False # visibility of dashboard on start of the designer to reconstruct this state on exit
+        self.designer_background_mode: bool = False # flag indicating if designer was started from dashboard to edit background profile
+        self.designer_loaded_foreground_profile_file:str|None = None # the foreground profile that was loaded on starting the designer
         self.designerconnections:list[int|None] = [None,None,None,None]   #mouse event ids
         self.mousepress:bool = False
         self.indexpoint:int = 0
@@ -2375,7 +2042,7 @@ class tgraphcanvas(QObject):
         # flag to toggle between Temp and RoR scale of xy-display
         self.fmt_data_RoR:bool = False
         self.fmt_data_ON:bool = True #; if False, the xy-display is deactivated
-        # toggle between using the 0: y-cursor pos, 1: BT@x, 2: ET@x, 3: BTB@x, 4: ETB@x (thus BT, ET or the corresponding background curve data at cursor position x)
+        # toggle between using the 0: y-cursor pos, 1: BT@x, 2: ET@x, 3: BTB@x, 4: ETB@x (thus BT, ET or the corresponding background curve data at cursor position
         # to display the y of the cursor coordinates
         self.fmt_data_curve = 0
         self.running_LCDs = 0 # if not 0 and not sampling visible LCDs show the readings at the cursor position of 1: foreground profile, 2: background profile
@@ -2409,6 +2076,7 @@ class tgraphcanvas(QObject):
 
         # Cache for BBP calculations
         self.bbpCache: BbpCache = {}
+        self.bbpPrevRoast: BbpCache = {}
 
         #EnergyUse
         # Energy conversion canstants
@@ -2424,10 +2092,10 @@ class tgraphcanvas(QObject):
         self.CO2kg_per_BTU:list[float] = self.CO2kg_per_BTU_default.copy()
         self.Biogas_CO2_Reduction:float = self.Biogas_CO2_Reduction_default
 
-        self.energyunits: Final[list[str]] = ['BTU', 'kJ', 'kCal', 'kWh', 'hph']
-        self.powerunits: Final[list[str]] = ['BTU/h', 'kJ/h', 'kCal/h', 'kW', 'hp']
+        self.energyunits: Final[list[str]] = ['BTU', 'kJ', 'kCal', 'kWh', 'hph','Wh']
+        self.powerunits: Final[list[str]] = ['BTU/h', 'kJ/h', 'kCal/h', 'kW', 'hp','W']
         self.sourcenames: Final[list[str]] = ['LPG', 'NG', QApplication.translate('ComboBox','Elec')]
-        self.meterunitnames: Final[list[str]] = ['BTU', 'kJ', 'kCal', 'kWh', 'thm']
+        self.meterunitnames: Final[list[str]] = ['BTU', 'kJ', 'kCal', 'kWh', 'thm', 'Wh']
         self.meterreads_default: list[list[float]] = [[0.]*9,[0.]*9] # scaled to btu, [0]:ON to OFF, [1:8] ON to extratemp[timeindex[0:7]]
         self.meterreads = self.meterreads_default.copy()
         ## setup defaults (stored in app):
@@ -2437,7 +2105,7 @@ class tgraphcanvas(QObject):
         self.ratingunits_setup:list[int] = [0]*4                   # index in list self.powerunits
         self.sourcetypes_setup:list[int] = [0]*4                   # index in list self.sourcenames
         self.load_etypes_setup:list[int] = [0]*4                   # index of the etype that is the gas/burner setting (if idx > 4, the PID Duty extra dev is selected as source)
-        self.presssure_percents_setup:list[bool] = [False]*4       # event value in pressure percent
+        self.pressure_percents_setup:list[bool] = [False]*4       # event value in pressure percent
         self.loadevent_zeropcts_setup:list[int] = [0]*4            # event value corresponding to 0 percent
         self.loadevent_hundpcts_setup:list[int] = [100]*4          # event value corresponding to 100 percent
         # Meters
@@ -2465,14 +2133,26 @@ class tgraphcanvas(QObject):
                         QApplication.translate('Label','BBP %'),                 # 3
                         QApplication.translate('Label','Cooling Measured'),      # 4
                         QApplication.translate('Label','Cooling %'),             # 5
-                        QApplication.translate('Label','Continuous'),            # 6
+                        QApplication.translate('Label','Continuous Roast'),      # 6
                         QApplication.translate('Label','Roast Event'),           # 7
                         QApplication.translate('Label','Meter Batch'),           # 8
                         QApplication.translate('Label','PID Duty %'),            # 9
                         QApplication.translate('Label','Meter Preheat'),         #10
                         QApplication.translate('Label','Meter BBP'),             #11
                         QApplication.translate('Label','Meter Roast'),           #12
-                        QApplication.translate('Label','Meter Cooling')          #13
+                        QApplication.translate('Label','Meter Cooling'),         #13
+                        QApplication.translate('Label','PID Duty % BBP'),        #14
+                        QApplication.translate('Label','PID Duty % Roast'),      #15
+                        QApplication.translate('Label','PID Duty % Cooling'),    #16
+                        QApplication.translate('Label','Preheat Event'),         #17
+                        QApplication.translate('Label','BBP Event'),             #18
+                        QApplication.translate('Label','Cooling Event'),         #19
+                        QApplication.translate('Label','PID Duty % Preheat'),    #20
+                        QApplication.translate('Label','Continuous Batch'),      #21
+                        QApplication.translate('Label','Continuous Preheat'),    #22
+                        QApplication.translate('Label','Continuous BBP'),        #23
+                        QApplication.translate('Label','Continuous Cooling'),    #24
+                        QApplication.translate('Label','Event Batch'),           #25
                         ]
         self.perKgRoastMode:bool = False # if true only the amount during the roast and not the full batch (incl. preheat and BBP) are displayed), toggled by click on the result widget
 
@@ -2483,7 +2163,7 @@ class tgraphcanvas(QObject):
         self.ratingunits = self.ratingunits_setup[:]             # index in list self.heatunits
         self.sourcetypes = self.sourcetypes_setup[:]             # index in list self.sourcetypes
         self.load_etypes = self.load_etypes_setup[:]             # index of the etype that is the gas/burner setting (if idx > 4, the PID Duty extra dev is selected as source)
-        self.presssure_percents = self.presssure_percents_setup[:]  # event value in pressure percent
+        self.pressure_percents = self.pressure_percents_setup[:]  # event value in pressure percent
         self.loadevent_zeropcts = self.loadevent_zeropcts_setup[:]  # event value corresponding to 0 percent
         self.loadevent_hundpcts = self.loadevent_hundpcts_setup[:]  # event value corresponding to 100 percent
         # Meters
@@ -2522,6 +2202,13 @@ class tgraphcanvas(QObject):
         self.backgroundeventmessage = ''
         self.eventmessagetimer:QTimer|None = None
 
+        # used to differentiate between a double click that opens the roastUUID on plus and a single click which opens the Roast Properties dialog
+        self.single_click_mpl_upperleft_corner_timer = QTimer()
+        self.single_click_mpl_upperleft_corner_timer.setSingleShot(True)
+        self.single_click_mpl_upperleft_corner_timer.timeout.connect(self.aw.open_roast_properties_dialog)
+
+        self.single_click_mpl_upperleft_corner_TIMEOUT:Final[int] = 200 # time in milliseconds before disconnect state is terminated by a 'reset'
+
         self.resizeredrawing = 0 # holds timestamp of last resize triggered redraw
 
         self.logoimg:npt.NDArray[numpy.double]|None = None # holds the background logo image
@@ -2550,7 +2237,10 @@ class tgraphcanvas(QObject):
         self.xlabel_artist:Text|None = None
         self.xlabel_width:float|None = None
 
-        self.updategraphicsSignal.connect(self.updategraphics, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
+        self.profile_upload_limit:float = 1 # maximum upload frequency in seconds
+        self.last_profile_upload_times:float = 0
+
+        self.updategraphicsSignal.connect(self.updategraphics, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
         self.updateLargeLCDsSignal.connect(self.updateLargeLCDs)
         self.updateLargeLCDsReadingsSignal.connect(self.updateLargeLCDsReadings)
         self.setTimerLargeLCDcolorSignal.connect(self.setTimerLargeLCDcolor)
@@ -2559,30 +2249,32 @@ class tgraphcanvas(QObject):
         self.fileDirtySignal.connect(self.fileDirty)
         self.fileCleanSignal.connect(self.fileClean)
         self.markChargeDelaySignal.connect(self.markChargeDelay)
-        self.markChargeSignal.connect(self.markCharge, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markTPSignal.connect(self.markTPTrigger, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markDRYSignal.connect(self.markDryEnd, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markFCsSignal.connect(self.mark1Cstart, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markFCeSignal.connect(self.mark1Cend, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markSCsSignal.connect(self.mark2Cstart, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markSCeSignal.connect(self.mark2Cend, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markDropSignal.connect(self.markDrop, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.markCoolSignal.connect(self.markCoolEnd, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.onMonitorSignal.connect(self.OnMonitor, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
+        self.markChargeSignal.connect(self.markCharge, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markTPSignal.connect(self.markTPTrigger, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markDRYSignal.connect(self.markDryEnd, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markFCsSignal.connect(self.mark1Cstart, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markFCeSignal.connect(self.mark1Cend, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markSCsSignal.connect(self.mark2Cstart, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markSCeSignal.connect(self.mark2Cend, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markDropSignal.connect(self.markDrop, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.markCoolSignal.connect(self.markCoolEnd, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.onMonitorSignal.connect(self.OnMonitor, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
         self.toggleMonitorSignal.connect(self.toggleMonitorTigger)
         self.toggleRecorderSignal.connect(self.toggleRecorderTigger)
-        self.processAlarmSignal.connect(self.processAlarm, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg] # queued to avoid deadlock between RampSoak processing and EventRecordAction, both accessing the same critical section protected by profileDataSemaphore
+        self.processAlarmSignal.connect(self.processAlarm, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg] # queued to avoid deadlock between RampSoak processing and EventRecordAction, both accessing the same critical section protected by profileDataSemaphore
         self.alarmsetSignal.connect(self.selectAlarmSet)
         self.moveBackgroundSignal.connect(self.moveBackgroundAndRedraw)
         self.eventRecordSignal.connect(self.EventRecordSlot)
         self.eventRecordOverwriteValueSignal.connect(self.EventRecordOverwriteValueSlot)
-        self.eventRecordActionSignal.connect(self.EventRecordActionSlot, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg] # queued to avoid deadlock between PID processing and EventRecordAction, both accessing the same critical section protected by profileDataSemaphore
+        self.eventRecordActionSignal.connect(self.EventRecordActionSlot, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg] # queued to avoid deadlock between PID processing and EventRecordAction, both accessing the same critical section protected by profileDataSemaphore
         self.showCurveSignal.connect(self.showCurve)
         self.showExtraCurveSignal.connect(self.showExtraCurve)
         self.showEventsSignal.connect(self.showEvents)
         self.showBackgroundEventsSignal.connect(self.showBackgroundEvents)
-        self.redrawSignal.connect(self.redraw, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
-        self.redrawKeepViewSignal.connect(self.redraw_keep_view, type=Qt.ConnectionType.QueuedConnection) # type: ignore[call-arg]
+        self.redrawSignal.connect(self.redraw, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.redrawKeepViewSignal.connect(self.redraw_keep_view, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.canvasZoomSignal.connect(self.canvas_zoom, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
+        self.canvasPanSignal.connect(self.canvas_pan, type=Qt.ConnectionType.QueuedConnection) # Xtype: ignore[call-arg]
 
     #NOTE: empty Figure is initially drawn at the end of self.awsettingsload()
     #################################    FUNCTIONS    ###################################
@@ -2602,10 +2294,140 @@ class tgraphcanvas(QObject):
              (device_id == 83 and 2 < self.aw.s7.type[8+channel_offset] < 11) or # S7 910
              (device_id == 151 and 2 < self.aw.s7.type[8+channel_offset] < 11) or # S7 1112
               # any other binary device
-             device_id in self.binaryDevices or
+             is_binary_device(device_id) or
               # special device
-             device_id in self.specialDevices
+             is_special_device(device_id)
              )
+
+    @pyqtSlot(float, float)
+    def canvas_zoom(self, factor_x:float, factor_y:float) -> None:
+        try:
+            if self.fig.canvas.toolbar is not None and self.ax is not None:
+                if self.fig.canvas.toolbar._nav_stack() is None:  # type:ignore[attr-defined] # pylint: disable=protected-access
+                    self.fig.canvas.toolbar.push_current()   # Set the home button to this view.
+                xmin, xmax = self.ax.get_xlim()
+                ymin, ymax = self.ax.get_ylim()
+                if self.twoAxisMode() and self.delta_ax is not None:
+                    zmin, zmax = self.delta_ax.get_ylim()
+                else:
+                    zmin = ymin
+                    zmax = ymax
+                # update
+                if factor_x != 0:
+                    new_x_range = (xmax - xmin)/(2*factor_x)
+                    mid_x = (xmax - xmin)/2 + xmin
+                    xmin = mid_x - new_x_range
+                    xmax = mid_x + new_x_range
+                    # update state
+                    self.ax.set_xlim(xmin, xmax)
+                if factor_y != 0:
+                    new_y_range = (ymax - ymin)/(2*factor_y)
+                    mid_y = (ymax - ymin)/2 + ymin
+                    ymin = mid_y -  new_y_range
+                    ymax = mid_y + new_y_range
+                    # update state
+                    self.ax.set_ylim(ymin, ymax)
+                    # delta axis
+                    if self.twoAxisMode() and self.delta_ax is not None:
+                        new_z_range = (zmax - zmin)/(2*factor_y)
+                        mid_z = (zmax - zmin)/2 + zmin
+                        zmin = mid_z - new_z_range
+                        zmax = mid_z + new_z_range
+                        self.delta_ax.set_ylim(zmin, zmax)
+#                        self.delta_ax.set_xlim(xmin, xmax)
+
+                # remember current state in history
+                self.fig.canvas.toolbar.push_current()
+                self.fig.canvas.draw_idle()
+        except Exception as e:  # pylint: disable=broad-except
+            _log.exception(e)
+
+    # the center argument is interpreted as
+    # -2: don't center, just pan (for use by pan Artisan Command)
+    # -1: center to current time only during recording and otherwise like 0, center to current axis limits
+    #  0: center to current axis limits
+    #  during recording the following are actually follow-time only and keep y/z-achses to defaults:
+    #  1: current time and BT
+    #  2: current time and ET
+    #  3: current time and BT RoR (delta BT)
+    #  4: current time and ET RoR (delta ET)
+    # mode 1-4 are ignored if not recording and default to 0
+    @pyqtSlot(float, float, int)
+    def canvas_pan(self, factor_x:float, factor_y:float, center:int) -> None:
+        try:
+            if self.fig.canvas.toolbar is not None and self.ax is not None:
+                if self.fig.canvas.toolbar._nav_stack() is None:  # type:ignore[attr-defined] # pylint: disable=protected-access
+                    self.fig.canvas.toolbar.push_current()   # Set the home button to this view.
+                xmin, xmax = self.ax.get_xlim()
+                ymin, ymax = self.ax.get_ylim()
+                if self.twoAxisMode() and self.delta_ax is not None:
+                    zmin, zmax = self.delta_ax.get_ylim()
+                else:
+                    zmin = ymin
+                    zmax = ymax
+                # center
+                if center != -2:
+                    if center in {-1, 0} or not self.flagstart:
+                        chargetime = (self.timex[self.timeindex[0]] if -1 < self.timeindex[0] < len(self.timex) else 0)
+                        xmin = self.startofx
+                        xmax = self.endofx + chargetime
+                        if center != -1:
+                            ymin = self.ylimit_min
+                            ymax = self.ylimit
+                    elif (center == -1 or center>0) and len(self.timex)>0 and len(self.temp1)>0 and len(self.temp2)> 0:
+                        # only during recording we center relative to current time and optional to temp/RoR
+                        tx = self.timex[-1]
+                        xoffset = (xmax - xmin) / 2.
+                        xmin = tx - xoffset
+                        xmax = tx + xoffset
+                        if center in {1, 2}:
+                            # center on ET or BT
+                            yoffset = (ymax - ymin) / 2.
+                            yvalue = (self.temp1[-1] if center == 2 else self.temp2[-1])
+                            ymin = yvalue - yoffset
+                            ymax = yvalue + yoffset
+                            if self.twoAxisMode() and self.delta_ax is not None:
+                                zoffset = (zmax - zmin) / 2.
+                                zvalued = float(self.delta_ax.transData.inverted().transform((0,self.ax.transData.transform((0,yvalue))[1]))[1])
+                                zmin = zvalued - zoffset
+                                zmax = zvalued + zoffset
+                        elif center in {3, 4} and self.twoAxisMode() and self.delta_ax is not None:
+                            # center on ET RoR or BT RoR
+                            ror:float|None = None
+                            if center == 4 and len(self.delta1)>0:
+                                ror = self.delta1[-1]
+                            elif center == 3 and len(self.delta2)>0:
+                                ror = self.delta2[-1]
+                            if ror is not None:
+                                zoffset = (zmax - zmin) / 2.
+                                zmin = ror - zoffset
+                                zmax = ror + zoffset
+                                yoffset = (ymax - ymin) / 2.
+                                zvalue = float(self.ax.transData.inverted().transform((0,self.delta_ax.transData.transform((0,ror))[1]))[1])
+                                ymin = zvalue - yoffset
+                                ymax = zvalue + yoffset
+                # shift from center
+                shift_x = (xmax - xmin)*factor_x
+                xmin += shift_x
+                xmax += shift_x
+                shift_y = (ymax - ymin)*factor_y
+                ymin += shift_y
+                ymax += shift_y
+                # update state
+                self.ax.set_xlim(xmin, xmax)
+                self.ax.set_ylim(ymin, ymax)
+                # delta axis
+                if self.twoAxisMode() and self.delta_ax is not None:
+                    shift_z = (zmax - zmin)*factor_y
+                    zmin += shift_z
+                    zmax += shift_z
+                    self.delta_ax.set_ylim(zmin, zmax)
+#                    self.delta_ax.set_xlim(xmin, xmax)
+                # remember current state in history
+                self.fig.canvas.toolbar.push_current()
+                self.fig.canvas.draw_idle()
+        except Exception as e:   # pylint: disable=broad-except
+            _log.exception(e)
 
     # returns None if there is no weight at the given container_idx registered
     def get_container_weight(self, container_idx:int) -> float|None:
@@ -2613,16 +2435,7 @@ class tgraphcanvas(QObject):
             return self.container_weights[container_idx]
         return None
 
-    # toggles the y cursor coordinate see self.fmt_data_curve
-    def nextFmtDataCurve(self) -> None:
-        self.fmt_data_curve = (self.fmt_data_curve+1) % 5
-        if self.backgroundprofile is None and self.fmt_data_curve in {3, 4}:
-            self.fmt_data_curve = 0
-        if len(self.timex)<3 and self.fmt_data_curve in {1, 2}:
-            if self.backgroundprofile is None:
-                self.fmt_data_curve = 0
-            else:
-                self.fmt_data_curve = 3
+    def xy_cursor_setting(self) -> str:
         s = 'cursor position'
         if self.fmt_data_curve == 1:
             s = self.aw.BTname
@@ -2632,8 +2445,20 @@ class tgraphcanvas(QObject):
             s = f"{QApplication.translate('Label','Background')} {self.aw.BTname}"
         elif self.fmt_data_curve == 4:
             s = f"{QApplication.translate('Label','Background')} {self.aw.ETname}"
+        return QApplication.translate('Message', 'set y-coordinate to {}').format(s)
+
+    # toggles the xy cursor coordinate see self.fmt_data_curve
+    def nextFmtDataCurve(self) -> None:
+        self.fmt_data_curve = (self.fmt_data_curve+1) % 5
+        if self.backgroundprofile is None and self.fmt_data_curve in {3, 4}:
+            self.fmt_data_curve = 0
+        if len(self.timex)<3 and self.fmt_data_curve in {1, 2}:
+            if self.backgroundprofile is None:
+                self.fmt_data_curve = 0
+            else:
+                self.fmt_data_curve = 3
         self.aw.ntb.update_message()
-        self.aw.sendmessage(QApplication.translate('Message', 'set y-coordinate to {}').format(s))
+        self.aw.sendmessage(self.xy_cursor_setting())
 
     @pyqtSlot(str, bool)
     def showCurve(self, name: str, state: bool) -> None:
@@ -2685,7 +2510,7 @@ class tgraphcanvas(QObject):
     def ax_lines_clear(self) -> None:
         if self.ax is not None:
             while len(self.ax.lines) > 0:
-                self.ax.lines[0].remove() # pyrefly: ignore[index-error]
+                self.ax.lines[0].remove()
 
     def ax_combo_text_annotations_clear(self) -> None:
         if self.ax is not None:
@@ -2710,7 +2535,7 @@ class tgraphcanvas(QObject):
         self.ratingunits_setup = self.ratingunits[:]
         self.sourcetypes_setup = self.sourcetypes[:]
         self.load_etypes_setup = self.load_etypes[:]
-        self.presssure_percents_setup = self.presssure_percents[:]
+        self.pressure_percents_setup = self.pressure_percents[:]
         self.loadevent_zeropcts_setup = self.loadevent_zeropcts[:]
         self.loadevent_hundpcts_setup = self.loadevent_hundpcts[:]
         self.meterlabels_setup = self.meterlabels[:]
@@ -2727,7 +2552,7 @@ class tgraphcanvas(QObject):
         self.ratingunits = self.ratingunits_setup[:]
         self.sourcetypes = self.sourcetypes_setup[:]
         self.load_etypes = self.load_etypes_setup[:]
-        self.presssure_percents = self.presssure_percents_setup[:]
+        self.pressure_percents = self.pressure_percents_setup[:]
         self.loadevent_zeropcts = self.loadevent_zeropcts_setup[:]
         self.loadevent_hundpcts = self.loadevent_hundpcts_setup[:]
         self.meterlabels = self.meterlabels_setup[:]
@@ -2777,8 +2602,8 @@ class tgraphcanvas(QObject):
             interval = speed * (self.delay / 1000)
         else:
             interval = self.profile_sampling_interval
-        self.deltaBTsamples = max(1,int(round(self.deltaBTspan / interval)))
-        self.deltaETsamples = max(1,int(round(self.deltaETspan / interval)))
+        self.deltaBTsamples = max(1,round(self.deltaBTspan / interval))
+        self.deltaETsamples = max(1,round(self.deltaETspan / interval))
 
     @pyqtSlot()
     def updateBackground(self) -> None:
@@ -2796,6 +2621,9 @@ class tgraphcanvas(QObject):
         if not self.designerflag:
             self.resetlinecountcaches() # ensure that the line counts are up to date
             self.resetlines() # get rid of projection, cross lines and AUC line
+            for fill in self.extrafill1lines + self.extrafill2lines:
+                if fill is not None:
+                    fill.set_visible(False)
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter('ignore')
@@ -2813,10 +2641,16 @@ class tgraphcanvas(QObject):
             if self.ax is not None:
                 axfig = self.ax.get_figure()
                 if axfig is not None and hasattr(self.fig.canvas,'copy_from_bbox'):
-                    self.ax_background = self.fig.canvas.copy_from_bbox(axfig.bbox) # ty:ignore[call-non-callable] # pyright: ignore[reportAttributeAccessIssue]
+                    self.ax_background = self.fig.canvas.copy_from_bbox(axfig.bbox) # ty:ignore[not-callable] # pyright: ignore[reportAttributeAccessIssue]
                     # we redraw the additional artists like the projection lines, the timeline and the AUC guide line
+
+                    for fill in self.extrafill1lines + self.extrafill2lines:
+                        if fill is not None:
+                            fill.set_visible(True)
+
                     self.update_additional_artists()
                     self.fig.canvas.blit(axfig.bbox)
+                    self.updategraphicsSignal.emit()
 
     def device_name_subst(self, device_name:str) -> str:
         try:
@@ -2909,7 +2743,7 @@ class tgraphcanvas(QObject):
             elif self.ambientTemp == 0.0 and self.device in {34, 58}: # Phidget 1048 or TMP1101 channel 4 (use internal temp)
                 try:
                     if self.aw.ser.PhidgetTemperatureSensor is not None and self.aw.ser.PhidgetTemperatureSensor[0].getAttached():
-                        from Phidget22.Devices.TemperatureSensor import TemperatureSensor as PhidgetTemperatureSensor # type: ignore[import-untyped]
+                        from Phidget22.Devices.TemperatureSensor import TemperatureSensor as PhidgetTemperatureSensor
                         ambient = PhidgetTemperatureSensor()
                         ambient.setDeviceSerialNumber(self.aw.ser.PhidgetTemperatureSensor[0].getDeviceSerialNumber())
                         if self.device == 58:
@@ -3003,7 +2837,7 @@ class tgraphcanvas(QObject):
             return '0'
         if value < 0:
             return ''
-        return str(int(round(value)))
+        return str(round(value))
 
     # the inverse to eventsvalues above (string -> value)
     def str2eventsvalue(self, s:str) -> float:
@@ -3025,11 +2859,15 @@ class tgraphcanvas(QObject):
                     ax_width = self.ax.get_window_extent().width
                 else:
                     ax_width = self.ax.get_window_extent(renderer=r).width # pyright:ignore[reportUnknownArgumentType]
-                ax_width_for_title = ax_width - self.background_title_width
+                screen = self.aw.app.primaryScreen()
+                screen_dpi = (screen.devicePixelRatio() if screen is not None else 2)
+                dpi_factor = (screen_dpi * self.aw.dpi) / self.fig.get_dpi() # if dpi is set different to its default in fig_save (as in save PNG/JPG) this factor is different from 1
+                ax_width_for_title = (ax_width - self.background_title_width) * dpi_factor
                 redraw = False
                 if self.title_text is not None and self.title_artist is not None and self.title_width is not None:
                     try:
                         prev_title_text = self.title_artist.get_text()
+                        # we need a fresh renderer here!
                         render = None
                         try:
                             render = self.fig.canvas.get_renderer() # type: ignore[attr-defined]
@@ -3037,10 +2875,11 @@ class tgraphcanvas(QObject):
                             # FigureCanvasPdf does not feature a renderer and thus the abbreviation mechanism does not work for PDF export
                             pass
                         if render is not None and ax_width_for_title <= self.title_width:
-                            chars = max(3,int(ax_width_for_title / (self.title_width / len(self.title_text))) - 2)
-                            self.title_artist.set_text(f'{self.title_text[:chars].strip()}...')
+                            chars = max(3,int(ax_width_for_title / (self.title_width / len(self.title_text))) - 3)
+                            self.last_fit_title_max_chars = chars # remembers the title max chars as computed in fit_titles for on-screen rendering for pdf creation
+                            self.title_artist.set_text(abbrevString(self.title_text, chars))
                         else:
-                            self.title_artist.set_text(self.title_text)
+                            self.title_artist.set_text(abbrevString(self.title_text, (70 if self.last_fit_title_max_chars is None else self.last_fit_title_max_chars)))
                         if prev_title_text != self.title_artist.get_text():
                             redraw = True
                     except Exception as e: # pylint: disable=broad-except
@@ -3206,9 +3045,9 @@ class tgraphcanvas(QObject):
                         if isinstance(event.ind, int): # pyright:ignore[reportAttributeAccessIssue] # "PickEvent" has no attribute "ind"
                             ind = event.ind # pyright:ignore[reportAttributeAccessIssue] # "PickEvent" has no attribute "ind"
                         else:
-                            if event.ind is None or (isinstance(event.ind, (numpy.ndarray, list)) and len(event.ind) < 1) or not isinstance(event.ind[0], (int, numpy.integer)): # pyright:ignore[reportAttributeAccessIssue,reportUnknownArgumentType] # "PickEvent" has no attribute "ind"
+                            if event.ind is None or (isinstance(event.ind, (numpy.ndarray, list)) and len(event.ind) < 1) or not isinstance(event.ind[0], (int, numpy.integer)): # pyright:ignore[reportAttributeAccessIssue,reportUnknownArgumentType] # ty:ignore[not-subscriptable] # "PickEvent" has no attribute "ind"
                                 return
-                            ind = event.ind[-1] # pyright:ignore[reportAttributeAccessIssue] # "PickEvent" has no attribute "ind"
+                            ind = event.ind[-1] # pyright:ignore[reportAttributeAccessIssue] # ty:ignore[not-subscriptable] # "PickEvent" has no attribute "ind"
                         digits = (1 if self.LCDdecimalplaces else 0)
                         if event_artist in [self.l_backgroundeventtype1dots,self.l_backgroundeventtype2dots,self.l_backgroundeventtype3dots,self.l_backgroundeventtype4dots]:
                             xdata_seq = event_artist.get_xdata()
@@ -3234,9 +3073,9 @@ class tgraphcanvas(QObject):
                                                 event_pos_offset = self.eventpositionbars[0]
                                                 event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
                                                 if self.clampEvents:
-                                                    evalue = max(0,int(round(event_ydata)))
+                                                    evalue = max(0,round(event_ydata))
                                                 else:
-                                                    evalue = max(0,int(round((event_ydata - event_pos_offset) / event_pos_factor)))
+                                                    evalue = max(0,round((event_ydata - event_pos_offset) / event_pos_factor))
                                                 evalue_internal = self.eventsExternal2InternalValue(evalue)
                                                 for i, bge in enumerate(self.backgroundEvents):
                                                     if (event_type == self.backgroundEtypes[i] and
@@ -3286,9 +3125,9 @@ class tgraphcanvas(QObject):
                                             event_pos_offset = self.eventpositionbars[0]
                                             event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
                                             if self.clampEvents:
-                                                evalue = max(0,int(round(event_ydata)))
+                                                evalue = max(0,round(event_ydata))
                                             else:
-                                                evalue = max(0,int(round((event_ydata - event_pos_offset) / event_pos_factor)))
+                                                evalue = max(0,round((event_ydata - event_pos_offset) / event_pos_factor))
                                             evalue_internal = self.eventsExternal2InternalValue(evalue)
                                             for i, spe in enumerate(self.specialevents):
                                                 # search for the corresponding custom event
@@ -3410,13 +3249,13 @@ class tgraphcanvas(QObject):
                     else:
                         event_pos_offset = self.eventpositionbars[0]
                         event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
-                        event_ydata = int(round(new_value * event_pos_factor + event_pos_offset))
-                    ydata[pos] = event_ydata
+                        event_ydata = round(new_value * event_pos_factor + event_pos_offset)
+                    ydata[pos] = event_ydata # pyrefly:ignore[unsupported-operation]
                     if (not self.flagon and len(cast(list[float], ydata)) == pos + 2 and (
                         self.timeindex[6]!=0 and self.timex[self.timeindex[6]] >= cast(float, xdata[-1]) if foreground
                             else self.timeindexB[6]!=0 and self.timeB[self.timeindexB[6]] >= cast(float, xdata[-1]))):
                         # we also move the last dot up and down with the butlast
-                        ydata[-1] = ydata[-2]
+                        ydata[-1] = ydata[-2] # pyrefly:ignore[unsupported-operation]
                     ldots.set_ydata(cast(list[float], ydata))
                     # update the xdata
                     time_idx = (max(0,min(len(self.timex)-1,self.time2index(cast(float, xdata[pos])))) if foreground else
@@ -3435,7 +3274,7 @@ class tgraphcanvas(QObject):
                         time_idx = (max(0,min(len(self.timex)-1,time_idx)) if foreground else max(0,min(len(self.timeB)-1,time_idx)))
                         specialevents[ind] = time_idx
                         # update also the Artist to the final time
-                        xdata[pos] = (self.timex[time_idx] if foreground else self.timeB[time_idx])
+                        xdata[pos] = (self.timex[time_idx] if foreground else self.timeB[time_idx]) # pyrefly:ignore[unsupported-operation]
                         ldots.set_xdata(cast(list[float], xdata))
                     if foreground and xstep != 0:
                         # we redraw the selection mark only for foreground selections
@@ -3528,7 +3367,7 @@ class tgraphcanvas(QObject):
                         time_idx = max(0,min(len(self.timex)-1,self.time2index(cast(float, xdata[self.foreground_event_pos]))))
                         self.specialevents[self.foreground_event_ind] = time_idx
                         # update also the Artist to the final time
-                        xdata[self.foreground_event_pos] = self.timex[time_idx]
+                        xdata[self.foreground_event_pos] = self.timex[time_idx] # pyrefly:ignore[unsupported-operation]
                         ldots.set_xdata(cast(list[float], xdata))
                         # update the ydata
                         ydata = ldots.get_ydata()
@@ -3537,13 +3376,13 @@ class tgraphcanvas(QObject):
                             event_pos_offset = self.eventpositionbars[0]
                             event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
                             if self.clampEvents:
-                                evalue = max(0,int(round(event_ydata)))
+                                evalue = max(0,round(event_ydata))
                             else:
-                                evalue = max(0,int(round((event_ydata - event_pos_offset) / event_pos_factor)))
+                                evalue = max(0,round((event_ydata - event_pos_offset) / event_pos_factor))
                             evalue_internal = self.eventsExternal2InternalValue(evalue)
                             self.specialeventsvalue[self.foreground_event_ind] = evalue_internal
                             # put back after rounding and converting back to position
-                            ydata[self.foreground_event_pos] = (evalue if self.clampEvents else (evalue*event_pos_factor)+event_pos_offset)
+                            ydata[self.foreground_event_pos] = (evalue if self.clampEvents else (evalue*event_pos_factor)+event_pos_offset)  # pyrefly:ignore[unsupported-operation]
                             if event_annos is not None:
                                 if self.foregroundShowFullflag:
                                     corrected_foreground_event_pos = self.foreground_event_pos
@@ -3623,7 +3462,7 @@ class tgraphcanvas(QObject):
                         time_idx = max(0,min(len(self.timeB)-1,self.backgroundtime2index(cast(float, xdata[self.background_event_pos]))))
                         self.backgroundEvents[self.background_event_ind] = time_idx
                         # update also the Artist to the final time
-                        xdata[self.background_event_pos] = self.timeB[time_idx]
+                        xdata[self.background_event_pos] = self.timeB[time_idx] # pyrefly:ignore[unsupported-operation]
                         ldots.set_xdata(cast(list[float], xdata))
                         # update the ydata
                         ydata = ldots.get_ydata()
@@ -3632,13 +3471,13 @@ class tgraphcanvas(QObject):
                             event_pos_offset = self.eventpositionbars[0]
                             event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
                             if self.clampEvents:
-                                evalue = max(0,int(round(event_ydata)))
+                                evalue = max(0,round(event_ydata))
                             else:
-                                evalue = max(0,int(round((event_ydata - event_pos_offset) / event_pos_factor)))
+                                evalue = max(0,round((event_ydata - event_pos_offset) / event_pos_factor))
                             evalue_internal = self.eventsExternal2InternalValue(evalue)
                             self.backgroundEvalues[self.background_event_ind] = evalue_internal
                             # put back after rounding and converting back to position
-                            ydata[self.background_event_pos] = (evalue if self.clampEvents else (evalue*event_pos_factor)+event_pos_offset)
+                            ydata[self.background_event_pos] = (evalue if self.clampEvents else (evalue*event_pos_factor)+event_pos_offset)  # pyrefly:ignore[unsupported-operation]
                             if event_annos is not None:
                                 if self.backgroundShowFullflag: # extra one is added to line at the end, but without anno
                                     corrected_background_event_pos = self.background_event_pos #- max(0, len(xdata) - len(event_annos)) # before first anno there can be others line elements
@@ -3745,7 +3584,7 @@ class tgraphcanvas(QObject):
                 self.analysispickflag = False
                 bboxpatch = self.aw.analysisresultsanno.get_bbox_patch()
                 if bboxpatch is not None:
-                    corners = self.ax.transAxes.inverted().transform(bboxpatch.get_extents())
+                    corners = self.ax.transAxes.inverted().transform(bboxpatch.get_extents()) # zuban:ignore[arg-type]
                     self.analysisresultsloc = (toFloat(corners[0][0]), toFloat(corners[0][1] + (corners[1][1] - corners[0][1])/2))
                     #reset the annotation location if the origin is out of the screen
                     for dim in self.analysisresultsloc:
@@ -3756,7 +3595,7 @@ class tgraphcanvas(QObject):
                 self.segmentpickflag = False
                 bbox_patch = self.aw.segmentresultsanno.get_bbox_patch()
                 if bbox_patch is not None:
-                    corners = self.ax.transAxes.inverted().transform(bbox_patch.get_extents())
+                    corners = self.ax.transAxes.inverted().transform(bbox_patch.get_extents())  # zuban:ignore[arg-type]
                     self.segmentresultsloc = (toFloat(corners[0][0]), toFloat(corners[0][1] + (corners[1][1] - corners[0][1])/2))
                     #reset the annotation location if the origin is out of the screen
                     for dim in self.segmentresultsloc:
@@ -3795,9 +3634,9 @@ class tgraphcanvas(QObject):
         event_pos_offset = self.eventpositionbars[0]
         event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
         if self.clampEvents:
-            evalue = max(0,int(round(y)))
+            evalue = max(0,round(y))
         else:
-            evalue = max(0,int(round((y - event_pos_offset) / event_pos_factor)))
+            evalue = max(0,round((y - event_pos_offset) / event_pos_factor))
         evalue_internal = self.eventsExternal2InternalValue(evalue)
         # set anno text
         if background:
@@ -3837,9 +3676,9 @@ class tgraphcanvas(QObject):
         event_pos_offset = self.eventpositionbars[0]
         event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
         if self.clampEvents:
-            evalue = max(0,int(round(y)))
+            evalue = max(0,round(y))
         else:
-            evalue = max(0,int(round((y - event_pos_offset) / event_pos_factor)))
+            evalue = max(0,round((y - event_pos_offset) / event_pos_factor))
         evalue_internal = self.eventsExternal2InternalValue(evalue)
         # set anno text
         etype = self.etypesf(event_type)
@@ -3881,14 +3720,10 @@ class tgraphcanvas(QObject):
             if event.button != 1:
                 return
             event_xdata = event.xdata
-            if event_xdata in (float('-inf'),float('inf')):
-                return
-            if event_xdata is None:
+            if event_xdata is None or event_xdata in (float('-inf'),float('inf')):
                 return
             event_ydata = event.ydata
-            if event_ydata in (float('-inf'),float('inf')):
-                return
-            if event_ydata is None:
+            if event_ydata is None or event_ydata in (float('-inf'),float('inf')):
                 return
             tempo:float|None = None
             if  (self.foreground_event_ind is not None and self.foreground_event_pos is not None and self.foreground_event_pick_position is not None and
@@ -3908,13 +3743,13 @@ class tgraphcanvas(QObject):
                     ydata = ldots.get_ydata()
                     if isinstance(xdata, (numpy.ndarray, list)) and isinstance(ydata, (numpy.ndarray, list)):
                         if set_x:
-                            xdata[self.foreground_event_pos] = int(round(event_xdata))
+                            xdata[self.foreground_event_pos] = round(event_xdata) # pyrefly:ignore[unsupported-operation]
                             ldots.set_xdata(cast(list[float], xdata))
                         if set_y and isinstance(ydata, (numpy.ndarray, list)):
-                            ydata[self.foreground_event_pos] = max(0,event_ydata)
+                            ydata[self.foreground_event_pos] = max(0,event_ydata) # pyrefly:ignore[unsupported-operation]
                             if not self.flagon and len(cast(list[float], ydata)) == self.foreground_event_pos + 2 and (self.timeindex[6]!=0 and self.timex[self.timeindex[6]] >= cast(float, xdata[-1])):
                                 # we also move the last dot up and down with the butlast if automatically added, but only if that last one is not after DROP
-                                ydata[-1] = ydata[-2]
+                                ydata[-1] = ydata[-2] # pyrefly:ignore[unsupported-operation]
                             ldots.set_ydata(cast(list[float], ydata))
                         if event_annos is not None:
                             if self.foregroundShowFullflag:
@@ -3994,13 +3829,13 @@ class tgraphcanvas(QObject):
                             if self.background_event_pos != len(cast(list[float], xdata))-1:
                                 # there is a point right to ours
                                 new_x = min(cast(float, xdata[self.background_event_pos+1])-1,new_x)
-                            xdata[self.background_event_pos] = int(round(new_x))
+                            xdata[self.background_event_pos] = round(new_x)  # pyrefly:ignore[unsupported-operation]
                             ldots.set_xdata(cast(list[float], xdata))
                         if set_y:
-                            ydata[self.background_event_pos] = max(0,event_ydata)
+                            ydata[self.background_event_pos] = max(0,event_ydata)  # pyrefly:ignore[unsupported-operation]
                             if not self.flagon and len(cast(list[float], ydata)) == self.background_event_pos + 2 and (self.timeindex[6]!=0 and self.timex[self.timeindex[6]] >= cast(float, xdata[-1])):
                                 # we also move the last dot up and down with the butlast if automatically added, but only if that last one is not after DROP
-                                ydata[-1] = ydata[-2]
+                                ydata[-1] = ydata[-2] # pyrefly:ignore[unsupported-operation]
                             ldots.set_ydata(cast(list[float], ydata))
                         if event_annos is not None:
                             if self.backgroundShowFullflag:
@@ -4080,31 +3915,38 @@ class tgraphcanvas(QObject):
                     self.fig.canvas.draw_idle()
                     return
 
-    #PLUS
-                if not self.designerflag and not self.wheelflag and event.inaxes is None and not self.flagstart and not self.flagon and event.button == 1 and event.dblclick and \
-                        event.x < event.y and self.roastUUID is not None:
-                    QDesktopServices.openUrl(QUrl(roastLink(self.roastUUID), QUrl.ParsingMode.TolerantMode))
+                if not self.designerflag and not self.wheelflag and event.inaxes is None and event.button == 1 and \
+                        event.x < event.y:
+                    if event.dblclick and self.roastUUID is not None:
+                        self.single_click_mpl_upperleft_corner_timer.stop()
+                        QDesktopServices.openUrl(QUrl(roastLink(self.roastUUID), QUrl.ParsingMode.TolerantMode))
+                        return
+# deactivated as now there is the dashboard
+#                    # title not set => open Roast Properties dialog
+#                    self.single_click_mpl_upperleft_corner_timer.start(self.single_click_mpl_upperleft_corner_TIMEOUT)
                     return
 
                 if event.dblclick and event.button == 1 and not self.designerflag and not self.wheelflag and event.inaxes:
-                    if self.ax.get_autoscaley_on():
+                    if self.ax.get_autoscaley_on(): # pyrefly:ignore[not-callable]
                         self.ax.autoscale(enable=False, axis='y', tight=False)
                         self.redraw(recomputeAllDeltas=False)
                     else:
+                        self.ax.yaxis.set_major_locator(ticker.AutoLocator())
                         self.ax.autoscale(enable=True, axis='y', tight=False)
                         self.fig.canvas.draw_idle()
 
-                if not self.wheelflag and event.inaxes is None and event.button == 1 and event.dblclick and event.x > event.y:
+                if not self.wheelflag and event.inaxes is None and event.button == 1 and event.x > event.y:
                     fig = self.ax.get_figure()
                     if fig is None:
                         return
                     if isinstance(fig, Figure):
                         s = fig.get_size_inches()*fig.dpi
-                        if event.x > s[0]*2/3 and event.y > s[1]*2/3:
-                            if not self.flagstart and not self.flagon and self.backgroundprofile is None and __release_sponsor_domain__ and __release_sponsor_url__:
-                                QDesktopServices.openUrl(QUrl(__release_sponsor_url__, QUrl.ParsingMode.TolerantMode))
+                        if event.x > s[0]*2/3 and event.y > s[1]*2/3 and self.backgroundprofile is not None:
+                            modifiers = QApplication.keyboardModifiers()
+                            if self.background and modifiers == Qt.KeyboardModifier.AltModifier:
+                                self.aw.togglePlaybackEvents()
                                 return
-                            if self.backgroundprofile is not None:
+                            if event.dblclick:
                                 # toggle background if right top corner above canvas where the subtitle is clicked
                                 self.background = not self.background
                                 self.aw.autoAdjustAxis(background=self.background and (not len(self.timex) > 3))
@@ -4125,13 +3967,12 @@ class tgraphcanvas(QObject):
                             # Mark starting point of click-and-drag with a marker
                             self.base_horizontalcrossline, = self.ax.plot(numpy.array(self.baseX), numpy.array(self.baseY), 'r+', markersize=20)
                             self.base_verticalcrossline, = self.ax.plot(numpy.array(self.baseX), numpy.array(self.baseY), 'wo', markersize = 2)
-                    elif not bool(self.aw.comparator) and event.button == 3 and event.inaxes and not self.designerflag and not self.wheelflag and self.aw.ntb.mode not in ['pan/zoom', 'zoom rect']:# and not self.flagon:
+                    elif not bool(self.aw.comparator) and event.button == 3 and event.inaxes and not self.designerflag and not self.wheelflag:# and self.aw.ntb.mode not in ['pan/zoom', 'zoom rect']:
                         # popup not available if pan/zoom or zoom rect is active as it interacts
                         timex = self.time2index(event_xdata)
                         if timex > 0:
                             # reset the zoom rectangles
                             menu = QMenu(self.aw) # if we bind this to self, we inherit the background-color: transparent from self.fig
-            #                menu.setStyleSheet("QMenu::item {background-color: palette(window); selection-color: palette(window); selection-background-color: darkBlue;}")
                             # populate menu
                             ac = QAction(menu)
                             bt = self.temp2[timex]
@@ -4175,9 +4016,9 @@ class tgraphcanvas(QObject):
                                     event_pos_offset = self.eventpositionbars[0]
                                     event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
                                     if self.clampEvents:
-                                        evalue = int(round(event_ydata))
+                                        evalue = round(event_ydata)
                                     else:
-                                        evalue = int(round((event_ydata - event_pos_offset) / event_pos_factor))
+                                        evalue = round((event_ydata - event_pos_offset) / event_pos_factor)
                                     ac.key = (-1,timex,self.eventsExternal2InternalValue(evalue))  # type: ignore[attr-defined] # key a custom attribute of QAction which should be defined in a custom subclass
                                     menu.addAction(ac)
                                 except Exception: # pylint: disable=broad-except
@@ -4198,20 +4039,20 @@ class tgraphcanvas(QObject):
 
     @pyqtSlot('QAction*')
     def event_popup_action(self, action:QAction) -> None:
-        if action.key[0] >= 0:  # type: ignore[attr-defined] # "QAction" has no attribute "key"
+        if action.key[0] >= 0: # type: ignore[attr-defined]
             # we check if this is the first DROP mark on this roast
-            firstDROP = (action.key[0] == 6 and self.timeindex[6] == 0)  # type: ignore[attr-defined] # "QAction" has no attribute "key"
-            timeindex_before = self.timeindex[action.key[0]]  # type: ignore[attr-defined] # "QAction" has no attribute "key"
-            self.timeindex[action.key[0]] = action.key[1]  # type: ignore[attr-defined] # "QAction" has no attribute "key"
+            firstDROP = (action.key[0] == 6 and self.timeindex[6] == 0) # type: ignore[attr-defined]
+            timeindex_before = self.timeindex[action.key[0]] # type: ignore[attr-defined]
+            self.timeindex[action.key[0]] = action.key[1] # type: ignore[attr-defined]
             # clear custom label positions cache entry
-            if action.key[0] in self.l_annotations_dict:  # type: ignore[attr-defined] # "QAction" has no attribute "key"
-                del self.l_annotations_dict[action.key[0]]  # type: ignore[attr-defined]# "QAction" has no attribute "key"
+            if action.key[0] in self.l_annotations_dict: # type: ignore[attr-defined]
+                del self.l_annotations_dict[action.key[0]] # type: ignore[attr-defined]
             try:
                 # clear the event mark position cache
-                self.l_annotations_dict.pop(action.key[0])  # type: ignore[attr-defined] # "QAction" has no attribute "key"
+                self.l_annotations_dict.pop(action.key[0]) # type: ignore[attr-defined]
             except Exception: # pylint: disable=broad-except
                 pass
-            if action.key[0] == 0: # type: ignore[attr-defined] # "QAction" has no attribute "key" # CHARGE
+            if action.key[0] == 0: # type: ignore[attr-defined] # CHARGE
                 try:
                     # clear the TP mark position cache (TP depends on CHARGE!)
                     self.l_annotations_dict.pop(-1)
@@ -4241,7 +4082,7 @@ class tgraphcanvas(QObject):
                         self.startofx += self.timex[self.timeindex[0]]
                     self.aw.autoAdjustAxis(deltas=False)
                 self.timealign(redraw=True,recompute=False,force=True) # redraws at least the canvas if redraw=True, so no need here for doing another canvas.draw()
-            elif action.key[0] == 6: # type: ignore[attr-defined] # "QAction" has no attribute "key" # DROP
+            elif action.key[0] == 6: # type: ignore[attr-defined] # DROP
                 try:
                     # clear the TP mark position cache (TP depends on DROP!)
                     self.l_annotations_dict.pop(-1)
@@ -4282,26 +4123,26 @@ class tgraphcanvas(QObject):
 
 
             # update phases
-            elif action.key[0] == 1 and self.phasesbuttonflag:  # type: ignore[attr-defined] # "QAction" has no attribute "key" # DRY
-                self.phases[1] = int(round(self.temp2[self.timeindex[1]]))
-            elif action.key[0] == 2 and self.phasesbuttonflag:  # type: ignore[attr-defined] # "QAction" has no attribute "key" # FCs
-                self.phases[2] = int(round(self.temp2[self.timeindex[2]]))
+            elif action.key[0] == 1 and self.phasesbuttonflag: # type: ignore[attr-defined] # DRY
+                self.phases[1] = round(self.temp2[self.timeindex[1]])
+            elif action.key[0] == 2 and self.phasesbuttonflag: # type: ignore[attr-defined] # FCs
+                self.phases[2] = round(self.temp2[self.timeindex[2]])
 
             self.fileDirtySignal.emit()
-            self.redraw_keep_view(recomputeAllDeltas=(action.key[0] in {0, 6}))  # type: ignore[attr-defined] # "QAction" has no attribute "key" # on moving CHARGE or DROP, we have to recompute the Deltas
+            self.redraw_keep_view(recomputeAllDeltas=(action.key[0] in {0, 6})) # type: ignore[attr-defined] # on moving CHARGE or DROP, we have to recompute the Deltas
         else:
             # add a special event at the current timepoint
             from artisanlib.events import customEventDlg
-            dlg = customEventDlg(self.aw, self.aw, action.key[1], value=action.key[2], event_type=self.custom_event_dlg_default_type) # type: ignore[attr-defined] # "QAction" has no attribute "key"
+            dlg = customEventDlg(self.aw, self.aw, action.key[1], value=action.key[2], event_type=self.custom_event_dlg_default_type) # type: ignore[attr-defined]
             if dlg.exec():
-                self.addEvent(action.key[1], # type: ignore[attr-defined] # "QAction" has no attribute "key" # absolute time index
+                self.addEvent(action.key[1], # type: ignore[attr-defined] # absolute time index
                     dlg.type, # default: "--"
                     dlg.description, # pyright:ignore[reportUnknownArgumentType]
                     dlg.value)
                 self.custom_event_dlg_default_type = dlg.type
                 self.aw.orderEvents()
                 self.fileDirtySignal.emit()
-                self.redraw_keep_view(recomputeAllDeltas=(action.key[0] in {0, 6}))  # type: ignore[attr-defined] # "QAction" has no attribute "key" # on moving CHARGE or DROP, we have to recompute the Deltas
+                self.redraw_keep_view(recomputeAllDeltas=(action.key[0] in {0, 6})) # type: ignore[attr-defined] # on moving CHARGE or DROP, we have to recompute the Deltas
                 # redraw minieditor event selection line
                 currentevent = self.aw.eNumberSpinBox.value()
                 if currentevent:
@@ -4368,7 +4209,7 @@ class tgraphcanvas(QObject):
     @pyqtSlot(str,int)
     def showAlarmPopup(self, message:str, timeout:int) -> None: # pylint: disable=no-self-use # used as slot
         # alarm popup message with <self.alarm_popup_timout>sec timeout
-        amb = ArtisanMessageBox(self.aw, QApplication.translate('Message', 'Alarm notice'),message,timeout=timeout,modal=True) # modal=False prevent rendering as native message box on macOS
+        amb = ArtisanMessageBox(self.aw, self.aw, QApplication.translate('Message', 'Alarm notice'),message,timeout=timeout,modal=True) # modal=False prevent rendering as native message box on macOS
         amb.show()
         #send alarm also to connected WebLCDs clients
         if self.aw.WebLCDs and self.aw.WebLCDsAlerts:
@@ -4406,11 +4247,11 @@ class tgraphcanvas(QObject):
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
-    # note that partial values might be given here
-    def updateLargeScaleLCDs(self, weight:str|None = None, total:str|None = None) -> None:
+    # note that partial values might be given here, represented by None
+    def updateLargeScaleLCDs(self, weight1:str|None = None, weight2:str|None = None) -> None:
         try:
             if self.aw.largeScaleLCDs_dialog is not None:
-                self.aw.largeScaleLCDs_dialog.updateValues([weight],[total])
+                self.aw.largeScaleLCDs_dialog.updateValues([weight1],[weight2])
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
@@ -4426,20 +4267,19 @@ class tgraphcanvas(QObject):
             _log.exception(e)
 
 
-    # ADD DEVICE:
-
     # returns True if the extra device n, channel c, is of type MODBUS or S7, has no factor defined, nor any math formula, and is of type int
     # channel c is either 0 or 1
+    # ADD DEVICE:
     @functools.cache # noqa: B019 # pylint: disable=W1518 # Not relevant here, as qmc is only created once: [B019] Use of `functools.lru_cache` or `functools.cache` on methods can lead to memory leaks
     def intChannel(self, n:int, c:int) -> bool:
         if len(self.extradevices) > n:
             no_math_formula_defined:bool = False
             if c == 0:
-                no_math_formula_defined = bool(self.extramathexpression1[n] == '')
+                no_math_formula_defined = self.extramathexpression1[n] == ''
             if c == 1:
-                no_math_formula_defined = bool(self.extramathexpression2[n] == '')
+                no_math_formula_defined = self.extramathexpression2[n] == ''
             # MODBUS channels
-            for idx, dev_type in enumerate([29,33,55,109,150]): # MODBUS, MODBUS_34, MODBUS_56, MODBUS_78, MODBUS_910
+            for idx, dev_type in enumerate([29,33,55,109,150,207]): # MODBUS, MODBUS_34, MODBUS_56, MODBUS_78, MODBUS_910, MODBUS_1112
                 if self.extradevices[n] == dev_type:
                     return ((self.aw.modbus.inputFloatsAsInt[idx*2 + c] or self.aw.modbus.inputBCDsAsInt[idx*2 + c] or not self.aw.modbus.inputFloats[idx*2 + c]) and
                         self.aw.modbus.inputDivs[idx*2 + c] == 0 and
@@ -4454,7 +4294,9 @@ class tgraphcanvas(QObject):
                             (self.aw.s7.div[idx*2 + c] == 0 or self.aw.s7.type[idx*2 + c] == 2) and
                             no_math_formula_defined)
             # others
-            if self.extradevices[n] in {54, 90, 91, 135, 136, 140, 141, 165}: # Hottop Heater/Fan, Slider 12, Slider 34, Santoker Power / Fan, Kaleido Fan/Drum, Kaleido Heater/AH, Mugma Heater/Fan
+            if self.extradevices[n] in {54, 90, 91, 135, 136, 140, 141, 165,
+                198, 199
+                }: # Hottop Heater/Fan, Slider 12, Slider 34, Santoker Power / Fan, Kaleido Fan/Drum, Kaleido Heater/AH, Mugma Heater/Fan, Orbiter Sound/Drum, Orbiter Damper/Heater
                 return True
             if self.extradevices[n] == 136 and c == 0: # Santoker Drum
                 return True
@@ -4486,7 +4328,7 @@ class tgraphcanvas(QObject):
                     self.ax.draw_artist(self.l_BTprojection)
                 if self.projectDeltaFlag and self.l_DeltaBTprojection is not None and self.DeltaBTflag:
                     self.ax.draw_artist(self.l_DeltaBTprojection)
-            if self.l_AUCguide is not None and self.AUCguideFlag and self.AUCguideTime > 0 and self.AUCguideTime < self.endofx:
+            if self.l_AUCguide is not None and self.AUCguideFlag and 0 < self.AUCguideTime < self.endofx:
                 self.ax.draw_artist(self.l_AUCguide)
             if self.RoRguideFlag and self.RoRguideActive and not bool(self.aw.comparator) and self.l_rorguide is not None and self.l_rorguidemarker is not None:
                 self.ax.draw_artist(self.l_rorguide)
@@ -4518,13 +4360,31 @@ class tgraphcanvas(QObject):
                 pdtemp = tempx[-1] - tempx[-n]
                 pdtime = timex[-1] - timex[-n]
                 if pdtime > 0:
-                    pRoR = abs(pdtemp/pdtime)
-                    dtemp = tempx[-1] - temp
-                    dtime = timex[-1] - time
+
+# old (asymmetric; pRoR without abs might be positive and RoR without abs might be negative; covered by abs):
+#                    pRoR = abs(pdtemp/pdtime)
+#                    dtemp = tempx[-1] - temp
+#                    dtime = timex[-1] - time
+
+# new (symmetric and more conservative:
+                    pRoR = pdtemp/pdtime
+                    dtemp = temp - tempx[-n + 1]
+                    dtime = time - timex[-n + 1]
+
                     if dtime > 0:
-                        RoR = abs(dtemp/dtime)
-                        if RoR > (pRoR + dRoR_limit):
+
+# old (asymmetric)
+#                        RoR = abs(dtemp/dtime)
+#                        if RoR > (pRoR + dRoR_limit):
+#                            wrong_reading = 2
+
+# new (symmetric and more conservative):
+                        RoR = dtemp/dtime
+                        if (pRoR + dRoR_limit) < RoR or RoR < (pRoR - dRoR_limit):
+                            # either above the previous RoR (pRoR) + limit or below pRoR minus the limit
                             wrong_reading = 2
+
+
             #########################
             # c) handle outliers if it could be detected
             if wrong_reading:
@@ -4559,15 +4419,15 @@ class tgraphcanvas(QObject):
     # to linear time based on tx and the current sampling interval
     # -1 and None values are skipped/ignored
     def decay_average(self, tx_in:list[float], temp_in:Sequence[float|None], decay_weights:list[int]|None) -> float:
-        if decay_weights is None or len(decay_weights)<2 or len(tx_in) != len(temp_in):
+        if decay_weights is None or len(decay_weights)<2 or len(tx_in) != len(temp_in) or sum(decay_weights) <= 0:
             if len(temp_in)>0 and temp_in[-1] is not None:
-                return temp_in[-1] # ty: ignore[invalid-return-type] # pyrefly: ignore[bad-return]
+                return temp_in[-1] # pyrefly: ignore[bad-return]
             return -1
         l = min(len(decay_weights),len(temp_in))
         # take trail of length l and remove items where temp[i]=None to fulfil precond. of numpy.interp
         tx_org:list[float] = []
         temp_trail:list[float] = []
-        for x, tp in zip(tx_in[-l:], temp_in[-l:], strict=True): # we only iterate over l-elements # ty:ignore
+        for x, tp in zip(tx_in[-l:], temp_in[-l:], strict=True): # we only iterate over l-elements
             if tp is not None and tp != -1:
                 tx_org.append(x)
                 temp_trail.append(tp)
@@ -4579,9 +4439,9 @@ class tgraphcanvas(QObject):
         d = self.delay / 1000.
         # we create a linearly spaced time array starting from the newest timestamp in sampling interval distance
         tx_lin = numpy.flip(numpy.arange(tx_org[-1],tx_org[-1]-l*d,-d), axis=0) # by construction, len(tx_lin)=len(tx_org)=l
-        temp_trail_re = numpy.interp(tx_lin, tx_org, temp_trail) # resample data into that linear spaced time
+        temp_trail_re = cast(numpy.ndarray[Any], numpy.interp(tx_lin, tx_org, temp_trail)) # resample data into that linear spaced time
         try:
-            return float(numpy.average(temp_trail_re[-len(decay_weights):],axis=0,weights=decay_weights[-l:])) # pyrefly: ignore[bad-index] # ty: ignore[non-subscriptable] # len(decay_weights)>len(temp_trail_re)=l is possible
+            return float(numpy.average(temp_trail_re[-len(decay_weights):],axis=0,weights=decay_weights[-l:]))
         except Exception: # pylint: disable=broad-except
             # in case something goes very wrong we at least return the standard average over temp, this should always work as len(tx)=len(temp)
             return float(numpy.average(numpy.array(temp_trail)))
@@ -4593,9 +4453,55 @@ class tgraphcanvas(QObject):
         #   we are 20sec after CHARGE
         #   len(BT) > 4
         # BT[-5] <= BT[-4] and BT[-5] <= BT[-3] and BT[-5] <= BT[-2] and BT[-5] <= BT[-1] and BT[-5] < BT[-1]
-        if seconds_since_CHARGE > 20 and not self.afterTP and len(self.temp2) > 3 and (self.temp2[-5] <= self.temp2[-4]) and (self.temp2[-5] <= self.temp2[-3]) and (self.temp2[-5] <= self.temp2[-2]) and (self.temp2[-5] <= self.temp2[-1]) and (self.temp2[-5] < self.temp2[-1]):
+        if seconds_since_CHARGE > 20 and not self.afterTP and len(self.temp2) > 3 and (self.temp2[-5] <= self.temp2[-4]) and (self.temp2[-5] <= self.temp2[-3]) and (self.temp2[-5] <= self.temp2[-2]) and (self.temp2[-5] <= self.temp2[-1]) and (self.temp2[-5] < self.temp2[-1]): # pylint:disable=chained-comparison # pylint 4.1.1 bug
             self.afterTP = True
         return self.afterTP
+
+    @staticmethod # pre condition: 1 < left_index <= len(temp) = len(timex)
+    def compute_ror_simple(timex:list[float], temp:list[float], left_index:int, unfiltereddelta:list[float]) -> float:
+        timed = timex[-1] - timex[-left_index]   #time difference between last readings
+        if temp[-1] != -1 and temp[-left_index] != -1:
+            # average the left point of the RoR interval (3 points) without introducing a delay
+            if len(temp)>=left_index+2 and 2-left_index<0 and 1-left_index<0 and temp[-left_index-1] != -1 and temp[-left_index + 1] != -1 and temp[-left_index - 2] != -1 and temp[-left_index + 2] != -1:
+                return ((temp[-1] - (temp[-left_index - 2] + temp[-left_index - 1] + temp[-left_index] + temp[-left_index + 1] + temp[-left_index + 2])/5.)/timed)*60.  #delta BT (degrees/minute)
+            if len(temp)>=left_index+1 and 1-left_index<0 and temp[-left_index-1] != -1 and temp[-left_index + 1] != -1:
+                return ((temp[-1] - (temp[-left_index - 1] + temp[-left_index] + temp[-left_index + 1])/3.)/timed)*60.  #delta BT (degrees/minute)
+            return ((temp[-1] - temp[-left_index])/timed)*60.  #delta BT (degrees/minute)
+        # if any of the readings is -1 we repeat the last RoR reading
+        if unfiltereddelta:
+            return unfiltereddelta[-1]
+        return 0.
+
+    def compute_ror(self, t_final:float, timex:list[float], temp:list[float], unfiltereddelta:list[float], deltaTempSamples:int) -> float:
+        # compute RoR
+        try:
+            if t_final == -1 or len(timex)<2:  # we repeat the last RoR if underlying temperature dropped
+                if unfiltereddelta:
+                    return unfiltereddelta[-1]
+                return 0.
+            # normal data received
+            #   Delta T = (changeTemp/ChangeTime)*60. =  degrees per minute;
+            left_index = min(len(timex),len(temp),max(2, deltaTempSamples + 1))
+            # ****** Instead of basing the estimate on the window extremal points,
+            #        grab the full set of points and do a formal LS solution to a straight line and use the slope estimate for RoR
+            if self.polyfitRoRcalc:
+                try:
+                    time_vec = timex[-left_index:]
+                    temp_samples = temp[-left_index:]
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore')
+                        # using stable polyfit from numpy polyfit module
+                        LS_fit = numpy.polynomial.polynomial.polyfit(time_vec, temp_samples, 1)
+                        return float(LS_fit[1]*60.)
+                except Exception: # pylint: disable=broad-except
+                    # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
+                    # https://github.com/numpy/numpy/issues/16744
+                    # we fall back to the two point algo below
+                    pass
+            return self.compute_ror_simple(timex, temp, left_index, unfiltereddelta)
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
+            return 0.
 
     # sample devices at interval self.delay milliseconds.
     # we can assume within the processing of sample_processing() that flagon=True
@@ -4761,10 +4667,10 @@ class tgraphcanvas(QObject):
                                 # update extra lines
                                 if local_flagstart:
                                     if self.aw.extraCurveVisibility1[i] and len(self.extratemp1lines) > xtra_dev_lines1 and self.extratemp1lines[xtra_dev_lines1] is not None:
-                                        self.extratemp1lines[xtra_dev_lines1].set_data(sample_extractimex1[i], numpy.array(sample_extractemp1[i]))
+                                        self.extratemp1lines[xtra_dev_lines1].set_data(numpy.array(sample_extractimex1[i]), numpy.array(sample_extractemp1[i]))
                                         xtra_dev_lines1 = xtra_dev_lines1 + 1
                                     if self.aw.extraCurveVisibility2[i] and len(self.extratemp2lines) > xtra_dev_lines2 and self.extratemp2lines[xtra_dev_lines2] is not None:
-                                        self.extratemp2lines[xtra_dev_lines2].set_data(sample_extractimex2[i], numpy.array(sample_extractemp2[i]))
+                                        self.extratemp2lines[xtra_dev_lines2].set_data(numpy.array(sample_extractimex2[i]), numpy.array(sample_extractemp2[i]))
                                         xtra_dev_lines2 = xtra_dev_lines2 + 1
                         #ERROR FOUND
                         else:
@@ -4859,7 +4765,7 @@ class tgraphcanvas(QObject):
                     #we populate the temporary smoothed ET/BT data arrays (with readings cleansed from -1 dropouts)
                     cf = self.curvefilter
                     if self.temp_decay_weights is None or len(self.temp_decay_weights) != cf: # recompute only on changes
-                        self.temp_decay_weights = list(numpy.arange(1,cf+1))
+                        self.temp_decay_weights = [int(x) for x in numpy.arange(1,cf+1)]
                     # we don't smooth st'x if last, or butlast temperature value were a drop-out not to confuse the RoR calculation
                     if -1 in sample_temp1[-(cf+1):]:
                         dw1 = [1]
@@ -4915,80 +4821,21 @@ class tgraphcanvas(QObject):
                                 process_value = sample_extratemp1[ps // 2][-1]
                             elif len(sample_extratemp1)>(ps // 2) and len(sample_extratemp2[ps // 2])>0:
                                 process_value = sample_extratemp2[ps // 2][-1]
+                        from artisanlib import pid
+                        if self.pid is None:
+                            self.pid = pid.PID()
                         self.pid.update(process_value)
 
-                    rateofchange1plot:float|None
-                    rateofchange2plot:float|None
+                    rateofchange1plot:float|None = None
+                    rateofchange2plot:float|None = None
 
                     #we need a minimum of two readings to calculate rate of change
                     if length_of_qmc_timex > 1:
                         # compute T1 RoR
-                        try:
-                            if t1_final == -1 or len(sample_ctimex1)<2:  # we repeat the last RoR if underlying temperature dropped
-                                if sample_unfiltereddelta1:
-                                    self.rateofchange1 = sample_unfiltereddelta1[-1]
-                                else:
-                                    self.rateofchange1 = 0.
-                            else: # normal data received
-                                #   Delta T = (changeTemp/ChangeTime)*60. =  degrees per minute;
-                                left_index = min(len(sample_ctimex1),len(sample_tstemp1),max(2, self.deltaETsamples + 1))
-                                # ****** Instead of basing the estimate on the window extremal points,
-                                #        grab the full set of points and do a formal LS solution to a straight line and use the slope estimate for RoR
-                                if self.polyfitRoRcalc:
-                                    try:
-                                        time_vec = sample_ctimex1[-left_index:]
-                                        temp_samples = sample_tstemp1[-left_index:]
-                                        with warnings.catch_warnings():
-                                            warnings.simplefilter('ignore')
-                                            # using stable polyfit from numpy polyfit module
-                                            LS_fit = numpy.polynomial.polynomial.polyfit(time_vec, temp_samples, 1)
-                                            self.rateofchange1 = LS_fit[1]*60.
-                                    except Exception: # pylint: disable=broad-except
-                                        # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
-                                        # https://github.com/numpy/numpy/issues/16744
-                                        # we fall back to the two point algo
-                                        timed = sample_ctimex1[-1] - sample_ctimex1[-left_index]   #time difference between last self.deltaETsamples readings
-                                        self.rateofchange1 = ((sample_tstemp1[-1] - sample_tstemp1[-left_index])/timed)*60.  #delta ET (degrees/minute)
-                                else:
-                                    timed = sample_ctimex1[-1] - sample_ctimex1[-left_index]   #time difference between last self.deltaETsamples readings
-                                    self.rateofchange1 = ((sample_tstemp1[-1] - sample_tstemp1[-left_index])/timed)*60.  #delta ET (degrees/minute)
-                        except Exception as e: # pylint: disable=broad-except
-                            _log.error(e)
-                            self.rateofchange1 = 0.
+                        self.rateofchange1 = self.compute_ror(t1_final, sample_timex, sample_tstemp1, sample_unfiltereddelta1, self.deltaETsamples)
 
                         # compute T2 RoR
-                        try:
-                            if t2_final == -1 or len(sample_ctimex2)<2:  # we repeat the last RoR if underlying temperature dropped
-                                if sample_unfiltereddelta2:
-                                    self.rateofchange2 = sample_unfiltereddelta2[-1]
-                                else:
-                                    self.rateofchange2 = 0.
-                            else: # normal data received
-                                #   Delta T = (changeTemp/ChangeTime)*60. =  degrees per minute;
-                                left_index = min(len(sample_ctimex2),len(sample_tstemp2),max(2, self.deltaBTsamples + 1))
-                                # ****** Instead of basing the estimate on the window extremal points,
-                                #        grab the full set of points and do a formal LS solution to a straight line and use the slope estimate for RoR
-                                if self.polyfitRoRcalc:
-                                    try:
-                                        time_vec = sample_ctimex2[-left_index:]
-                                        temp_samples = sample_tstemp2[-left_index:]
-                                        with warnings.catch_warnings():
-                                            warnings.simplefilter('ignore')
-                                            LS_fit = numpy.polynomial.polynomial.polyfit(time_vec, temp_samples, 1)
-                                            self.rateofchange2 = LS_fit[1]*60.
-                                    except Exception: # pylint: disable=broad-except
-                                        # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
-                                        # https://github.com/numpy/numpy/issues/16744
-                                        # we fall back to the two point algo
-                                        timed = sample_ctimex2[-1] - sample_ctimex2[-left_index]   #time difference between last self.deltaBTsamples readings
-                                        self.rateofchange2 = ((sample_tstemp2[-1] - sample_tstemp2[-left_index])/timed)*60.  #delta BT (degrees/minute)
-                                else:
-                                    timed = sample_ctimex2[-1] - sample_ctimex2[-left_index]   #time difference between last self.deltaBTsamples readings
-                                    self.rateofchange2 = ((sample_tstemp2[-1] - sample_tstemp2[-left_index])/timed)*60.  #delta BT (degrees/minute)
-                        except Exception as e: # pylint: disable=broad-except
-                            _log.error(e)
-                            self.rateofchange1 = 0.
-
+                        self.rateofchange2 = self.compute_ror(t2_final, sample_timex, sample_tstemp2, sample_unfiltereddelta2, self.deltaBTsamples)
 
                         # self.unfiltereddelta{1,2}_pure contain the RoR values respecting the delta_span, but without any delta smoothing NOR delta mathformulas applied
                         self.unfiltereddelta1_pure.append(self.rateofchange1)
@@ -5021,16 +4868,16 @@ class tgraphcanvas(QObject):
                         #######   filter deltaBT deltaET
                         # decay smoothing
                         if self.deltaETfilter:
-                            user_filter = int(round(self.deltaETfilter/2.))
+                            user_filter = round(self.deltaETfilter/2.)
                             if user_filter and length_of_qmc_timex > user_filter and (len(sample_unfiltereddelta1) > user_filter):
                                 if self.decay_weights is None or len(self.decay_weights) != user_filter: # recompute only on changes
-                                    self.decay_weights = list(numpy.arange(1,user_filter+1))
+                                    self.decay_weights = [int(x) for x in numpy.arange(1,user_filter+1)]
                                 self.rateofchange1 = self.decay_average(sample_timex,sample_unfiltereddelta1,self.decay_weights)
                         if self.deltaBTfilter:
-                            user_filter = int(round(self.deltaBTfilter/2.))
+                            user_filter = round(self.deltaBTfilter/2.)
                             if user_filter and length_of_qmc_timex > user_filter and (len(sample_unfiltereddelta2) > user_filter):
                                 if self.decay_weights is None or len(self.decay_weights) != user_filter: # recompute only on changes
-                                    self.decay_weights = list(numpy.arange(1,user_filter+1))
+                                    self.decay_weights = [int(x) for x in numpy.arange(1,user_filter+1)]
                                 self.rateofchange2 = self.decay_average(sample_timex,sample_unfiltereddelta2,self.decay_weights)
                         rateofchange1plot = self.rateofchange1
                         rateofchange2plot = self.rateofchange2
@@ -5041,9 +4888,9 @@ class tgraphcanvas(QObject):
 
                     # limit displayed RoR #(only before TP is recognized) # WHY?
                     if self.RoRlimitFlag: # not self.TPalarmtimeindex and self.RoRlimitFlag:
-                        if not max(-self.maxRoRlimit,self.RoRlimitm) < rateofchange1plot < min(self.maxRoRlimit,self.RoRlimit):
+                        if rateofchange1plot is not None and (not max(-self.maxRoRlimit,self.RoRlimitm) < rateofchange1plot < min(self.maxRoRlimit,self.RoRlimit)): # type:ignore[redundant-expr]
                             rateofchange1plot = None
-                        if not max(-self.maxRoRlimit,self.RoRlimitm) < rateofchange2plot < min(self.maxRoRlimit,self.RoRlimit):
+                        if rateofchange2plot is not None and (not max(-self.maxRoRlimit,self.RoRlimitm) < rateofchange2plot < min(self.maxRoRlimit,self.RoRlimit)): # type:ignore[redundant-expr]
                             rateofchange2plot = None
 
                     # append new data to the rateofchange arrays
@@ -5057,22 +4904,25 @@ class tgraphcanvas(QObject):
                             ror_end = self.timeindex[6]+1
                         if self.DeltaETflag and self.l_delta1 is not None:
                             if self.timeindex[0] > -1:
-                                ror_start = max(self.timeindex[0],self.timeindex[0]+int(round(self.deltaETfilter/2.)) + max(2,(self.deltaETsamples + 1)))
+                                ror_start = max(self.timeindex[0],self.timeindex[0]+round(self.deltaETfilter/2.) + max(2,(self.deltaETsamples + 1)))
                                 self.l_delta1.set_data(sample_timex[ror_start:ror_end], numpy.array(sample_delta1[ror_start:ror_end]))
                             else:
                                 self.l_delta1.set_data([], [])
                         if self.DeltaBTflag and self.l_delta2 is not None:
                             if self.timeindex[0] > -1:
-                                ror_start = max(self.timeindex[0],self.timeindex[0]+int(round(self.deltaBTfilter/2.)) + max(2,(self.deltaBTsamples + 1)))
+                                ror_start = max(self.timeindex[0],self.timeindex[0]+round(self.deltaBTfilter/2.) + max(2,(self.deltaBTsamples + 1)))
                                 self.l_delta2.set_data(sample_timex[ror_start:ror_end], numpy.array(sample_delta2[ror_start:ror_end]))
                             else:
                                 self.l_delta2.set_data([], [])
 
                         #readjust xlimit of plot if needed
-                        if  not self.fixmaxtime and not self.locktimex:
-                            now = (sample_timex[-1] if self.timeindex[0] == -1 else sample_timex[-1] - sample_timex[self.timeindex[0]])
-                            if now > (self.endofx - 45*self.delay/1000):         # if difference is smaller than 45 seconds on 1sec sampling interval
-                                self.endofx = now + 3*60*self.delay/1000    # increase x limit by 3 minutes (180.) if sampling interval is 1sec
+                        if not self.fixmaxtime and not self.locktimex:
+                            charge_offset:float = (0 if self.timeindex[0] == -1 else sample_timex[self.timeindex[0]])
+                            now = sample_timex[-1] - charge_offset
+                            trigger_period:float = (self.endofx - self.startofx - charge_offset) / 14 # 14th part of the total x-axis length
+                            if now > (self.endofx - trigger_period):
+                                extension_period:float = trigger_period * 4
+                                self.endofx = now + extension_period
                                 self.xaxistosm()
                         if self.ETprojectFlag or self.BTprojectFlag:
                             self.updateProjection()
@@ -5102,8 +4952,8 @@ class tgraphcanvas(QObject):
                             try:
                                 tp = self.aw.findTP()
 
-                                if ((self.mode == 'C' and sample_temp2[tp] > 50 and sample_temp2[tp] < 150) or \
-                                    (self.mode == 'F' and sample_temp2[tp] > 100 and sample_temp2[tp] < 300)): # only mark TP if not an error value!
+                                if ((self.mode == 'C' and  50 < sample_temp2[tp] < 150) or \
+                                    (self.mode == 'F' and 100 < sample_temp2[tp] < 300)): # only mark TP if not an error value!
                                     self.TPalarmtimeindex = tp
                                     self.markTPSignal.emit() # queued
                             except Exception as e: # pylint: disable=broad-except
@@ -5166,7 +5016,7 @@ class tgraphcanvas(QObject):
                     if local_flagstart: # only during recording
                         try:
                             if self.timeindex[0] > -1 and len(sample_timex) == self.timeindex[0] + 5:
-                                self.aw.calcBBPMetrics(checkCache=True)
+                                self.cacheforBbp(copyPrevRoast=True)
                         except Exception as e: # pylint: disable=broad-except
                             _log.exception(e)
 
@@ -5226,7 +5076,7 @@ class tgraphcanvas(QObject):
                               and (self.alarmnegguard[i] < 0 or (0 <= self.alarmnegguard[i] < len(self.alarmstate) and self.alarmstate[self.alarmnegguard[i]] == -1)) \
                               and ((self.alarmtime[i] == 9) or (self.alarmtime[i] < 0 and local_flagstart) \
                                 or (local_flagstart and self.alarmtime[i] == 0 and self.timeindex[0] > -1) \
-                                or (local_flagstart and self.alarmtime[i] > 0 and self.alarmtime[i] < 8 and self.timeindex[self.alarmtime[i]] > 0) \
+                                or (local_flagstart and 0 < self.alarmtime[i] < 8 and self.timeindex[self.alarmtime[i]] > 0) \
                                 or (self.alarmtime[i] == 10 and self.alarmguard[i] != -1)  \
                                 or (local_flagstart and self.alarmtime[i] == 8 and self.timeindex[0] > -1 \
                                     and self.TPalarmtimeindex)):
@@ -5283,14 +5133,14 @@ class tgraphcanvas(QObject):
                                     alarm_temp = sample_temp2[-1]
                                     if alarm_idx is not None:
                                         alarm_temp -= sample_temp2[alarm_idx] # subtract the reading at alarm_idx for IF ALARMs
-                                elif self.alarmsource[i] > 1 and ((self.alarmsource[i] - 2) < (2*len(self.extradevices))):
-                                    if (self.alarmsource[i])%2==0:
+                                elif self.alarmsource[i] > 1 and ((self.alarmsource[i] - 2)//2 < (len(self.extradevices))):
+                                    if (self.alarmsource[i])%2==0 and len(sample_extratemp1[(self.alarmsource[i] - 2)//2])>0:
                                         alarm_temp = sample_extratemp1[(self.alarmsource[i] - 2)//2][-1]
-                                        if alarm_idx is not None:
+                                        if alarm_idx is not None and alarm_idx < len(sample_extratemp1[(self.alarmsource[i] - 2)//2]):
                                             alarm_temp -= sample_extratemp1[(self.alarmsource[i] - 2)//2][alarm_idx] # subtract the reading at alarm_idx for IF ALARMs
-                                    else:
+                                    elif len(sample_extratemp2[(self.alarmsource[i] - 2)//2])>0:
                                         alarm_temp = sample_extratemp2[(self.alarmsource[i] - 2)//2][-1]
-                                        if alarm_idx is not None:
+                                        if alarm_idx is not None and alarm_idx < len(sample_extratemp2[(self.alarmsource[i] - 2)//2]):
                                             alarm_temp -= sample_extratemp2[(self.alarmsource[i] - 2)//2][alarm_idx] # subtract the reading at alarm_idx for IF ALARMs
 
                                 alarm_limit = self.alarmtemperature[i]
@@ -5465,7 +5315,7 @@ class tgraphcanvas(QObject):
                 if i < self.aw.nLCDS:
                     try:
                         extra1_value = resLCD
-                        if idx is not None and XTs1[i] and idx < len(XTs1[i]):
+                        if idx is not None and i < len(XTs1) and idx < len(XTs1[i]):
                             fmt = lcdformat
                             v = float(XTs1[i][idx])
                             if v != -1:
@@ -5487,7 +5337,7 @@ class tgraphcanvas(QObject):
                         self.aw.extraLCD1[i].display(extra1_value)
                     try:
                         extra2_value = resLCD
-                        if idx is not None and XTs2[i] and idx < len(XTs2[i]):
+                        if idx is not None and i < len(XTs2) and idx < len(XTs2[i]):
                             fmt = lcdformat
                             v = float(XTs2[i][idx])
                             if v != -1:
@@ -5512,6 +5362,15 @@ class tgraphcanvas(QObject):
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
+
+    # helper function to update fill_petween PolyCollections
+    @staticmethod
+    def vertices_between(x:Any, y1:Any, y2:Any) -> Any:
+        if isinstance(y2, float | int):
+            y2 = numpy.full(len(x), y2)
+        new_x = numpy.hstack((x, x[::-1]))
+        new_y = numpy.hstack((y1, y2[::-1]))
+        return numpy.vstack((new_x, new_y)).T
 
     # runs from GUI thread.
     # this function is called by a signal at the end of the thread sample() from sample_processing()
@@ -5581,10 +5440,16 @@ class tgraphcanvas(QObject):
                                     # get current limits
                                     xlim = self.ax.get_xlim()
                                     xlim_offset = (xlim[1] - xlim[0]) / 2.
-                                    xlim_new = (tx - xlim_offset, tx + xlim_offset)
+                                    xlim_shift = (xlim[1] - xlim[0])*self.zoom_follow_pan_x
+                                    xlim_new = (tx - xlim_offset + xlim_shift, tx + xlim_offset + xlim_shift)
                                     ylim = self.ax.get_ylim()
-                                    ylim_offset = (ylim[1] - ylim[0]) / 2.
-                                    ylim_new = (temp - ylim_offset, temp + ylim_offset)
+                                    if self.fmt_data_curve == 0:
+                                        ylim_offset = (ylim[1] - ylim[0]) / 2.
+                                        ylim_shift = (ylim[1] - ylim[0])*self.zoom_follow_pan_y
+                                        ylim_new = (temp - ylim_offset + ylim_shift, temp + ylim_offset + ylim_shift)
+                                    else:
+                                        # in clamp mode (any) we don't follow the y-axis, but only the x-axis
+                                        ylim_new = ylim
                                     if ylim != ylim_new or xlim != xlim_new:
                                         # set new limits to center current temp on canvas
                                         self.ax.set_xlim(xlim_new)
@@ -5593,8 +5458,9 @@ class tgraphcanvas(QObject):
                                             # keep the RoR axis constant
                                             zlim = self.delta_ax.get_ylim()
                                             zlim_offset = (zlim[1] - zlim[0]) / 2.
+                                            zlim_shift = (zlim[1] - zlim[0])*self.zoom_follow_pan_y
                                             tempd = float(self.delta_ax.transData.inverted().transform((0,self.ax.transData.transform((0,temp))[1]))[1])
-                                            zlim_new = (tempd - zlim_offset, tempd + zlim_offset)
+                                            zlim_new = (tempd - zlim_offset + zlim_shift, tempd + zlim_offset + zlim_shift)
                                             self.delta_ax.set_ylim(zlim_new)
                                         self.ax_background = None
                             else:
@@ -5611,11 +5477,17 @@ class tgraphcanvas(QObject):
                                         # get current limits
                                         xlim = self.ax.get_xlim()
                                         xlim_offset = (xlim[1] - xlim[0]) / 2.
-                                        xlim_new = (tx - xlim_offset, tx + xlim_offset)
+                                        xlim_shift = (xlim[1] - xlim[0])*self.zoom_follow_pan_x
+                                        xlim_new = (tx - xlim_offset + xlim_shift, tx + xlim_offset + xlim_shift)
                                         ylim = self.ax.get_ylim()
-                                        ylim_offset = (ylim[1] - ylim[0]) / 2.
-                                        rord = float(self.ax.transData.inverted().transform((0,self.delta_ax.transData.transform((0,ror))[1]))[1])
-                                        ylim_new = (rord - ylim_offset, rord + ylim_offset)
+                                        if self.fmt_data_curve == 0:
+                                            ylim_offset = (ylim[1] - ylim[0]) / 2.
+                                            ylim_shift = (ylim[1] - ylim[0])*self.zoom_follow_pan_y
+                                            rord = float(self.ax.transData.inverted().transform((0,self.delta_ax.transData.transform((0,ror))[1]))[1])
+                                            ylim_new = (rord - ylim_offset + ylim_shift, rord + ylim_offset + ylim_shift)
+                                        else:
+                                            # in clamp mode (any) we don't follow the y-axis, but only the x-axis
+                                            ylim_new = ylim
                                         if ylim != ylim_new or xlim != xlim_new:
                                             # set new limits to center current temp on canvas
                                             self.ax.set_xlim(xlim_new)
@@ -5662,25 +5534,61 @@ class tgraphcanvas(QObject):
                                                     _log.exception(e)
 
                                         # draw extra curves
-                                        xtra_dev_lines1 = 0
-                                        xtra_dev_lines2 = 0
+                                        xtra_dev_lines1:int = 0
+                                        xtra_dev_lines2:int = 0
 
                                         try:
-                                            for i in range(min(len(self.aw.extraCurveVisibility1),len(self.aw.extraCurveVisibility1),len(sample_extratimex),len(sample_extratemp1),len(self.extradevicecolor1),len(self.extraname1),len(sample_extratemp2),len(self.extradevicecolor2),len(self.extraname2))):
+                                            for i in range(min(len(self.aw.extraCurveVisibility1),
+                                                    len(self.aw.extraCurveVisibility1),len(sample_extratimex),
+                                                    len(sample_extratemp1),len(self.extradevicecolor1),
+                                                    len(self.extraname1),len(sample_extratemp2),len(self.extradevicecolor2),len(self.extraname2))):
                                                 if self.aw.extraCurveVisibility1[i] and len(self.extratemp1lines) > xtra_dev_lines1:
+                                                    #
+                                                    line1 = self.extratemp1lines[xtra_dev_lines1]
                                                     try:
-                                                        self.ax.draw_artist(self.extratemp1lines[xtra_dev_lines1])
+                                                        fill1 = self.extrafill1lines[xtra_dev_lines1]
+                                                        if fill1 is not None:
+                                                            l1x = line1.get_xdata()
+                                                            l1y = line1.get_ydata()
+                                                            assert isinstance(l1x, numpy.ndarray)
+                                                            assert isinstance(l1y, numpy.ndarray)
+                                                            fill1.set_verts([self.vertices_between(
+                                                                # we need to filter out None values from the (temp) data to avoid collapses of the fill
+                                                                l1x[l1y != None], # noqa: E711 # pylint: disable=singleton-comparison
+                                                                l1y[l1y != None], # noqa: E711 # pylint: disable=singleton-comparison
+                                                                0)])
+                                                            self.ax.draw_artist(fill1)
+                                                    except Exception as e: # pylint: disable=broad-except
+                                                        _log.exception(e)
+                                                    try:
+                                                        self.ax.draw_artist(line1)
                                                     except Exception as e: # pylint: disable=broad-except
                                                         _log.exception(e)
                                                     xtra_dev_lines1 = xtra_dev_lines1 + 1
                                                 if self.aw.extraCurveVisibility2[i] and len(self.extratemp2lines) > xtra_dev_lines2:
+                                                    line2 = self.extratemp2lines[xtra_dev_lines2]
                                                     try:
-                                                        self.ax.draw_artist(self.extratemp2lines[xtra_dev_lines2])
+                                                        fill2 = self.extrafill2lines[xtra_dev_lines2]
+                                                        if fill2 is not None:
+                                                            l2x = line2.get_xdata()
+                                                            l2y = line2.get_ydata()
+                                                            assert isinstance(l2x, numpy.ndarray)
+                                                            assert isinstance(l2y, numpy.ndarray)
+                                                            fill2.set_verts([self.vertices_between(
+                                                                # we need to filter out None values from the (temp) data to avoid collapses of the fill
+                                                                l2x[l2y != None], # noqa: E711 # pylint: disable=singleton-comparison
+                                                                l2y[l2y != None], # noqa: E711 # pylint: disable=singleton-comparison
+                                                                0)])
+                                                            self.ax.draw_artist(fill2)
+                                                    except Exception as e: # pylint: disable=broad-except
+                                                        _log.exception(e)
+                                                    try:
+                                                        self.ax.draw_artist(line2)
                                                     except Exception as e: # pylint: disable=broad-except
                                                         _log.exception(e)
                                                     xtra_dev_lines2 = xtra_dev_lines2 + 1
-                                        except Exception: # pylint: disable=broad-except
-                                            pass
+                                        except Exception as e: # pylint: disable=broad-except
+                                            _log.exception(e)
                                         if self.swaplcds:
                                             # draw ET
                                             if self.ETcurve and self.l_temp1 is not None:
@@ -5726,7 +5634,7 @@ class tgraphcanvas(QObject):
                                     else:
                                         # we do not have a background to bitblit, so do a full redraw
                                         self.updateBackground() # does the canvas draw, but also fills the ax_background cache
-                                        self.update_additional_artists()
+                                        #self.update_additional_artists() # done in updateBackground
                                 finally:
                                     if self.profileDataSemaphore.available() < 1:
                                         self.profileDataSemaphore.release(1)
@@ -5778,22 +5686,17 @@ class tgraphcanvas(QObject):
             try:
                 if self.aw.sample_loop_running and len(self.timeindex) == 8: # ensure we have a valid self.timeindex array
 
-                    if self.timeindex[0] != -1 and len(self.timex) > self.timeindex[0]:
+                    if self.timeindex[6] != 0 and len(self.timex) > self.timeindex[6]:
+                        ts = tx - self.timex[self.timeindex[6]]
+                    elif self.timeindex[0] != -1 and len(self.timex) > self.timeindex[0]:
                         ts = tx - self.timex[self.timeindex[0]]
                     else:
                         ts = tx
 
                     # if more than max cool (from statistics) past DROP and not yet COOLend turn the time LCD red:
-                    if (self.timeindex[0]!=-1 and self.timeindex[6] and
-                            not self.timeindex[7] and
-                            ((len(self.timex) == 1+self.timeindex[6]) or
-                                (len(self.timex)>self.timeindex[6] and (4*60+2 > (tx - self.timex[self.timeindex[6]]) > 4*60)))):
-                        # switch LCD color to "cooling" color (only after 4min cooling we switch to slowcoolingtimer color)
-                        if (tx - self.timex[self.timeindex[6]]) > 4*60:
-                            timer_color = 'slowcoolingtimer'
-                        else:
-                            timer_color = 'rstimer'
-                        self.aw.setTimerColor(timer_color)
+                    if (self.timeindex[0]!=-1 and self.timeindex[6] != 0 and not self.timeindex[7] and
+                                len(self.timex) > self.timeindex[6] and (tx - self.timex[self.timeindex[6]]) > 4*60):
+                        self.aw.setTimerColorSignal.emit('slowcoolingtimer')
 
                     if self.chargeTimerFlag and self.timeindex[0] == -1 and self.chargeTimerPeriod != 0:
                         if self.chargeTimerPeriod > ts:
@@ -5805,7 +5708,28 @@ class tgraphcanvas(QObject):
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             finally:
-                QTimer.singleShot(int(round(nextreading)),self.updateLCDtime)
+                QTimer.singleShot(round(nextreading),self.updateLCDtime)
+
+
+    # return current preheating/roasting/cooling time in seconds; reset to 00:00 @ CHARGE and DROP
+    def current_time(self) -> int:
+        if self.flagstart and self.flagon:
+            tx = self.timeclock.elapsedMilli()
+            try:
+                if self.aw.sample_loop_running and len(self.timeindex) == 8: # ensure we have a valid self.timeindex array
+                    if self.timeindex[0] != -1 and len(self.timex) > self.timeindex[0]:
+                        ts = tx - self.timex[self.timeindex[0]]
+                    else:
+                        ts = tx
+                    if self.timeindex[6] and not self.timeindex[7] and len(self.timex)>self.timeindex[6]:
+                        # cooling; reset time to 00:00 at cooling start
+                        ts = tx - self.timex[self.timeindex[6]]
+                    elif self.timeindex[7]:
+                        ts = 0
+                    return max(0,round(ts))
+            except Exception as e: # pylint: disable=broad-except
+                _log.exception(e)
+        return 0
 
     # redraws at least the canvas if redraw=True and force=True
     def timealign(self, redraw:bool = True, recompute:bool = False, force:bool = False) -> None:
@@ -5835,20 +5759,21 @@ class tgraphcanvas(QObject):
                 btime = self.timeB[self.timeindexB[0]]
             elif self.timeindexB[0] != -1: # if no foreground profile, align 0:00 to the CHARGE event of the background profile
                 ptime = 0
-                if self.flagstart:
+                if self.flagstart and self.backgroundShowFullflag:
                     btime = self.timeB[0] if len(self.timeB) > 0 else 0
                 elif len(self.timeB)>self.timeindexB[0]:
                     btime = self.timeB[self.timeindexB[0]]
                 else:
                     btime = 0
+
             if ptime is not None and btime is not None:
                 difference = ptime - btime
                 if difference > 0:
-                    self.movebackground('right',int(round(abs(difference))))
+                    self.movebackground('right',round(abs(difference)))
                     if redraw:
                         self.redraw_keep_view(recomputeAllDeltas=recompute)
                 elif difference < 0:
-                    self.movebackground('left',int(round(abs(difference))))
+                    self.movebackground('left',round(abs(difference)))
                     if redraw:
                         self.redraw_keep_view(recomputeAllDeltas=recompute)
                 elif redraw and force: # ensure that we at least redraw the canvas
@@ -6037,7 +5962,7 @@ class tgraphcanvas(QObject):
     @staticmethod
     def lists2AlarmSet(l:list[Any]) -> 'AlarmSet':
         if len(l) == tgraphcanvas.ALARMSET_ITEMS:
-            return tgraphcanvas.makeAlarmSet(*l) # ty:ignore[missing-argument]
+            return tgraphcanvas.makeAlarmSet(*l)
         return tgraphcanvas.emptyAlarmSet()
 
     @staticmethod
@@ -6056,11 +5981,12 @@ class tgraphcanvas(QObject):
             try:
                 if beep:
                     QApplication.beep()
+                alarm_description = string.split('#') # first part is the action description, second part the alarm comment
                 if action == 0:
                     self.showAlarmPopupSignal.emit(string,self.alarm_popup_timout)
                 elif action == 1:
                     # alarm call program
-                    fname = string.split('#')[0]
+                    fname = alarm_description[0]
         # take c the QDir().current() directory changes with loads and saves
         #            QDesktopServices.openUrl(QUrl("file:///" + str(QDir().current().absolutePath()) + "/" + fname, QUrl.ParsingMode.TolerantMode))
 #                    if False: # and platform.system() == 'Windows': # this Windows version fails on commands with arguments # pylint: disable=condition-evals-to-constant,using-constant-test
@@ -6093,7 +6019,7 @@ class tgraphcanvas(QObject):
                         self.adderror(QApplication.translate('Message','Calling alarm failed on {0}').format(fname))
                 elif action == 2:
                     # alarm event button, a comma separated list of button specifications with an optional trailing comment after a hash symbol
-                    text = string.split('#')[0]
+                    text = alarm_description[0]
                     bnrs = text.split(',')
                     for bnr in bnrs:
                         button_number:int|None = None           # the referenced button number
@@ -6112,7 +6038,7 @@ class tgraphcanvas(QObject):
                     # alarm slider 1-4
                     slidernr = None
                     try:
-                        text = string.split('#')[0].strip()
+                        text = alarm_description[0].strip()
                         if action == 3:
                             slidernr = 0
                         elif action == 4:
@@ -6122,10 +6048,10 @@ class tgraphcanvas(QObject):
                         elif action == 6:
                             slidernr = 3
                         if slidernr is not None:
-                            slidervalue = max(self.aw.eventslidermin[slidernr],min(self.aw.eventslidermax[slidernr],toInt(str(text))))
+                            slidervalue = max(self.aw.eventslidermin[slidernr],min(self.aw.eventslidermax[slidernr],toInt(text)))
                             self.aw.moveslider(slidernr,slidervalue)
                             # we set the last value to be used for relative +- button action as base
-                            self.aw.extraeventsactionslastvalue[slidernr] = int(round(slidervalue))
+                            self.aw.extraeventsactionslastvalue[slidernr] = round(slidervalue)
                             if self.flagstart:
                                 value = float2float((slidervalue + 10.0) / 10.0)
                                 self.EventRecordAction(extraevent = 1,eventtype=slidernr,eventvalue=value,eventdescription=f'A{number:d} (S{slidernr:d})')
@@ -6137,39 +6063,38 @@ class tgraphcanvas(QObject):
 
                 elif action == 7:
                     # START
-                    if self.aw.buttonSTARTSTOP.isEnabled():
+                    if self.aw.buttonSTARTSTOP.isEnabled() and not self.flagstart:
                         self.ToggleRecorder()
-                elif action == 8:
+                elif action == 8 and self.timeindex[1] == 0:
                     # DRY
                     self.markDRYSignal.emit(False) # queued
-                elif action == 9:
+                elif action == 9 and self.timeindex[2] == 0:
                     # FCs
                     self.markFCsSignal.emit(False) # queued
-                elif action == 10:
+                elif action == 10 and self.timeindex[3] == 0:
                     # FCe
                     if self.aw.buttonFCe.isEnabled():
                         self.markFCeSignal.emit(False) # queued
-                elif action == 11:
+                elif action == 11 and self.timeindex[4] == 0:
                     # SCs
                     if self.aw.buttonSCs.isEnabled():
                         self.markSCsSignal.emit(False) # queued
-                elif action == 12:
+                elif action == 12 and self.timeindex[5] == 0:
                     # SCe
                     if self.aw.buttonSCe.isEnabled():
                         self.markSCeSignal.emit(False) # queued
-                elif action == 13 and self.timex:
+                elif action == 13 and self.timeindex[6] == 0 and self.timex:
                     # DROP
                     self.autoDropIdx = max(0, len(self.timex) - 1)
                     self.markDropSignal.emit(False) # this queues an event which forces a realignment/redraw by resetting the cache ax_background and fires the CHARGE action
-                elif action == 14:
+                elif action == 14 and self.timeindex[7] == 0:
                     # COOL
-                    if self.aw.buttonCOOL.isEnabled():
-                        self.markCoolSignal.emit(False) # queued
+                    self.markCoolSignal.emit(False) # queued
                 elif action == 15:
                     # OFF
                     if self.aw.buttonONOFF.isEnabled():
                         self.ToggleMonitor()
-                elif action == 16:
+                elif action == 16 and self.timeindex[0] < 0:
                     # CHARGE
                     self.autoChargeIdx = len(self.timex)
                     self.markChargeSignal.emit(False) # this queues an event which forces a realignment/redraw by resetting the cache ax_background and fires the CHARGE action
@@ -6202,8 +6127,8 @@ class tgraphcanvas(QObject):
                 elif action == 21:
                     # SV slider alarm
                     try:
-                        text = string.split('#')[0]
-                        sv = float(str(text))
+                        text = alarm_description[0]
+                        sv = float(text)
                         if self.device == 0:
                             if sv != self.aw.fujipid.sv:
                                 sv = max(0.0, sv) # we don't send SV < 0
@@ -6233,8 +6158,10 @@ class tgraphcanvas(QObject):
                 elif action == 25:
                     # Reset Canvas Color
                     self.aw.resetCanvasColorSignal.emit()
-
-                self.aw.sendmessageSignal.emit(QApplication.translate('Message','Alarm {0} triggered').format(number), True, None)
+                alarm_comment:str = ''
+                if len(alarm_description)>1:
+                    alarm_comment = f': {alarm_description[1]}'
+                self.aw.sendmessageSignal.emit(QApplication.translate('Message','Alarm {0} triggered').format(number) + alarm_comment, True, None)
             except Exception as ex: # pylint: disable=broad-except
                 _log.exception(ex)
                 _, _, exc_tb = sys.exc_info()
@@ -6316,10 +6243,11 @@ class tgraphcanvas(QObject):
                 # if all event types reached their end, we can stop checking further events (optimization)
 
                 # register per event type that we do not have to check further events of that type, if all are checked we can stop the processing
-                end_reached:list[bool] = [not flag for flag in self.specialeventplayback] # those event types not activated for event replay are considered done already
+                end_reached:list[bool] = [not ((flag and self.backgroundPlaybackEvents) or (flag_aid and self.backgroundReproduce))
+                    for flag, flag_aid in zip(self.specialeventplayback,self.specialeventplaybackaid, strict=True)] # those event types not activated for event replay are considered done already
 
                 # the next variables is used to realize ramping event replay
-                ramps:list[int|None] = [None,None,None,None]  # holds the time or temp ramp value to be applied per event type, calculated from last replayed event and the succeeding event
+                ramps:list[float|None] = [None,None,None,None]  # holds the time or temp ramp value to be applied per event type, calculated from last replayed event and the succeeding event
 
                 slider_events:dict[int,int] = {} # keep event type value pairs to move sliders (but only once per slider and per interval!)
                 next_byTemp_checked:list[bool] = [False,False,False,False] # we take care to reply events by temperature in order; if the next event cannot be triggered by-temp we prevent to trigger the but next as is likely to trigger as we assume always increasing temperatures; but not the next in the row!
@@ -6379,10 +6307,10 @@ class tgraphcanvas(QObject):
                                 #write text message
                                 message = f'> [{self.Betypesf(event_type)}] [{self.eventsvalues(self.backgroundEvalues[i])}] : <b>{stringfromseconds(timed)}</b> : {self.backgroundEStrings[i]}'
                                 #rotate colors to get attention
-                                if int(round(timed))%2:
-                                    style = "background-color:'transparent';"
+                                if round(timed)%2:
+                                    style = 'background-color: transparent;'
                                 else:
-                                    style = "background-color:'yellow';"
+                                    style = 'background-color:yellow; color: black;'
 
                                 self.aw.sendmessage(message,style=style)
                                 reproducing = i
@@ -6426,7 +6354,7 @@ class tgraphcanvas(QObject):
                                 # (NOTE: the event slider does not need to be visible any longer)
                                 if (self.backgroundPlaybackEvents and event_type < 4 and
                                         self.specialeventplayback[event_type] and # only replay event types activated for replay
-                                        (str(self.etypesf(event_type) == str(self.Betypesf(event_type)))) and
+                                        (self.etypesf(event_type) == self.Betypesf(event_type)) and
                                         len(self.backgroundEvalues)>i):
                                     slider_events[event_type] = self.eventsInternal2ExternalValue(self.backgroundEvalues[i]) # add to dict (later overwrite earlier slider moves!)
 
@@ -6442,7 +6370,7 @@ class tgraphcanvas(QObject):
                                 if (#event_type not in slider_events and  # only if there is no slider event of the corresponding type
                                         # UPDATE: we also ramp if we are @ the event to avoid SV discontinuities if lookahead is active, otherwise non-linearities could occur
                                         self.specialeventplayback[event_type] and     # only replay event types activated for replay
-                                        (str(self.etypesf(event_type) == str(self.Betypesf(event_type)))) and
+                                        (str(self.etypesf(event_type) == self.Betypesf(event_type))) and
                                         self.specialeventplaybackramp[event_type]):   # only calculate ramp for ramping events
 
                                     ## calculate ramping
@@ -6499,7 +6427,6 @@ class tgraphcanvas(QObject):
                                         next_event_temp:float|None = None
                                         current_temp:float|None = None
 
-                                        # for ramp by BT only after TP
                                         if (last_event_temp2 is not None and (self.replayType == 1 or (self.replayType == 3 and value_decreasing)) and len(self.temp2)>1 and self.temp2[-1] != -1 and
                                                 self.temp2[-2] != -1 and self.temp2[-1] >= self.temp2[-2] and
                                                 len(self.temp2B) > bge):
@@ -6597,27 +6524,43 @@ class tgraphcanvas(QObject):
                 if self.projectionmode == 0 or (self.projectionmode == 1 and (self.timex[-1]-charge)<=60*5): # linear temperature projection mode based on current RoR
                     #calculate the temperature endpoint at endofx according to the latest rate of change
                     if self.l_BTprojection is not None:
-                        if self.BTcurve and len(self.unfiltereddelta2_pure) > 0 and len(self.ctemp2) > 0 and self.ctemp2[-1] is not None and self.ctemp2[-1] != -1 and not math.isnan(self.ctemp2[-1]): # ty:ignore[invalid-argument-type]
+                        # only draw if BT RoR is not exactly 0 (as on start)
+                        if (len(self.unfiltereddelta2_pure) > 0 and
+                                self.unfiltereddelta2_pure[-1] != 0 and
+                                self.BTcurve and
+                                len(self.unfiltereddelta2_pure) > 0 and
+                                len(self.ctemp2) > 0 and
+                                self.ctemp2[-1] is not None and
+                                self.ctemp2[-1] != -1 and
+                                not math.isnan(self.ctemp2[-1])):
                             # projection extended to the plots current endofx
                             left = now
                             right = max(left, xlim_right + charge) # never have the right point be left of left;)
-                            BTprojection = self.ctemp2[-1] + self.unfiltereddelta2_pure[-1]*(right - left)/60. # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                            BTprojection = self.ctemp2[-1] + self.unfiltereddelta2_pure[-1]*(right - left)/60. # pyrefly: ignore[unsupported-operation]
                             #plot projection
                             self.BTprojection_tx = [left,right]
-                            self.BTprojection_temp = [self.ctemp2[-1], BTprojection] # ty:ignore[invalid-assignment] # pyrefly: ignore[bad-assignment]
+                            self.BTprojection_temp = [self.ctemp2[-1], BTprojection] # pyrefly: ignore[bad-assignment]
                         else:
                             self.BTprojection_tx = []
                             self.BTprojection_temp = []
                         self.l_BTprojection.set_data(self.BTprojection_tx, self.BTprojection_temp)
                     if self.l_ETprojection is not None:
-                        if self.ETcurve and len(self.unfiltereddelta1_pure) > 0 and len(self.ctemp1) > 0 and self.ctemp1[-1] is not None and self.ctemp1[-1] != -1 and not math.isnan(self.ctemp1[-1]): # ty:ignore[invalid-argument-type]
+                        # only draw if ET RoR is not exactly 0 (as on start)
+                        if (len(self.unfiltereddelta1_pure) > 0 and
+                                self.unfiltereddelta1_pure[-1] != 0 and
+                                self.ETcurve and
+                                len(self.unfiltereddelta1_pure) > 0 and
+                                len(self.ctemp1) > 0 and
+                                self.ctemp1[-1] is not None and
+                                self.ctemp1[-1] != -1 and
+                                not math.isnan(self.ctemp1[-1])):
                             # projection extended to the plots current endofx
                             left = now
                             right = max(left,xlim_right + charge) # never have the right point be left of left;)
-                            ETprojection = self.ctemp1[-1] + self.unfiltereddelta1_pure[-1]*(right - left)/60. # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                            ETprojection = self.ctemp1[-1] + self.unfiltereddelta1_pure[-1]*(right - left)/60. # pyrefly: ignore[unsupported-operation]
                             #plot projection
                             self.ETprojection_tx = [left,right]
-                            self.ETprojection_temp = [self.ctemp1[-1], ETprojection] # ty:ignore[invalid-assignment] # pyrefly: ignore[bad-assignment]
+                            self.ETprojection_temp = [self.ctemp1[-1], ETprojection] # pyrefly: ignore[bad-assignment]
                         else:
                             self.ETprojection_tx = []
                             self.ETprojection_temp = []
@@ -6633,7 +6576,7 @@ class tgraphcanvas(QObject):
 
                     # NOTE: we use the unfiltered deltas here to make this work also with a delta symbolic formula like x/2 to render RoR in C/30sec
                     if self.l_BTprojection is not None:
-                        if (len(self.ctemp2) > 0 and self.ctemp2[-1] is not None and self.ctemp2[-1] != -1 and not math.isnan(self.ctemp2[-1]) and # ty:ignore[invalid-argument-type]
+                        if (len(self.ctemp2) > 0 and self.ctemp2[-1] is not None and self.ctemp2[-1] != -1 and not math.isnan(self.ctemp2[-1]) and
                                 len(self.unfiltereddelta2_pure)>delta_interval_BT and
                                 self.unfiltereddelta2_pure[-1] and
                                 self.unfiltereddelta2_pure[-1]>0 and
@@ -6648,23 +6591,23 @@ class tgraphcanvas(QObject):
                             ypoints = [self.ctemp2[-1]]
                             delta_sec = self.unfiltereddelta2_pure[-1]/60
                             for _ in range(len(xpoints)-1):
-                                ypoints.append(ypoints[-1] + delta_sec*delay) # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                ypoints.append(ypoints[-1] + delta_sec*delay) # pyrefly: ignore[unsupported-operation]
                                 delta_sec = delta_sec + deltadelta_secsec*delay
                             #plot BT curve
                             self.BTprojection_tx = xpoints.tolist()
-                            self.BTprojection_temp = ypoints # ty:ignore[invalid-assignment] # pyrefly: ignore[bad-assignment]
+                            self.BTprojection_temp = ypoints # pyrefly: ignore[bad-assignment]
                         else:
                             self.BTprojection_tx = []
                             self.BTprojection_temp = []
                         self.l_BTprojection.set_data(self.BTprojection_tx, self.BTprojection_temp)
 
                     if self.l_ETprojection is not None:
-                        if (len(self.ctemp1) > 0 and self.ctemp1[-1] is not None and self.ctemp1[-1] != -1 and not math.isnan(self.ctemp1[-1]) and # ty:ignore[invalid-argument-type]
-                                len(self.unfiltereddelta1_pure)>delta_interval_BT and
+                        if (len(self.ctemp1) > 0 and self.ctemp1[-1] is not None and self.ctemp1[-1] != -1 and not math.isnan(self.ctemp1[-1]) and
+                                len(self.unfiltereddelta1_pure)>delta_interval_ET and
                                 self.unfiltereddelta1_pure[-1] and
                                 self.unfiltereddelta1_pure[-1]>0 and
-                                self.unfiltereddelta1_pure[-delta_interval_BT] and
-                                self.unfiltereddelta1_pure[-delta_interval_BT]>0):
+                                self.unfiltereddelta1_pure[-delta_interval_ET] and
+                                self.unfiltereddelta1_pure[-delta_interval_ET]>0):
 
                             deltadelta_secsec = (((self.unfiltereddelta1_pure[-1] - self.unfiltereddelta1_pure[-delta_interval_ET])/60) /
                                     (self.timex[-1] - self.timex[-delta_interval_ET])) # linear ET RoRoR   C/sec/sec
@@ -6674,11 +6617,11 @@ class tgraphcanvas(QObject):
                             ypoints = [self.ctemp1[-1]]
                             delta_sec = self.unfiltereddelta1_pure[-1]/60
                             for _ in range(len(xpoints)-1):
-                                ypoints.append(ypoints[-1] + delta_sec*delay) # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                ypoints.append(ypoints[-1] + delta_sec*delay) # pyrefly: ignore[unsupported-operation]
                                 delta_sec = delta_sec + deltadelta_secsec*delay
                             #plot ET curve
                             self.ETprojection_tx = xpoints.tolist()
-                            self.ETprojection_temp = ypoints # ty:ignore[invalid-assignment] # pyrefly: ignore[bad-assignment]
+                            self.ETprojection_temp = ypoints # pyrefly: ignore[bad-assignment]
                         else:
                             self.ETprojection_tx = []
                             self.ETprojection_temp = []
@@ -6869,13 +6812,17 @@ class tgraphcanvas(QObject):
                     return (-1 if r is None else r), evalsign
         return -1, evalsign
 
+    def eval_math_expression_RT(self, mathexpression:str, t:float, RTsname:str, RTsval:float) -> float:
+        return self.eval_math_expression(mathexpression, t, RTsname=RTsname, RTsval=RTsval)
+
     # mathexpression = formula; t = a number to evaluate(usually time);
     # equeditnumber option = plotter edit window number; RTsname = option RealTime var name; RTsval = RealTime var val
     # The given mathexpression has to be a non-empty string!
     def eval_math_expression(self,mathexpression:str, t:float, equeditnumber:int|None = None,
                 RTsname:str|None = None, RTsval:float|None = None, t_offset:float = 0.) -> float:
         if len(mathexpression):
-            mathdictionary:dict[str,None|float|Callable[[Any], float|None]|Callable[[Any, Any], float|None]] = {}
+            eval_limit:int = 300 # size limit of the input string to handed over to eval()
+            mathdictionary:dict[str,None|float|Callable[[Any], float|None]|Callable[[Any, Any], float|None]] = {} # zuban:ignore[assignment,unused-ignore]
             mathdictionary.update(self.mathdictionary_base) # extend by the standard math symbolic formulas
 
             if self.flagstart or not self.flagon:
@@ -6949,7 +6896,7 @@ class tgraphcanvas(QObject):
             delta_main_events = ['dCHARGE','dDRY','dFCs','dFCe','dSCs','dSCe','dDROP', 'dCOOL']
             try:
                 for i,v in enumerate(delta_main_events):
-                    if len(sample_timex)>0 and (i == 0 and self.timeindex[i] > -1) or (self.timeindex[i] > 0) and len(sample_timex)>self.timeindex[i]:
+                    if len(sample_timex)>0 and ((i == 0 and self.timeindex[i] > -1) or (0 < self.timeindex[i] < len(sample_timex))):
                         # we return the time after the event in seconds
                         mathdictionary[v] = sample_timex[-1] - sample_timex[self.timeindex[i]]
                     else:
@@ -6969,7 +6916,7 @@ class tgraphcanvas(QObject):
             # this evaluates to None before TP and 0 after the event
             try:
                 for v in ['pDRY','pFCs']:
-                    if len(sample_delta2) > 0 and len(sample_delta2)>0 and sample_delta2[-1] and sample_delta2[-1] > 0:  # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                    if len(sample_delta2) > 0 and len(sample_delta2)>0 and sample_delta2[-1] and sample_delta2[-1] > 0: # pyrefly: ignore[unsupported-operation]
                         mathdictionary[v] = 0
                         if v == 'pDRY':
                             if self.backgroundprofile is not None and self.timeindexB[1] and not self.autoDRYflag: # with AutoDRY, we always use the set DRY phase temperature as target
@@ -6977,7 +6924,7 @@ class tgraphcanvas(QObject):
                             else:
                                 drytarget = self.phases[1] # Drying max phases definition
                             if drytarget > sample_temp2[-1]:
-                                mathdictionary[v] = (drytarget - sample_temp2[-1])/(sample_delta2[-1]/60.) # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                mathdictionary[v] = (drytarget - sample_temp2[-1])/(sample_delta2[-1]/60.) # pyrefly: ignore[unsupported-operation]
                         elif v == 'pFCs':
                             # display expected time to reach FCs as defined in the background profile or the phases dialog
                             if self.backgroundprofile is not None and self.timeindexB[2]:
@@ -6985,7 +6932,7 @@ class tgraphcanvas(QObject):
                             else:
                                 fcstarget = self.phases[2] # FCs min phases definition
                             if fcstarget > sample_temp2[-1]:
-                                mathdictionary[v] = (fcstarget - sample_temp2[-1])/(sample_delta2[-1]/60.) # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                mathdictionary[v] = (fcstarget - sample_temp2[-1])/(sample_delta2[-1]/60.) # pyrefly: ignore[unsupported-operation]
                     else:
                         # if a prediction is not possible (before TP), we return the error value -1
                         mathdictionary[v] = -1
@@ -7009,7 +6956,7 @@ class tgraphcanvas(QObject):
                     if idx > -1: # we passed the AUCbegin event
                         mathdictionary['AUCbase'] = sample_temp2[idx]
                     else:
-                        mathdictionary['AUCbase'] = None # Event not set yet, no AUCbase # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                        mathdictionary['AUCbase'] = None # Event not set yet, no AUCbase
                 else:
                     mathdictionary['AUCbase'] = self.AUCbase
                 if self.AUCtargetFlag and self.backgroundprofile is not None and self.AUCbackground > 0:
@@ -7022,7 +6969,7 @@ class tgraphcanvas(QObject):
             # add Roast Properties
             try:
                 # weight-in in g
-                mathdictionary['WEIGHTin'] = int(round(convertWeight(self.weight[0], weight_units.index(self.weight[2]),0)))
+                mathdictionary['WEIGHTin'] = round(convertWeight(self.weight[0], weight_units.index(self.weight[2]),0))
                 mathdictionary['MOISTUREin'] = self.moisture_greens
                 mathdictionary['TEMPunit'] = (0 if self.mode == 'C' else 1) # 0:C and 1:F
             except Exception as e: # pylint: disable=broad-except
@@ -7054,6 +7001,9 @@ class tgraphcanvas(QObject):
                         if i+5+offset < mlen and mathexpression[i+2+offset] == '[':
                             Yshiftval = int(mathexpression[i+offset+4])
                             sign = mathexpression[i+offset+3]
+                            if RTsname is not None and sign == '-':
+                                # on realtime logging we need to adjust the Yshiftval for left shifts by 1 to have "Y[-1]" access the last and not the but last reading
+                                Yshiftval -= 1 # thus a Yshiftval of 1 becomes 0 accessing the last available reading
 
                             #timeshift with two digits
                             if mathexpression[i+offset+5].isdigit():
@@ -7072,13 +7022,13 @@ class tgraphcanvas(QObject):
                                     readings = sample_extratemp1[edindex]
                                 else:
                                     readings = sample_extratemp2[edindex]
-                            val:float
-                            val, evalsign = self.shiftValueEvalsign(readings,index,sign,Yshiftval)
+                            shiftval:float
+                            shiftval, evalsign = self.shiftValueEvalsign(readings,index,sign,Yshiftval)
 
                             #add expression and values found
                             evaltimeexpression = f'Y{mathexpression[i+1:i+2+offset]}{evalsign*2}{mathexpression[i+offset+4]}{seconddigitstr}{evalsign}'
                             timeshiftexpressions.append(evaltimeexpression)
-                            timeshiftexpressionsvalues.append(val)
+                            timeshiftexpressionsvalues.append(shiftval)
                             #convert "Y2[+9]" to Ynumber compatible for python eval() to add to dictionary
                             #METHOD USED: replace all non digits chars with sign value.
                             #Example1 "Y2[-7]" = "Y20070"   Example2 "Y2[+9]" = "Y21191"
@@ -7087,9 +7037,9 @@ class tgraphcanvas(QObject):
                         elif i+4+offset < mlen and mathexpression[i+offset+2] == '{' and mathexpression.find('}',i+offset+3) > -1:
                             end_idx = mathexpression.index('}',i+offset+3)
                             body = mathexpression[i+3:end_idx]
-                            val = -1
+                            val = -1.0
                             try:
-                                absolute_index = eval(body,{'__builtins__':None},mathdictionary) # pylint: disable=eval-used
+                                absolute_index:int = int(eval(body[:eval_limit],{'__builtins__':None},mathdictionary)) # pylint: disable=eval-used
                                 if absolute_index > -1:
                                     if nint == 1: #ET
                                         val = sample_temp1[absolute_index]
@@ -7178,20 +7128,21 @@ class tgraphcanvas(QObject):
                                             delta_readings = sample_delta2
                                         else:
                                             delta_readings = self.delta2B
+                                        fval:float = -1.0
                                         if k == 0:
-                                            val, evalsign = self.shiftValueEvalsign(delta_readings,index,sign,Yshiftval)
+                                            fval, evalsign = self.shiftValueEvalsign(delta_readings,index,sign,Yshiftval) # pyright:ignore[reportUnknownArgumentType]
                                         else:
                                             #if sampling
                                             if RTsname is not None and RTsname != '':
                                                 idx = index + 1
                                             else:
                                                 idx = index
-                                            val, evalsign = self.shiftValueEvalsignBackground(sample_timex, self.timeB,delta_readings,idx,sign,Yshiftval)
+                                            fval, evalsign = self.shiftValueEvalsignBackground(sample_timex, self.timeB,delta_readings,idx,sign,Yshiftval)  # pyright:ignore[reportUnknownArgumentType]
 
                                         #add expression and values found
                                         evaltimeexpression = ''.join((c,mathexpression[i+k+1],evalsign*2,mathexpression[i+k+4],seconddigitstr,evalsign))
                                         timeshiftexpressions.append(evaltimeexpression)
-                                        timeshiftexpressionsvalues.append(val)
+                                        timeshiftexpressionsvalues.append(fval)
                                         #convert "R2[+9]" to Rnumber compatible for python eval() to add to dictionary
                                         #METHOD USED: replace all non digits chars with numbers value.
                                         #Example1 "R2[-7]" = "R20070"   Example2 "R2[+9]" = "R21191" Example3 "RB2[-1]" = "RB23313
@@ -7201,20 +7152,23 @@ class tgraphcanvas(QObject):
                                     elif i+k+5 < mlen and mathexpression[i+k+2] == '{' and mathexpression.find('}',i+k+3) > -1:
                                         end_idx = mathexpression.index('}',i+k+3)
                                         body = mathexpression[i+k+3:end_idx]
-                                        val = -1
+                                        fval = -1
                                         try:
-                                            absolute_index = eval(body,{'__builtins__':None},mathdictionary)  # pylint: disable=eval-used
+                                            absolute_index = eval(body[:eval_limit],{'__builtins__':None},mathdictionary)  # pylint: disable=eval-used
                                             if absolute_index > -1:
+                                                valn:float|None = -1
                                                 if nint == 1: #DeltaET
                                                     if k == 0:
-                                                        val = sample_delta1[absolute_index] # pyrefly: ignore[bad-assignment]
+                                                        valn = sample_delta1[absolute_index]
                                                     else:
-                                                        val = self.delta1B[absolute_index] # pyrefly: ignore[bad-assignment]
+                                                        valn = self.delta1B[absolute_index]
                                                 # nint == 2: #DeltaBT
                                                 elif k == 0:
-                                                    val = sample_delta2[absolute_index] # pyrefly: ignore[bad-assignment]
+                                                    valn = sample_delta2[absolute_index]
                                                 else:
-                                                    val = self.delta2B[absolute_index] # pyrefly: ignore[bad-assignment]
+                                                    valn = self.delta2B[absolute_index]
+                                                if valn is not None:
+                                                    fval = valn
                                         except Exception: # pylint: disable=broad-except
                                             pass
                                         #add expression and values found
@@ -7223,13 +7177,13 @@ class tgraphcanvas(QObject):
                                             literal_body = literal_body.replace(j,v)
                                         evaltimeexpression = ''.join((c,mathexpression[i+1],'z',literal_body,'z')) # curle brackets replaced by "z"
                                         timeshiftexpressions.append(evaltimeexpression)
-                                        timeshiftexpressionsvalues.append(val)
+                                        timeshiftexpressionsvalues.append(fval)
                                         mathexpression = evaltimeexpression.join((mathexpression[:i],mathexpression[end_idx+1:]))
 
                                     #no shift
                                     elif mathexpression[i+k+1] == '1':
                                         if k == 0:
-                                            mathdictionary['R1'] = sample_delta1[index] # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                            mathdictionary['R1'] = sample_delta1[index]
                                         else:
                                             #if sampling
                                             if RTsname is not None and RTsname != '':
@@ -7238,7 +7192,7 @@ class tgraphcanvas(QObject):
                                                 idx = index
                                             # the index is resolved relative to the time of the foreground profile if available
                                             if not sample_timex:
-                                                mathdictionary['RB1'] = self.delta1B[idx] # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                                mathdictionary['RB1'] = self.delta1B[idx]
                                             else:
                                                 if RTsname is not None and RTsname != '':
                                                     if len(sample_timex)>2:
@@ -7253,10 +7207,10 @@ class tgraphcanvas(QObject):
                                                     res = self.delta1B[idx]
                                                 else:
                                                     res = -1
-                                                mathdictionary['RB1'] = res # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                                mathdictionary['RB1'] = res
                                     elif mathexpression[i+k+1] == '2':
                                         if k == 0:
-                                            mathdictionary['R2'] = sample_delta2[index] # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                            mathdictionary['R2'] = sample_delta2[index]
                                         else:
                                             if RTsname is not None and RTsname != '':
                                                 idx = index + 1
@@ -7264,7 +7218,7 @@ class tgraphcanvas(QObject):
                                                 idx = index
                                             # the index is resolved relative to the time of the foreground profile if available
                                             if not sample_timex:
-                                                mathdictionary['RB2'] = self.delta2B[idx] # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                                mathdictionary['RB2'] = self.delta2B[idx]
                                             else:
                                                 if RTsname is not None and RTsname != '':
                                                     if len(sample_timex)>2:
@@ -7279,7 +7233,7 @@ class tgraphcanvas(QObject):
                                                     res = self.delta2B[idx]
                                                 else:
                                                     res = -1
-                                                mathdictionary['RB2'] = res # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                                mathdictionary['RB2'] = res
                         except Exception: # pylint: disable=broad-except
                             # if deltas of backgrounds are not visible the data is not calculated and thus this fails with an exception
                             pass
@@ -7323,12 +7277,12 @@ class tgraphcanvas(QObject):
                                 mathexpression = f'{mathexpression[:i+4]}{mathexpression[i+5:]}'
                                 Yshiftval = 10*Yshiftval + seconddigit
 
-                            val, evalsign = self.shiftValueEvalsign(timex,index,sign,Yshiftval)
+                            fval, evalsign = self.shiftValueEvalsign(timex,index,sign,Yshiftval)
 
-                            val = val - t_offset
+                            fval = fval - t_offset
                             evaltimeexpression = ''.join((mathexpression[i],evalsign*2,mathexpression[i+3],seconddigitstr,evalsign))
                             timeshiftexpressions.append(evaltimeexpression)
-                            timeshiftexpressionsvalues.append(val)
+                            timeshiftexpressionsvalues.append(fval)
                             mathexpression = evaltimeexpression.join((mathexpression[:i],mathexpression[i+5:]))
                         #direct index access: e.g. "t{CHARGE}" or "t{12}"
                         elif i+3 < mlen and mathexpression[i+1] == '{' and mathexpression.find('}',i+2) > -1:
@@ -7338,7 +7292,7 @@ class tgraphcanvas(QObject):
                                 body = 'b' + body
                             val = -1
                             try:
-                                absolute_index = eval(body,{'__builtins__':None},mathdictionary)  # pylint: disable=eval-used
+                                absolute_index = eval(body[:eval_limit],{'__builtins__':None},mathdictionary)  # pylint: disable=eval-used
                                 if absolute_index > -1:
                                     val = timex[absolute_index]
                             except Exception: # pylint: disable=broad-except
@@ -7369,12 +7323,12 @@ class tgraphcanvas(QObject):
                         #no shift
                         else:
                             if index < len(self.plotterequationresults[nint-1]):
-                                val = self.plotterequationresults[nint-1][index]
+                                fval = self.plotterequationresults[nint-1][index]
                             else:
-                                val = -1000
+                                fval = -1000
                             p_string = f'P{mathexpression[i+1]}'
                             if p_string not in mathdictionary:
-                                mathdictionary[p_string] = val
+                                mathdictionary[p_string] = fval
 
                     #Background B1 = ETbackground; B2 = BTbackground
                     elif mathexpression[i] == 'B':
@@ -7396,7 +7350,7 @@ class tgraphcanvas(QObject):
 
                                     if not self.timeB:
                                         # no background, set to 0
-                                        val = 0
+                                        fval = 0
                                         evalsign = '0'
                                     else:
                                         readings = None
@@ -7417,33 +7371,33 @@ class tgraphcanvas(QObject):
                                                 readings = list(self.temp2BX[n3])
                                             readings_time = self.extratimexB[n3]
 #                                        # variant operating directly on the background curve via the given index
-#                                        val, evalsign = self.shiftValueEvalsign(readings,index,sign,Yshiftval)
+#                                        fval, evalsign = self.shiftValueEvalsign(readings,index,sign,Yshiftval)
                                         # variant operating on the background curve with the given index interpreted as time relative to the foreground curve:
                                         if RTsname is not None and RTsname != '':
                                             idx = index + 1
                                         else:
                                             idx = index
                                         if readings is None or readings_time is None:
-                                            val = 0
+                                            fval = 0
                                             evalsign = '0'
                                         else:
-                                            val, evalsign = self.shiftValueEvalsignBackground(sample_timex, readings_time, readings, idx, sign, Yshiftval)
+                                            fval, evalsign = self.shiftValueEvalsignBackground(sample_timex, readings_time, readings, idx, sign, Yshiftval)
                                     evaltimeexpression = ''.join(('B',mathexpression[i+1],evalsign*2,mathexpression[i+4],seconddigitstr,evalsign))
                                     timeshiftexpressions.append(evaltimeexpression)
-                                    timeshiftexpressionsvalues.append(val)
+                                    timeshiftexpressionsvalues.append(fval)
                                     mathexpression = evaltimeexpression.join((mathexpression[:i],mathexpression[i+6:]))
                                 #direct index access: e.g. "B2{CHARGE}" or "B2{12}"
                                 elif i+5 < mlen and mathexpression[i+2] == '{' and mathexpression.find('}',i+3) > -1:
                                     end_idx = mathexpression.index('}',i+3)
                                     body = mathexpression[i+3:end_idx]
-                                    val = -1
+                                    fval = -1
                                     try:
-                                        absolute_index = eval(body,{'__builtins__':None},mathdictionary)  # pylint: disable=eval-used
+                                        absolute_index = int(eval(body[:eval_limit],{'__builtins__':None},mathdictionary))  # pylint: disable=eval-used
                                         if absolute_index > -1:
                                             if nint == 1: #ET
-                                                val = self.temp1B[absolute_index]
+                                                fval = self.temp1B[absolute_index]
                                             elif nint == 2: #BT
-                                                val = self.temp2B[absolute_index]
+                                                fval = self.temp2B[absolute_index]
                                             else:
                                                 idx3 = self.xtcurveidx - 1
                                                 n3 = idx3//2
@@ -7451,9 +7405,9 @@ class tgraphcanvas(QObject):
                                                 b = [0,0,1,1,2,2,3]
                                                 edindex = b[nint-3]
                                                 if self.xtcurveidx%2:
-                                                    val = float(self.temp1BX[n3][absolute_index])
+                                                    fval = float(self.temp1BX[n3][absolute_index])
                                                 else:
-                                                    val = float(self.temp2BX[n3][absolute_index])
+                                                    fval = float(self.temp2BX[n3][absolute_index])
                                     except Exception: # pylint: disable=broad-except
                                         pass
                                     #add expression and values found
@@ -7462,7 +7416,7 @@ class tgraphcanvas(QObject):
                                         literal_body = literal_body.replace(vk,v)
                                     evaltimeexpression = ''.join(('B',mathexpression[i+1],'z',literal_body,'z')) # curle brackets replaced by "z"
                                     timeshiftexpressions.append(evaltimeexpression)
-                                    timeshiftexpressionsvalues.append(val)
+                                    timeshiftexpressionsvalues.append(fval)
                                     mathexpression = evaltimeexpression.join((mathexpression[:i],mathexpression[end_idx+1:]))
                                 #no shift
                                 elif not self.timeB:
@@ -7492,25 +7446,25 @@ class tgraphcanvas(QObject):
                                         # the index is resolved relative to the time of the foreground profile if available
                                         idx = timearray2index(self.timeB, tx)
                                         if -1 < idx < len(readings):
-                                            val = readings[idx]
+                                            fval = readings[idx]
                                         else:
-                                            val = -1
+                                            fval = -1
                                     elif bindex is not None:
-                                        val = readings[bindex]
+                                        fval = readings[bindex]
                                     else:
-                                        val = -1
+                                        fval = -1
 
-                                    mathdictionary[f'B{mathexpression[i+1]}'] = val
+                                    mathdictionary[f'B{mathexpression[i+1]}'] = fval
 
                     # Feedback from previous result. Stack = [10,9,8,7,6,5,4,3,2,1]
                     # holds the ten previous formula results (same window) in order.
                     # F1 is the last result. F5 is the past 5th result
                     elif mathexpression[i] == 'F' and i+1 < mlen and mathexpression[i+1].isdigit():
                         nint = int(mathexpression[i+1])
-                        val = self.plotterstack[-1*nint]
+                        fval = self.plotterstack[-1*nint]
                         f_string = f'F{mathexpression[i+1]}'
                         if f_string not in mathdictionary:
-                            mathdictionary[f_string] = val
+                            mathdictionary[f_string] = fval
 
                     # add channel tare values (T1 => ET, T2 => BT, T3 => E1c1, T4 => E1c2, T5 => E2c1,
                     # set by clicking on the corresponding LCD
@@ -7564,6 +7518,7 @@ class tgraphcanvas(QObject):
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
+
                 reslt:float = -1
                 #background symbols just in case there was no profile loaded but a background loaded.
                 if len(self.timeB) > 0:
@@ -7587,7 +7542,7 @@ class tgraphcanvas(QObject):
                         # if any variable is bound to the error value -1 we return -1 for the full formula
                         reslt = -1
                     else:
-                        reslt = float(eval(me, {'__builtins__':None}, mathdictionary)) # pylint: disable=eval-used
+                        reslt = float(eval(me[:eval_limit], {'__builtins__':None}, mathdictionary)) # pylint: disable=eval-used
                 except TypeError:
                     reslt = -1
                 except ValueError:
@@ -7656,11 +7611,10 @@ class tgraphcanvas(QObject):
                         first_reading_time = min(first_reading_time, self.timeB[0]-starttime)
                         last_reading_time = max(last_reading_time, self.timeB[-1]-starttime)
                 # mfactor1: number of ticks before CHARGE
-                mfactor1 =  round(float(2. + abs( int(round(first_reading_time)) / int(round(self.xgrid)) )))
+                mfactor1 =  round(float(2. + abs( round(first_reading_time) / round(self.xgrid) )))
                 # mfactor2: number of ticks after CHARGE
-                mfactor2 =  round(float(2. + abs( int(round(last_reading_time)) / int(round(self.xgrid)) )))
-
-                majorloc = numpy.arange(starttime-(self.xgrid*mfactor1),starttime+(self.xgrid*mfactor2), self.xgrid)
+                mfactor2 =  round(float(2. + abs( round(last_reading_time) / round(self.xgrid) )))
+                majorloc = numpy.arange(starttime-(self.xgrid*mfactor1), starttime+(self.xgrid*mfactor2), self.xgrid)
                 if len(majorloc) > 50:
                     # we reduce the number of major ticks by a factor of 4
                     majorloc = majorloc[0:len(majorloc):4]
@@ -7674,7 +7628,7 @@ class tgraphcanvas(QObject):
                 self.ax.xaxis.set_major_formatter(formatter)
 
                 #adjust the length of the major ticks
-                for i in self.ax.get_xticklines() + self.ax.get_yticklines():
+                for i in self.ax.get_xticklines() + self.ax.get_yticklines(): # pyrefly:ignore[not-callable]
                     i.set_markersize(6)
                     #i.set_markeredgewidth(2)   #adjust the width
 
@@ -7738,7 +7692,7 @@ class tgraphcanvas(QObject):
                 pass
         if self.LCDdecimalplaces:
             return str(float2float(res))
-        return str(int(round(res)))
+        return str(round(res))
 
 
     #used by xaxistosm(). Provides also negative time
@@ -7759,7 +7713,7 @@ class tgraphcanvas(QObject):
             displaytime = displaytime / 60
         sign = ('-' if x <= starttime else '')
         m,s = divmod(abs(displaytime), 60.)
-        s = int(round(s))
+        s = round(s)
         m = int(m)
         if s >= 59:
             return f'{sign}{m+1:.0f}'
@@ -7773,24 +7727,28 @@ class tgraphcanvas(QObject):
 
 
     # returns True if nothing to save, discard or save was selected and False if canceled by the user
-    def checkSaved(self,allow_discard:bool = True) -> bool:
+    def checkSaved(self, allow_discard:bool = True) -> bool:
         #prevents deleting accidentally a finished roast
         flag = self.safesaveflag
         self.safesaveflag = False
         if flag and len(self.timex) > 3:
             string = QApplication.translate('Message','Save profile?')
-            if allow_discard:
-                buttons = QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Save|QMessageBox.StandardButton.Cancel
-            else:
-                buttons = QMessageBox.StandardButton.Save|QMessageBox.StandardButton.Cancel
-#On macOS, if the modality is set to Qt::WindowModal and the message box has a parent, then the message box will be a Qt::Sheet,
-#otherwise the message box will be a standard dialog.
-# setWindowModality(Qt.WindowModality.WindowModal)
-            reply = QMessageBox.warning(None, #self.aw,  # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
-                QApplication.translate('Message','Profile unsaved'), string, buttons)
+
+#            if allow_discard:
+#                buttons = QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Save|QMessageBox.StandardButton.Cancel
+#            else:
+#                buttons = QMessageBox.StandardButton.Save|QMessageBox.StandardButton.Cancel
+##On macOS, if the modality is set to Qt::WindowModal and the message box has a parent, then the message box will be a Qt::Sheet,
+##otherwise the message box will be a standard dialog.
+## setWindowModality(Qt.WindowModality.WindowModal)
+#            reply = QMessageBox.warning(None, #self.aw,  # only without super this one shows the native dialog on macOS under Qt 6.6.2 and later
+#                QApplication.translate('Message','Profile unsaved'), string, buttons)
+
+            reply = artisan_confirm_save_dialog(self.aw, self.aw,
+                QApplication.translate('Message','Profile unsaved'), string, allow_discard)
             self.safesaveflag = flag
             if reply == QMessageBox.StandardButton.Save:
-                return bool(self.aw.fileSave(self.aw.curFile))  #if accepted, calls fileClean() and thus turns safesaveflag = False
+                return self.aw.fileSave(self.aw.curFile)  #if accepted, calls fileClean() and thus turns safesaveflag = False
             if reply == QMessageBox.StandardButton.Discard:
                 self.fileCleanSignal.emit()
                 return True
@@ -7886,13 +7844,16 @@ class tgraphcanvas(QObject):
                 self.closePhidgetAMBIENTs()
             except Exception as e:  # pylint: disable=broad-except
                 _log.exception(e)
-        self.reset()
+        self.reset(showDashboard=True)
 
     #Resets graph. Called from reset button. Deletes all data. Calls redraw() at the end
     # returns False if action was canceled, True otherwise
     # if keepProperties=True (a call from OnMonitor()), we keep all the pre-set roast properties
+    # if showDashboard=True the (default) the dashboard is displayed after reset
     # onMonitor is set if called from onMonitor
-    def reset(self,redraw:bool = True, soundOn:bool = True, keepProperties:bool = False, fireResetAction:bool = True, onMonitor:bool = False) -> bool:
+    def reset(self,redraw:bool = True, soundOn:bool = True, keepProperties:bool = False, fireResetAction:bool = True,
+        onMonitor:bool = False, showDashboard:bool = False) -> bool:
+#        _log.debug('PRINT reset(keepProperties=%s,onMonitor=%s)',keepProperties,onMonitor)
         try:
             focused_widget = QApplication.focusWidget()
             if focused_widget and focused_widget != self.aw.centralWidget():
@@ -7912,7 +7873,10 @@ class tgraphcanvas(QObject):
             try:
                 fileURL = QUrl.fromLocalFile(self.aw.curFile)
                 fileURL.setQuery('background') # open the file URL without raising the app to the foreground
-                self.aw.app.sendmessage2ArtisanViewerSignal.emit(fileURL.toString())
+                if platform.system() == 'Windows':
+                    self.aw.app.sendMessage2ArtisanInstance(fileURL.toString(),self.aw.app._viewer_id) # pylint: disable=protected-access
+                else:
+                    self.aw.app.sendmessage2ArtisanViewerSignal.emit(fileURL.toString())
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
@@ -7949,7 +7913,6 @@ class tgraphcanvas(QObject):
             self.scheduleID = None
             self.scheduleDate = None
 
-            self.aw.sendmessage(QApplication.translate('Message','Scope has been reset'))
             self.aw.AUClcd.setNumDigits(3)
             self.aw.buttonFCs.setDisabled(False)
             self.aw.buttonFCe.setDisabled(False)
@@ -7971,15 +7934,17 @@ class tgraphcanvas(QObject):
             self.aw.buttonDRY.setFlat(False)
             self.aw.buttonCOOL.setFlat(False)
             self.aw.buttonONOFF.setText(QApplication.translate('Button', 'ON'))
-            if self.aw.simulator:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles_simulator['OFF'])
-            else:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles['OFF'])
+            self.aw.buttonONOFF.setStyleSheet(push_button_style(bool(self.aw.simulator), 'OFF',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
             self.aw.buttonSTARTSTOP.setText(QApplication.translate('Button', 'START'))
-            if self.aw.simulator:
-                self.aw.buttonSTARTSTOP.setStyleSheet(self.aw.pushbuttonstyles_simulator['STOP'])
-            else:
-                self.aw.buttonSTARTSTOP.setStyleSheet(self.aw.pushbuttonstyles['STOP'])
+            self.aw.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.aw.simulator), 'STOP',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
 
             # quantification is blocked if lock_quantification_sampling_ticks is not 0
             # (eg. after a change of the event value by button or slider actions)
@@ -7993,9 +7958,11 @@ class tgraphcanvas(QObject):
             clearSyncRecordHash()
 
             # initialize recording version to be stored to new profiles recorded
-            self.aw.recording_version = str(__version__)
-            self.aw.recording_revision = str(__revision__)
-            self.aw.recording_build = str(__build__)
+            self.aw.recording_version = __version__
+            self.aw.recording_revision = __revision__
+            self.aw.recording_build = __build__
+
+            self.end_weight_est = 0
 
             # if we are in KeepON mode, the reset triggered by ON should respect the roastpropertiesflag ("Delete Properties on Reset")
             if self.roastpropertiesflag and (self.flagKeepON or not keepProperties):
@@ -8039,7 +8006,7 @@ class tgraphcanvas(QObject):
             else:
                 self.weight = (self.weight[0],0,self.weight[2])
                 self.volume = (self.volume[0],0,self.volume[2])
-            self.roasted_defects_weight = 0 # is cleared in any case!
+            self.roasted_defects_weight = 0.0 # is cleared in any case!
             if len(self.timex) > 20:
                 # roast notes of an existing roast are reset
                 self.roastingnotes = ''
@@ -8099,12 +8066,12 @@ class tgraphcanvas(QObject):
             self.aw.keyboardmoveindex = 0 # points to the last activated button in keyboardButtonList; we start with the CHARGE button
             self.aw.resetKeyboardButtonMarks()
 
-            self.aw.setTimerColor('timer')
+            self.aw.setTimerColorSignal.emit('timer')
 
             try:
                 self.aw.ntb.update() # reset the MPL navigation history
             except Exception as e: # pylint: disable=broad-except
-                _log.error(e)
+                _log.exception(e)
 
             #roast flags
             self.heavyFC_flag = False
@@ -8131,13 +8098,6 @@ class tgraphcanvas(QObject):
             self.currenty = 0               #used to add point when right click
             self.designertemp1init = []
             self.designertemp2init = []
-#            if self.mode == 'C':
-#                #CH, DE, FCs,FCe,SSs,SCe,DROP, COOL
-#                self.designertemp1init = [290.,290.,290.,290.,280.,270.,260.,250]
-#                self.designertemp2init = [230.,150.,190.,212.,218.,225.,230.,230.]
-#            elif self.mode == 'F':
-#                self.designertemp1init = [500,500,500,500,500,500,500]
-#                self.designertemp2init = [380,300,390,395,410,412,420]
             self.disconnect_designer()  #sets designer flag false
             self.canvas.setCursor(Qt.CursorShape.ArrowCursor)
 
@@ -8232,13 +8192,10 @@ class tgraphcanvas(QObject):
 
         # if background is loaded we move it back to its original position (after regular load):
         if self.backgroundprofile is not None:
-            moved = self.backgroundprofile_moved_x != 0 or self.backgroundprofile_moved_y != 0
             if self.backgroundprofile_moved_x != 0:
                 self.movebackground('left',self.backgroundprofile_moved_x)
             if self.backgroundprofile_moved_y != 0:
                 self.movebackground('down',self.backgroundprofile_moved_y)
-            if moved:
-                self.timealign(redraw=False)
 
         if not (self.autotimex and self.background):
             if self.locktimex:
@@ -8254,7 +8211,10 @@ class tgraphcanvas(QObject):
 
         self.aw.updatePlusStatus()
 
-        self.aw.set_ui_mode(self.aw.ui_mode)
+        if showDashboard: # False on restart with lastLoadedProfile
+            self.aw.dashboard.show_dashboard()
+
+        self.aw.announce_current_ui_mode()
 
         ### REDRAW  ##
         if redraw:
@@ -8266,196 +8226,22 @@ class tgraphcanvas(QObject):
 #            _log.debug('gc_stats: %s', gc.get_stats())
 #        except Exception: # pylint: disable=broad-except
 #            pass
-        # write memory stats to the log
-        try:
-            vm = psutil.virtual_memory()
-            _log.info('memory used %s, %s (%s%%) available', bytes2human(psutil.Process().memory_full_info().uss),bytes2human(vm[1]),int(round(100-vm[2]))) # pyright:ignore[reportUnknownArgumentType]
-        except Exception: # pylint: disable=broad-except
-            pass
+        # write memory stats to the debug log
+        if debugLogLevelActive():
+            try:
+                import psutil
+                from psutil._common import bytes2human # pyright:ignore[reportPrivateImportUsage]
+                vm = psutil.virtual_memory()
+                _log.debug('memory used %s, %s (%s%%) available', bytes2human(psutil.Process().memory_full_info().uss),bytes2human(vm[1]),round(100-vm[2])) # pyright:ignore[reportUnknownArgumentType]
+            except Exception: # pylint: disable=broad-except
+                pass
 
+
+        self.aw.sendmessage(QApplication.translate('Message','Scope has been reset'))
 
         #QApplication.processEvents() # this one seems to be needed for a proper redraw in fullscreen mode on OS X if a profile was loaded and NEW is pressed
         #   this processEvents() seems not to be needed any longer!?
         return True
-
-    # https://gist.github.com/bhawkins/3535131
-    @staticmethod
-    def medfilt(x:'npt.NDArray[numpy.double]', k:int) -> 'npt.NDArray[numpy.double]':
-        """Apply a length-k median filter to a 1D array x.
-        Boundaries are extended by repeating endpoints.
-        """
-        assert k % 2 == 1, 'Median filter length must be odd.'
-        assert x.ndim == 1, 'Input must be one-dimensional.'
-        if len(x) == 0:
-            return x
-        k2 = (k - 1) // 2
-        y = numpy.zeros ((len (x), k), dtype=x.dtype)
-        y[:,k2] = x
-        for i in range (k2):
-            j = k2 - i
-            y[j:,i] = x[:-j]
-            y[:j,i] = x[0]
-            y[:-j,-(i+1)] = x[j:]
-            y[-j:,-(i+1)] = x[-1]
-        return numpy.median(y, axis=1)
-#        return numpy.nanmedian(y, axis=1) # produces artefacts
-
-    # smoothes a list (or numpy.array) of values 'y' at taken at times indicated by the numbers in list 'x'
-    # 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'
-    # 'flat' results in moving average
-    # window_len should be odd
-    # based on http://wiki.scipy.org/Cookbook/SignalSmooth
-    # returns a smoothed numpy array or the original y argument
-    def smooth(self, x:'npt.NDArray[numpy.floating]', y:'npt.NDArray[numpy.float64]', window_len:int = 15, window:str = 'hanning') -> 'npt.NDArray[numpy.floating]':
-        try:
-            if len(x) == len(y) and len(x) > 1:
-                if window_len > 2:
-                    # smooth curves
-                    #s = numpy.r_[2*x[0]-y[window_len:1:-1],y,2*y[-1]-y[-1:-window_len:-1]]
-                    #s=numpy.r_[y[window_len-1:0:-1],y,y[-2:-window_len-1:-1]]
-                    #s = y
-                    s = numpy.r_[y[window_len-1:0:-1],y,y[-1:-window_len:-1]]
-                    if window == 'flat': #moving average
-                        w = numpy.ones(window_len,'d')
-                    else:
-                        w = eval('numpy.'+window+'(window_len)') # pylint: disable=eval-used
-                    try:
-                        ys = numpy.convolve(w/w.sum(), s, mode='valid')
-                    except Exception: # pylint: disable=broad-except
-                        return y
-                    hwl = int(window_len/2)
-                    res = ys[hwl:-hwl]
-                    if len(res)+1 == len(y) and len(res) > 0:
-                        try:
-                            return ys[hwl-1:-hwl]
-                        except Exception: # pylint: disable=broad-except
-                            return y
-                    elif len(res) != len(y):
-                        return y
-                    return res
-                return y
-            return y
-        except Exception as ex: # pylint: disable=broad-except
-            _log.exception(ex)
-            _, _, exc_tb = sys.exc_info()
-            self.adderror((QApplication.translate('Error Message','Exception:') + ' smooth() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
-            return x
-
-    # re-sample, filter and smooth slice
-    # takes numpy arrays a (time) and b (temp) of the same length and returns a numpy array representing the processed b values
-    # delta: True if b is a RoR signal
-    # precondition: (self.filterDropOuts or window_len>2)
-    def smooth_slice(self, a:'npt.NDArray[numpy.double]', b:'npt.NDArray[numpy.float64]',
-        window_len:int = 7, window:str = 'hanning', decay_weights:list[int]|None = None, decay_smoothing:bool = False,
-        re_sample:bool = True, back_sample:bool = True, a_lin:'npt.NDArray[numpy.double]|None' = None,
-        delta:bool=False) -> 'npt.NDArray[numpy.double]':
-        a_mod:npt.NDArray[numpy.floating]
-        # 1. re-sample
-        if re_sample:
-            if a_lin is None or len(a_lin) != len(a):
-                a_mod = cast(numpy.ndarray[tuple[Literal[1]]], numpy.linspace(a[0],a[-1],len(a)))
-            else:
-                a_mod = a_lin
-            b = numpy.interp(a_mod, a, b) # resample data to linear spaced time
-        else:
-            a_mod = a
-        res:npt.NDArray[numpy.floating] = b # just in case the precondition (self.filterDropOuts or window_len>2) does not hold
-
-        # 2. filter spikes (only applied offline)
-        if self.filterDropOuts and not self.flagon:
-            try:
-#                if self.flagon:
-#                    online_medfilt = LiveMedian(median_filter_factor)
-#                    b = numpy.array(list(map(online_medfilt, b)))
-                bb = self.medfilt(b, (self.median_filter_factor_RoR if delta else self.median_filter_factor))
-# scipyernative which performs equal, but produces larger artefacts at the borders and for intermediate NaN values for k>3
-#                from scipy.signal import medfilt as scipy_medfilt
-#                b = scipy_medfilt(b,3)
-                res = bb
-            except Exception as e: # pylint: disable=broad-except
-                _log.exception(e)
-                res = b
-        # 3. smooth data
-        if window_len>2:
-            if decay_smoothing:
-                # decay smoothing
-                decay_weights_internal:npt.NDArray[numpy.int_]
-                if decay_weights is None:
-                    decay_weights_internal = numpy.arange(1,window_len+1)
-                else:
-                    window_len = len(decay_weights)
-                    decay_weights_internal = numpy.array(decay_weights)
-                # invariant: window_len = len(decay_weights_internal)
-                if decay_weights_internal.sum() == 0:
-                    res = b
-                else:
-                    result:list[float] = []
-                    # ignore -1 readings in averaging and ensure a good ramp
-                    for i, v in enumerate(b): # ty: ignore[invalid-argument-type] # pyrefly: ignore [bad-argument-type]
-                        seq = b[max(0,i-window_len + 1):i+1] # ty: ignore[non-subscriptable] # pyrefly: ignore[bad-index]
-                        w = decay_weights_internal[max(0,window_len-len(seq)):]  # preCond: len(decay_weights_internal)=window_len and len(seq) <= window_len; postCond: len(w)=len(seq)
-                        if len(w) == 0:
-                            # we don't average if there is are no weights (e.g. if the original seq did only contain -1 values and got empty)
-                            result.append(v)
-                        else:
-                            result.append(float(numpy.average(seq,axis=0,weights=w))) # works only if len(seq) = len(w)
-                    res = numpy.array(result)
-                    # postCond: len(res) = len(b)
-            else:
-                # optimal smoothing (the default)
-                win_len = max(0,window_len)
-                if win_len != 1: # at the lowest level we turn smoothing completely off
-                    res = self.smooth(a_mod, b, win_len, window) # pyright:ignore[reportUnknownArgumentType]
-                else:
-                    res = b
-        # 4. sample back
-        if re_sample and back_sample:
-            res = numpy.interp(a, a_mod, res) # pyright:ignore[reportUnknownArgumentType] # re-sampled back to original timestamps
-        return numpy.array(res).astype(numpy.double)
-
-    # takes lists a (time array) and b (temperature array) containing invalid segments of -1/None values and returns a list with all segments of valid values smoothed
-    # a: list of timestamps
-    # b: list of readings
-    # re_sample: if true re-sample readings to a linear spaced time before smoothing
-    # back_sample: if true results are back-sampled to original timestamps given in "a" after smoothing
-    # a_lin: pre-computed linear spaced timestamps of equal length than a
-    # delta: True if b is a RoR signal
-    # NOTE: result can contain NaN items on places where the input array contains the error element -1
-    # result is a numpy array or the b as numpy array with drop out readings -1 replaced by NaN
-    def smooth_list(self, aa:'npt.NDArray[numpy.double]|npt.NDArray[numpy.floating]|Sequence[float]', b:'npt.NDArray[numpy.double]|npt.NDArray[numpy.floating]|Sequence[float]', window_len:int = 7, window:str = 'hanning',
-            decay_weights:list[int]|None = None, decay_smoothing:bool = False, fromIndex:int = -1, toIndex:int = 0,
-            re_sample:bool = True, back_sample:bool = True, a_lin:'npt.NDArray[numpy.double]|None' = None, delta:bool=False) -> 'npt.NDArray[numpy.double]':
-        if len(aa) > 1 and len(aa) == len(b) and (self.filterDropOuts or window_len>2):
-            #pylint: disable=E1103
-            # 1. truncate
-            if fromIndex > -1: # if fromIndex is set, replace prefix up to fromIndex by None
-                if toIndex==0: # no limit
-                    toIndex=len(aa)
-            else: # smooth list on full length
-                fromIndex = 0
-                toIndex = len(aa)
-            a = numpy.array(aa[fromIndex:toIndex], dtype=numpy.double)
-            # we mask the error value -1 and Numpy  in the temperature array
-            mb:numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.float64]] = cast(numpy.ndarray[tuple[Literal[1]],numpy.dtype[numpy.float64]], numpy.ma.masked_equal(b[fromIndex:toIndex], -1))
-            # split in masked and
-            unmasked_slices = [(x,False) for x in numpy.ma.clump_unmasked(mb)] # type:ignore[no-untyped-call] # the valid readings
-            masked_slices = [(x,True) for x in numpy.ma.clump_masked(mb)]  # type:ignore[no-untyped-call] # the dropped values
-            sorted_slices = sorted(unmasked_slices + masked_slices, key=lambda tup: tup[0].start) # pyright:ignore[reportUnknownArgumentType] # pyright: ignore[reportGeneralTypeIssues]
-            b_smoothed:list[npt.NDArray[numpy.double]] = [] # pyright:ignore[reportUnknownArgumentType] # b_smoothed collects the smoothed segments in order
-            b_smoothed.append(numpy.full(fromIndex, numpy.nan, dtype=numpy.double)) # pyright:ignore[reportUnknownArgumentType] # append initial segment to the list of resulting segments
-            # we just smooth the unmsked slices and add the unmasked slices with NaN values
-            for (s, m) in sorted_slices:
-                if m:
-                    # a slice with all masked (invalid) readings
-                    b_smoothed.append(numpy.full(s.stop - s.start, numpy.nan, dtype=numpy.double)) # pyright:ignore[reportUnknownArgumentType]
-                else:
-                    # a slice with proper data
-                    b_smoothed.append(self.smooth_slice(a[s], mb[s], window_len, window, decay_weights, decay_smoothing, re_sample, back_sample, a_lin, delta)) # pyright:ignore[reportUnknownArgumentType]
-            b_smoothed.append(numpy.full(len(a)-toIndex, numpy.nan, dtype=numpy.double)) # append the final segment to the list of resulting segments
-            return numpy.concatenate(b_smoothed)
-        bb = numpy.array(b, dtype=numpy.double)
-        bb[bb == -1] = numpy.nan
-        return bb
 
     # deletes saved annotation positions from l_annotations_dict
     # foreground annotations have position keys <=6, background annotation positions have keys > 6,
@@ -8751,7 +8537,7 @@ class tgraphcanvas(QObject):
                             ystep_down,ystep_up = self.findtextgap(ystep_down,ystep_up,stemp[tidx],stemp[tidx],d)
                         st1 = self.aw.arabicReshape(QApplication.translate('Scope Annotation','DROP {0}'),stringfromseconds(timex[tidx]-t0,False))
                         if self.graphfont == 1:
-                            st1 = self.__to_ascii(st1)
+                            st1 = to_ascii(st1)
                         a = self.backgroundalpha if timeindex2 else 1.0
                         e = 0
 
@@ -8809,124 +8595,6 @@ class tgraphcanvas(QObject):
             self.adderror((QApplication.translate('Error Message','Exception:') + ' place_annotations() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
         return anno_artists
 
-    def apply_symbolic_delta_formula(self, fct:str, deltas:list[float], timex:'npt.NDArray[numpy.double]', RTsname:str|None) -> list[float]:
-        try:
-            if len(deltas) == len(timex):
-                return [self.eval_math_expression(fct, timex[i], RTsname=RTsname, RTsval=d) for i,d in enumerate(deltas)]
-            return deltas
-        except Exception: # pylint: disable=broad-except
-            return deltas
-
-    # computes the RoR over the time and temperature arrays tx and temp via polynoms of degree 1 at index i using a window of wsize
-    # the window size wsize needs to be at least 1 (two succeeding readings)
-    @staticmethod
-    def polyRoR(tx:'npt.NDArray[numpy.double]', temp:'npt.NDArray[numpy.double]', wsize:int, i:int) -> float:
-        if i == 0: # we duplicate the first possible RoR value instead of returning a 0
-            i = 1
-        if 0 < i < min(len(tx), len(temp)):
-            with warnings.catch_warnings():
-                warnings.simplefilter('ignore')
-                left_index = max(0,i-wsize)
-                LS_fit = numpy.polynomial.polynomial.polyfit(tx[left_index:i+1],temp[left_index:i+1], 1)
-                return float(LS_fit[1]*60.)
-        else:
-            return 0
-
-    @staticmethod
-    # with window size wsize=1 the RoR is computed over succeeding readings; tx and temp assumed to be of type numpy.array
-    def arrayRoR(tx:'npt.NDArray[numpy.double]', temp:'npt.NDArray[numpy.double]', wsize:int) -> 'npt.NDArray[numpy.floating]': # with wsize >=1
-        # length compensation done downstream, not necessary here!
-        with warnings.catch_warnings():
-            # suppress warning if time difference is 0 which leads to a div by zero resulting in a warning and an inf value
-            warnings.simplefilter('ignore')
-            return (temp[wsize:] - temp[:-wsize]) / ((tx[wsize:] - tx[:-wsize])/60.)
-
-
-    # returns deltas and linearized timex;  both results can be None
-    # timex: the time array
-    # temp: the temperature array
-    # ds: the number of delta samples
-    # timex_lin: the linearized time array or None
-    # delta_symbolic_function: the symbolic function to be applied to the delta or None
-    # RTsname: the symbolic variable name of the delta
-    # deltaFilter: the deltaFilter setting
-    # roast_start_idx: the index of CHARGE
-    # roast_end_idx: the index of DROP
-    def computeDeltas(self, timex:'npt.NDArray[numpy.double]', temp:'list[float]|npt.NDArray[numpy.double]|None',
-            ds:int, optimalSmoothing:bool,
-            timex_lin:'npt.NDArray[numpy.double]|None', delta_symbolic_function:str,
-            RTsname:str, deltaFilter:int,
-            roast_start_idx:int, roast_end_idx:int) -> tuple[list[float|None]|None, 'npt.NDArray[numpy.double]|None']:
-        if temp is not None:
-            z1:npt.NDArray[numpy.floating]
-            with numpy.errstate(divide='ignore'):
-                lt = len(timex)
-                ntemp = numpy.array([0 if x is None else x for x in temp]) # pyright: ignore[reportGeneralTypeIssues]
-                if optimalSmoothing and self.polyfitRoRcalc:
-                    # optimal RoR computation using polynoms with out timeshift
-                    dss = ds + 1 if ds % 2 == 0 else ds
-                    if len(ntemp) > dss:
-                        try:
-                            # ntemp is not linearized yet:
-                            lin: npt.NDArray[numpy.double]
-                            if timex_lin is None or len(timex_lin) != len(ntemp):
-                                lin = numpy.linspace(timex[0],timex[-1],lt)
-                            else:
-                                lin = timex_lin
-                            ntemp_lin = numpy.interp(lin, timex, ntemp) # pyright:ignore[reportUnknownArgumentType] # resample data in ntemp to linear spaced time
-                            dist:float = (lin[-1] - lin[0]) / (len(lin) - 1) # pyright:ignore[reportUnknownArgumentType]
-                            from scipy.signal import savgol_filter # type # ignore # @Reimport
-                            z1 = savgol_filter(ntemp_lin, dss, 1, deriv=1, delta=dss)
-                            z1 = z1 * (60./dist) * dss
-                        except Exception: # pylint: disable=broad-except
-                            # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
-                            # https://github.com/numpy/numpy/issues/16744
-                            # original version just picking the corner values:
-                            z1 = self.arrayRoR(timex,ntemp,ds)
-                    else:
-                        # in this case we use the standard algo
-                        try:
-                            # variant using incremental polyfit RoR computation
-                            z1 = numpy.array([self.polyRoR(timex,ntemp,ds,i) for i in range(len(ntemp))])
-                        except Exception: # pylint: disable=broad-except
-                            # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
-                            # https://github.com/numpy/numpy/issues/16744
-                            # original version just picking the corner values:
-                            z1 = self.arrayRoR(timex,ntemp,ds)
-                elif self.polyfitRoRcalc:
-                    try:
-                        # variant using incremental polyfit RoR computation
-                        z1 = numpy.array([self.polyRoR(timex,ntemp,ds,i) for i in range(len(ntemp))]) # windows size ds needs to be at least 2
-                    except Exception: # pylint: disable=broad-except
-                        # a numpy/OpenBLAS polyfit bug can cause polyfit to throw an exception "SVD did not converge in Linear Least Squares" on Windows Windows 10 update 2004
-                        # https://github.com/numpy/numpy/issues/16744
-                        # original version just picking the corner values:
-                        z1 = self.arrayRoR(timex,ntemp,ds)
-                else:
-                    z1 = self.arrayRoR(timex,ntemp,ds)
-
-            ld1 = len(z1) # pyright:ignore[reportUnknownArgumentType]
-            # make lists equal in length
-            if lt > ld1:
-                z1 = numpy.append([z1[0] if ld1 else 0.]*(lt - ld1),z1) # pyright:ignore[reportUnknownArgumentType]
-            # apply smybolic formula
-            if delta_symbolic_function:
-                z1 = numpy.array(self.apply_symbolic_delta_formula(delta_symbolic_function, z1.tolist(), timex, RTsname=RTsname)) # pyright:ignore[reportUnknownArgumentType]
-            # apply smoothing
-            if optimalSmoothing:
-                user_filter = deltaFilter
-            else:
-                user_filter = int(round(deltaFilter/2.))
-            delta1 = self.smooth_list(timex,z1,window_len=user_filter,decay_smoothing=(not optimalSmoothing),a_lin=timex_lin,delta=True) # pyright:ignore[reportUnknownArgumentType]
-
-            # cut out the part after DROP and before CHARGE and remove values beyond the RoRlimit
-            return [
-                d if ((roast_start_idx <= i <= roast_end_idx) and (d is not None and (not self.RoRlimitFlag or
-                    max(-self.maxRoRlimit,self.RoRlimitm) < d < min(self.maxRoRlimit,self.RoRlimit))))
-                else None
-                for i,d in enumerate(delta1)
-            ], timex_lin
-        return None, timex_lin
 
     # computes the RoR deltas and returns the smoothed versions for both temperature channels
     # if t1 or t2 is not given (None), its RoR signal is not computed and None is returned instead
@@ -8954,28 +8622,44 @@ class tgraphcanvas(QObject):
                     timex_lin = numpy.array(timex_lin)
                 else:
                     timex_lin = None
-            delta1, timex_lin = self.computeDeltas(
+            delta1, timex_lin = computeDeltas(
                     tx_roast,
                     t1,
                     dsET,
                     optimalSmoothing,
                     timex_lin,
-                    self.DeltaETfunction,
-                    'R1',
                     self.deltaETfilter,
                     roast_start_idx,
-                    roast_end_idx)
-            delta2, _ = self.computeDeltas(
+                    roast_end_idx,
+                    self.polyfitRoRcalc,
+                    self.median_filter_factor_RoR,
+                    self.filterDropOuts and not self.flagon,
+                    self.RoRlimitFlag,
+                    max(-self.maxRoRlimit,self.RoRlimitm),
+                    min(self.maxRoRlimit,self.RoRlimit),
+                    True, # replace error values -1 by NaN
+                    'R1',
+                    self.DeltaETfunction,
+                    self.eval_math_expression_RT)
+            delta2, _ = computeDeltas(
                     tx_roast,
                     t2,
                     dsBT,
                     optimalSmoothing,
                     timex_lin,
-                    self.DeltaBTfunction,
-                    'R2',
                     self.deltaBTfilter,
                     roast_start_idx,
-                    roast_end_idx)
+                    roast_end_idx,
+                    self.polyfitRoRcalc,
+                    self.median_filter_factor_RoR,
+                    self.filterDropOuts and not self.flagon,
+                    self.RoRlimitFlag,
+                    max(-self.maxRoRlimit,self.RoRlimitm),
+                    min(self.maxRoRlimit,self.RoRlimit),
+                    True, # replace error values -1 by NaN
+                    'R2',
+                    self.DeltaBTfunction,
+                    self.eval_math_expression_RT)
 
             return delta1, delta2
         except Exception as e: # pylint: disable=broad-except
@@ -9033,7 +8717,7 @@ class tgraphcanvas(QObject):
             if len(ix)>1:
                 a = ix[0]
                 b = ix[-1]
-                verts = [ xy for xy in [(a, rtbt)] + list(zip(ix, iy, strict=True)) + [(b, rtbt)] if xy[1] > 0 ] # ty:ignore
+                verts = [ xy for xy in [(a, rtbt)] + list(zip(ix, iy, strict=True)) + [(b, rtbt)] if xy[1] > 0 ]
                 if verts:
                     poly = Polygon(numpy.array(verts), facecolor=self.palette['aucarea'], edgecolor='0.5', alpha=0.3)
                     self.ax.add_patch(poly)
@@ -9043,7 +8727,7 @@ class tgraphcanvas(QObject):
     def set_xlabel(self, xlabel:str) -> None:
         fontprop_medium = self.aw.mpl_fontproperties.copy()
         fontprop_medium.set_size('medium')
-        self.xlabel_text = xlabel
+        self.xlabel_text = self.__dijkstra_to_ascii(xlabel)
         if self.ax is not None:
             self.xlabel_artist = self.ax.set_xlabel(xlabel,color = self.palette['xlabel'],
                 fontsize='medium',
@@ -9070,8 +8754,8 @@ class tgraphcanvas(QObject):
         self.background_title_width = 0
         backgroundtitle = backgroundtitle.strip()
         if backgroundtitle != '':
-            backgroundtitle = self.__dijkstra_to_ascii(backgroundtitle)
-            backgroundtitle = f'\n{abbrevString(backgroundtitle, 32)}'
+#            backgroundtitle = self.__dijkstra_to_ascii(backgroundtitle)
+            backgroundtitle = f'\n{self.__dijkstra_to_ascii(abbrevString(backgroundtitle, 32))}'
 
         self.l_subtitle = self.fig.suptitle(backgroundtitle,
                 horizontalalignment='right',verticalalignment='top',
@@ -9112,7 +8796,9 @@ class tgraphcanvas(QObject):
             # this one seems not to work for titles, subtitles and axis!?
             self.title_artist.set_in_layout(False) # remove title from tight_layout calculation
             try:
-                self.title_width = self.title_artist.get_window_extent(renderer=self.fig.canvas.get_renderer()).width # type: ignore[attr-defined]
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore') # ignore missing Glyph warnings
+                    self.title_width = self.title_artist.get_window_extent(renderer=self.fig.canvas.get_renderer()).width # type: ignore[attr-defined]
             except Exception: # pylint: disable=broad-except
                 pass
 
@@ -9277,6 +8963,7 @@ class tgraphcanvas(QObject):
         else:
             _log.info('lazyredraw(): failed to get profileDataSemaphore lock')
 
+    # if smooth is set or stemp1/stemp2 are empty, data is re-smoothed (and drops potentially interpolated) and assigned to stemp1/stemp2, otherwise the existing stemp1/stemp2
     def smoothETBT(self, smooth:bool, recomputeAllDeltas:bool, decay_smoothing_p:bool) -> None:
         try:
             # we resample the temperatures to regular interval timestamps
@@ -9291,7 +8978,8 @@ class tgraphcanvas(QObject):
                 else:
                     if len(self.timex)>1:
                         timex_lin = numpy.linspace(self.timex[0],self.timex[-1],len(self.timex))
-                    self.stemp1 = list(self.smooth_list(self.timex,temp1_nogaps,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,delta=False))
+                    self.stemp1 = list(smooth_list(self.timex,temp1_nogaps,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                                        medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon))
             if smooth or len(self.stemp2) != len(self.timex):
                 temp2_nogaps = self.resizeListStrict(self.temp2,len(self.timex))
                 if self.interpolateDropsflag:
@@ -9301,7 +8989,8 @@ class tgraphcanvas(QObject):
                 else:
                     if timex_lin is None and self.timex and len(self.timex)>1:
                         timex_lin = numpy.linspace(self.timex[0],self.timex[-1],len(self.timex))
-                    self.stemp2 = list(self.smooth_list(self.timex,temp2_nogaps,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,delta=False))
+                    self.stemp2 = list(smooth_list(self.timex,temp2_nogaps,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                                        medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon))
 
             #populate delta ET (self.delta1) and delta BT (self.delta2)
             # calculated here to be available for parsepecialeventannotations(). the curve are plotted later.
@@ -9332,23 +9021,25 @@ class tgraphcanvas(QObject):
                 if self.flagon or len(self.stemp1B) != len(self.timex):
                     if self.timeB:
                         timeB_lin = numpy.linspace(self.timeB[0],self.timeB[-1],len(self.timeB))
-                    st1 = self.smooth_list(self.timeB,
+                    st1 = smooth_list(self.timeB,
                         (fill_gaps(self.temp1B) if self.interpolateDropsflag else self.temp1B),
                         window_len=self.curvefilter,
                         decay_smoothing=decay_smoothing_p,
                         a_lin=timeB_lin,
-                        delta=False)
+                        medfilt_factor=self.median_filter_factor,
+                        filter_dropouts=self.filterDropOuts and not self.flagon)
                 else:
                     st1 = self.stemp1B
                 if self.flagon or len(self.stemp2B) != len(self.timex):
                     if timeB_lin is None and self.timeB:
                         timeB_lin = numpy.linspace(self.timeB[0],self.timeB[-1],len(self.timeB))
-                    st2 = self.smooth_list(self.timeB,
+                    st2 = smooth_list(self.timeB,
                         (fill_gaps(self.temp2B) if self.interpolateDropsflag else self.temp2B),
                         window_len=self.curvefilter,
                         decay_smoothing=decay_smoothing_p,
                         a_lin=timeB_lin,
-                        delta=False)
+                        medfilt_factor=self.median_filter_factor,
+                        filter_dropouts=self.filterDropOuts and not self.flagon)
                 else:
                     st2 = self.stemp2B
 
@@ -9360,11 +9051,11 @@ class tgraphcanvas(QObject):
                 if self.background_profile_sampling_interval is None:
                     dsET = None
                 else:
-                    dsET = max(1,int(round(self.deltaETspan / self.background_profile_sampling_interval)))
+                    dsET = max(1,round(self.deltaETspan / self.background_profile_sampling_interval))
                 if self.background_profile_sampling_interval is None:
                     dsBT = None
                 else:
-                    dsBT = max(1,int(round(self.deltaBTspan / self.background_profile_sampling_interval)))
+                    dsBT = max(1,round(self.deltaBTspan / self.background_profile_sampling_interval))
                 d1B, d2B = self.recomputeDeltas(self.timeB,RoRstart,self.timeindexB[6],st1,st2,optimalSmoothing=not decay_smoothing_p,timex_lin=timeB_lin,deltaETsamples=dsET,deltaBTsamples=dsBT)
                 if d1B is not None and d2B is not None:
                     self.delta1B = d1B
@@ -9408,17 +9099,24 @@ class tgraphcanvas(QObject):
         if self.flagstart or self.xgrid == 0:
             return ''
         if self.roastersize_setup == 0 and self.roastertype_setup == '':
+
             if self.aw.qmc.xgrid < 3600:
+                res = 'mins'
+                if self.aw.locale_str != 'en':
+                    try:
+                        from babel.units import get_unit_name
+                        res = get_unit_name('duration-minute', length='short', locale=self.aw.locale_str) or 'mins'
+                    except Exception as e:  # pylint: disable=broad-except # UnknownLocaleError
+                        _log.exception(e)
+                return res
+            res = 'h'
+            if self.aw.locale_str != 'en':
                 try:
-                    return get_unit_name('duration-minute', length='short', locale=self.aw.locale_str) or 'min'
+                    from babel.units import get_unit_name
+                    return get_unit_name('duration-hour', length='short', locale=self.aw.locale_str) or 'h'
                 except Exception as e:  # pylint: disable=broad-except # UnknownLocaleError
-                    _log.error(e)
-                    return get_unit_name('duration-minute', length='short', locale='en') or 'min'
-            try:
-                return get_unit_name('duration-hour', length='short', locale=self.aw.locale_str) or 'h'
-            except Exception as e:  # pylint: disable=broad-except # UnknownLocaleError
-                _log.error(e)
-                return get_unit_name('duration-hour', length='short', locale='en') or 'h'
+                    _log.exception(e)
+            return res
         if right_to_left(self.locale_str):
             return f"{(render_weight(self.roastersize_setup, 1, weight_units.index(self.weight[2]), right_to_left_lang=True) if self.roastersize_setup>=0 else '')}  {self.__dijkstra_to_ascii(self.roastertype_setup)}"
         return f"{self.__dijkstra_to_ascii(self.roastertype_setup)} {(render_weight(self.roastersize_setup, 1, weight_units.index(self.weight[2])) if self.roastersize_setup>0 else '')}"
@@ -9456,9 +9154,9 @@ class tgraphcanvas(QObject):
 
                     decay_smoothing_p = (not self.optimalSmoothing) or self.flagon
 
-                    scale = 1 if self.graphstyle == 1 else 0
-                    length = 700 # 100 (128 the default)
-                    randomness = 12 # 2 (16 default)
+                    scale = 1.5 if self.graphstyle == 1 else 0
+                    length = 800 # 100 (128 the default)
+                    randomness = 16 # 2 (16 default)
                     rcParams['path.sketch'] = (scale, length, randomness)
 
                     # if no axis are set, we need to forceRenewAxis in any case
@@ -9526,15 +9224,11 @@ class tgraphcanvas(QObject):
                     else:
                         self.setProfileTitle(self.title)
 
-                    if not ((self.flagstart and not self.title_show_always) or self.title.strip() == ''):
-                        if self.backgroundprofile is not None:
-                            if self.roastbatchnrB == 0:
-                                titleB = self.titleB
-                            else:
-                                titleB = f'{self.roastbatchprefixB}{self.roastbatchnrB} {self.titleB}'
-                        elif __release_sponsor_domain__ != '':
-                            sponsor = QApplication.translate('About','sponsored by {}').format(__release_sponsor_domain__)
-                            titleB = f'\n{sponsor}'
+                    if not ((self.flagstart and not self.title_show_always) or self.title.strip() == '') and self.backgroundprofile is not None:
+                        if self.roastbatchnrB == 0:
+                            titleB = self.titleB
+                        else:
+                            titleB = f'{self.roastbatchprefixB}{self.roastbatchnrB} {self.titleB}'
 
                     # extra event names with substitution of event names applied
                     extraname1_subst = self.extraname1[:]
@@ -9574,8 +9268,8 @@ class tgraphcanvas(QObject):
                         labelbottom=True)   # labels along the bottom edge are on
 
                     # format temperature as int, not float in the cursor position coordinate indicator
-                    self.ax.fmt_ydata = self.fmt_data
-                    self.ax.fmt_xdata = self.fmt_timedata
+                    self.ax.fmt_ydata = self.fmt_data # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
+                    self.ax.fmt_xdata = self.fmt_timedata  # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
 
                     if self.delta_ax is not None:
                         self.ax.set_zorder(self.delta_ax.get_zorder()+1) # put ax in front of delta_ax (which remains empty!)
@@ -9635,7 +9329,11 @@ class tgraphcanvas(QObject):
                         self.ax.spines['top'].set_sketch_params(scale, length, randomness)
                     # hide all spines from the delta_ax
                     if self.delta_ax is not None:
-                        self.delta_ax.set_frame_on(False) # hide all splines (as the four lines above)
+                        self.delta_ax.spines.top.set_visible(False)
+                        self.delta_ax.spines.bottom.set_visible(False)
+                        self.delta_ax.spines.left.set_visible(False)
+                        self.delta_ax.spines.right.set_visible(False)
+#                        self.delta_ax.set_frame_on(False) # hide all splines (as the four lines above) # this removes canvas background color on MPL 3.11.x, lines above don't have this issue
 
                     if self.ygrid > 0:
                         major_locator = ticker.MultipleLocator(self.ygrid)
@@ -9654,12 +9352,12 @@ class tgraphcanvas(QObject):
                                 self.ax.yaxis.set_minor_locator(ticker.NullLocator())
                             for m in self.ax.yaxis.get_minorticklines():
                                 m.set_markersize(5)
-                        for j in self.ax.get_yticklines():
+                        for j in self.ax.get_yticklines(): # pyrefly:ignore[not-callable]
                             j.set_markersize(10)
-                        for label in self.ax.get_yticklabels():
+                        for label in self.ax.get_yticklabels(): # pyrefly:ignore[not-callable]
                             label.set_fontsize('small')
                     else:
-                        self.ax.set_yticks([])
+                        self.ax.set_yticks([]) # pyrefly:ignore[not-callable]
 
                     for ldots in [self.l_eventtype1dots,self.l_eventtype2dots,self.l_eventtype3dots,self.l_eventtype4dots,
                             self.l_backgroundeventtype1dots,self.l_backgroundeventtype2dots,self.l_backgroundeventtype3dots,self.l_backgroundeventtype4dots]:
@@ -9705,7 +9403,7 @@ class tgraphcanvas(QObject):
                     self.xaxistosm(redraw=False)
 
                     if self.xgrid:
-                        for label in self.ax.get_xticklabels():
+                        for label in self.ax.get_xticklabels(): # pyrefly:ignore[not-callable]
                             label.set_fontsize('small')
 
                     rcParams['path.sketch'] = (0,0,0)
@@ -9728,6 +9426,9 @@ class tgraphcanvas(QObject):
 
                     #if self.eventsGraphflag == 0 then that means don't plot event bars
 
+
+                    bar_anker_point = self.phases[0] - (self.phases[0] - self.ylimit_min)/3 # was self.phases[0]
+
                     step:float = 10.0
                     start:float = 60.0
                     if self.eventsGraphflag == 1: #plot event bars by type
@@ -9742,7 +9443,7 @@ class tgraphcanvas(QObject):
                         for i in range(4):
                             if self.showEtypes[3-i]:
                                 rectEvent = patches.Rectangle(
-                                    (0,self.phases[0]-start-jump),
+                                    (0,bar_anker_point - start-jump),
                                     width=1,
                                     height = step,
                                     transform=trans,
@@ -9810,8 +9511,10 @@ class tgraphcanvas(QObject):
                                 tb_lin = numpy.linspace(tb[0],tb[-1],len(tb))
                             else:
                                 tb_lin = None
-                            self.stemp1B = self.smooth_list(tb,t1,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,delta=False)
-                            self.stemp2B = self.smooth_list(tb,t2,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,delta=False)
+                            self.stemp1B = smooth_list(tb,t1,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,
+                                    medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
+                            self.stemp2B = smooth_list(tb,t2,window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tb_lin,
+                                    medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
 
                         self.l_background_annotations = []
 
@@ -9833,24 +9536,27 @@ class tgraphcanvas(QObject):
                                     # re-smooth the extra background curve
                                     tx_lin = numpy.linspace(tx[0],tx[-1],len(tx))
                                 if self.xtcurveidx % 2:
-                                    if len(self.aw.extraDelta1)>n3 and self.aw.extraDelta1[n3] and self.delta_ax is not None:
+                                    if len(self.aw.extraDelta1b)>n3 and self.aw.extraDelta1b[n3] and self.delta_ax is not None:
                                         trans = self.delta_ax.transData
                                     else:
                                         trans = self.ax.transData
                                     if re_smooth_background:
-                                        self.stemp1BX[n3] = self.smooth_list(tx,self.temp1BX[n3],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,delta=False)
+#                                        self.stemp1BX[n3] = self.smooth_list(tx,self.temp1BX[n3],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,delta=False)
+                                        self.stemp1BX[n3] = smooth_list(tx,self.temp1BX[n3],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                            medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
                                     if self.flagon:
                                         # during recording we draw the unsmoothed background curves, with drops interpolated
                                         stemp3B = self.temp1BX[n3]
                                     else:
                                         stemp3B = self.stemp1BX[n3]
                                 else:
-                                    if len(self.aw.extraDelta2)>n3 and self.aw.extraDelta2[n3] and self.delta_ax is not None:
+                                    if len(self.aw.extraDelta2b)>n3 and self.aw.extraDelta2b[n3] and self.delta_ax is not None:
                                         trans = self.delta_ax.transData
                                     else:
                                         trans = self.ax.transData
                                     if re_smooth_background:
-                                        self.stemp2BX[n3] = self.smooth_list(tx,self.temp2BX[n3],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,delta=False)
+                                        self.stemp2BX[n3] = smooth_list(tx,self.temp2BX[n3],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                            medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
                                     if self.flagon:
                                         # during recording we draw the unsmoothed background curves, with drops interpolated
                                         stemp3B = self.temp2BX[n3]
@@ -9890,24 +9596,26 @@ class tgraphcanvas(QObject):
                                     else:
                                         tx_lin = None
                                 if self.ytcurveidx % 2:
-                                    if len(self.aw.extraDelta1)>n4 and self.aw.extraDelta1[n4] and self.delta_ax is not None:
+                                    if len(self.aw.extraDelta1b)>n4 and self.aw.extraDelta1b[n4] and self.delta_ax is not None:
                                         trans = self.delta_ax.transData
                                     else:
                                         trans = self.ax.transData
                                     if re_smooth_background:
-                                        self.stemp1BX[n4] = self.smooth_list(tx,self.temp1BX[n4],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,delta=False)
+                                        self.stemp1BX[n4] = smooth_list(tx,self.temp1BX[n4],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                                medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
                                     if self.flagon:
                                         # during recording we draw the unsmoothed background curves, with drops interpolated
                                         stemp4B = self.temp1BX[n4]
                                     else:
                                         stemp4B = self.stemp1BX[n4]
                                 else:
-                                    if len(self.aw.extraDelta2)>n4 and self.aw.extraDelta2[n4] and self.delta_ax is not None:
+                                    if len(self.aw.extraDelta2b)>n4 and self.aw.extraDelta2b[n4] and self.delta_ax is not None:
                                         trans = self.delta_ax.transData
                                     else:
                                         trans = self.ax.transData
                                     if re_smooth_background:
-                                        self.stemp2BX[n4] = self.smooth_list(tx,self.temp2BX[n4],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,delta=False)
+                                        self.stemp2BX[n4] = smooth_list(tx,self.temp2BX[n4],window_len=self.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=tx_lin,
+                                                medfilt_factor=self.median_filter_factor, filter_dropouts=self.filterDropOuts and not self.flagon)
                                     if self.flagon:
                                         # during recording we draw the unsmoothed background curves, with drops interpolated
                                         stemp4B = self.temp2BX[n4]
@@ -10045,38 +9753,38 @@ class tgraphcanvas(QObject):
                                     alpha=self.backgroundalpha,
                                     label=self.aw.arabicReshape(QApplication.translate('Label', 'BackgroundDeltaBT')))
                         #check backgroundevents flag
-                        if self.backgroundeventsflag and (self.backgroundETcurve or self.backgroundBTcurve):
+                        if self.backgroundeventsflag:
                             height = 50 if self.mode == 'F' else 20
-
-                            for p, bge in enumerate(self.backgroundEvents):
-                                if self.eventsGraphflag not in [2,4] or self.backgroundEtypes[p] > 3:
-                                    event_idx = bge
-                                    if (not self.showEtypes[self.backgroundEtypes[p]] or
-                                        (not self.backgroundShowFullflag and (((not self.autotimex or self.autotimexMode == 0) and event_idx < bcharge_idx) or event_idx > bdrop_idx))):
-                                        continue
-                                    if self.backgroundEtypes[p] < 4:
-                                        st1 = f'{self.Betypesf(self.backgroundEtypes[p])[0]}{self.eventsvaluesShort(self.backgroundEvalues[p])}'
-                                    else:
-                                        st1 = self.backgroundEStrings[p].strip()[:self.eventslabelschars]
-                                        if len(st1) == 0:
-                                            st1 = 'E'
-                                    # plot events on BT when showeventsonbt is true
-                                    if self.backgroundETcurve and not (self.backgroundBTcurve and self.showeventsonbt) and self.temp1B[event_idx] > self.temp2B[event_idx]:
-                                        temp = self.temp1B[event_idx]
-                                    else:
-                                        temp = self.temp2B[event_idx]
-                                    anno = self.ax.annotate(st1, xy=(self.timeB[event_idx], temp),path_effects=[],
-                                                        xytext=(self.timeB[event_idx], temp+height),
-                                                        va='center', ha='center',
-                                                        fontsize='x-small',
-                                                        color=self.palette['bgeventtext'],
-                                                        arrowprops={'arrowstyle':'wedge',
-                                                                        'color':self.palette['bgeventmarker'],
-                                                                        'alpha':self.backgroundalpha},#relpos=(0,0)),
-                                                        alpha=min(self.backgroundalpha + 0.1, 1.0))
-                                    anno.set_in_layout(False)  # remove text annotations from tight_layout calculation
-                                    self.l_background_annotations.append(anno)
-                                    self.l_eventflagbackannos.append(anno)
+                            if self.backgroundETcurve or self.backgroundBTcurve:
+                                for p, bge in enumerate(self.backgroundEvents):
+                                    if self.eventsGraphflag not in [2,4] or self.backgroundEtypes[p] > 3:
+                                        event_idx = bge
+                                        if (not self.showEtypes[self.backgroundEtypes[p]] or
+                                            (not self.backgroundShowFullflag and (((not self.autotimex or self.autotimexMode == 0) and event_idx < bcharge_idx) or event_idx > bdrop_idx))):
+                                            continue
+                                        if self.backgroundEtypes[p] < 4:
+                                            st1 = f'{self.Betypesf(self.backgroundEtypes[p])[0]}{self.eventsvaluesShort(self.backgroundEvalues[p])}'
+                                        else:
+                                            st1 = self.backgroundEStrings[p].strip()[:self.eventslabelschars]
+                                            if len(st1) == 0:
+                                                st1 = 'E'
+                                        # plot events on BT when showeventsonbt is true
+                                        if self.backgroundETcurve and not (self.backgroundBTcurve and self.showeventsonbt) and self.temp1B[event_idx] > self.temp2B[event_idx]:
+                                            temp = self.temp1B[event_idx]
+                                        else:
+                                            temp = self.temp2B[event_idx]
+                                        anno = self.ax.annotate(st1, xy=(self.timeB[event_idx], temp),path_effects=[],
+                                                            xytext=(self.timeB[event_idx], temp+height),
+                                                            va='center', ha='center',
+                                                            fontsize='x-small',
+                                                            color=self.palette['bgeventtext'],
+                                                            arrowprops={'arrowstyle':'wedge',
+                                                                            'color':self.palette['bgeventmarker'],
+                                                                            'alpha':self.backgroundalpha},#relpos=(0,0)),
+                                                            alpha=min(self.backgroundalpha + 0.1, 1.0))
+                                        anno.set_in_layout(False)  # remove text annotations from tight_layout calculation
+                                        self.l_background_annotations.append(anno)
+                                        self.l_eventflagbackannos.append(anno)
                             #background events by value
                             if self.eventsGraphflag in {2, 3, 4}: # 2: step, 3: step+, 4: combo
                                 self.E1backgroundtimex,self.E2backgroundtimex,self.E3backgroundtimex,self.E4backgroundtimex = [],[],[],[]
@@ -10117,7 +9825,7 @@ class tgraphcanvas(QObject):
                                             if (len(self.timex)==0 or self.flagon) and self.eventsGraphflag!=4 and self.backgroundDetails and self.specialeventannovisibilities[0] != 0:
                                                 E1b_annotation = self.parseSpecialeventannotation(self.specialeventannotations[0], i, applyto='background')
                                                 temp = self.E1backgroundvalues[-1]
-                                                anno = self.ax.annotate(E1b_annotation, xy=(hoffset + self.timeB[int(event_idx)], voffset + temp),
+                                                anno = self.ax.annotate(E1b_annotation, xy=(hoffset + self.timeB[event_idx], voffset + temp),
                                                             alpha=min(self.backgroundalpha + 0.1, 1.0),
                                                             color=self.palette['text'],
                                                             va='bottom', ha='left',
@@ -10153,7 +9861,7 @@ class tgraphcanvas(QObject):
                                             if (len(self.timex)==0 or self.flagon) and self.eventsGraphflag!=4 and self.backgroundDetails and self.specialeventannovisibilities[1] != 0:
                                                 E2b_annotation = self.parseSpecialeventannotation(self.specialeventannotations[1], i, applyto='background')
                                                 temp = self.E2backgroundvalues[-1]
-                                                anno = self.ax.annotate(E2b_annotation, xy=(hoffset + self.timeB[int(event_idx)], voffset + temp),
+                                                anno = self.ax.annotate(E2b_annotation, xy=(hoffset + self.timeB[event_idx], voffset + temp),
                                                             alpha=min(self.backgroundalpha + 0.1, 1.0),
                                                             color=self.palette['text'],
                                                             va='bottom', ha='left',
@@ -10189,7 +9897,7 @@ class tgraphcanvas(QObject):
                                             if (len(self.timex)==0 or self.flagon) and self.eventsGraphflag!=4 and self.backgroundDetails and self.specialeventannovisibilities[2] != 0:
                                                 E3b_annotation = self.parseSpecialeventannotation(self.specialeventannotations[2], i, applyto='background')
                                                 temp = self.E3backgroundvalues[-1]
-                                                anno = self.ax.annotate(E3b_annotation, xy=(hoffset + self.timeB[int(event_idx)], voffset + temp),
+                                                anno = self.ax.annotate(E3b_annotation, xy=(hoffset + self.timeB[event_idx], voffset + temp),
                                                             alpha=min(self.backgroundalpha + 0.1, 1.0),
                                                             color=self.palette['text'],
                                                             va='bottom', ha='left',
@@ -10225,7 +9933,7 @@ class tgraphcanvas(QObject):
                                             if (len(self.timex)==0 or self.flagon) and self.eventsGraphflag!=4 and self.backgroundDetails and self.specialeventannovisibilities[3] != 0:
                                                 E4b_annotation = self.parseSpecialeventannotation(self.specialeventannotations[3], i, applyto='background')
                                                 temp = self.E4backgroundvalues[-1]
-                                                anno = self.ax.annotate(E4b_annotation, xy=(hoffset + self.timeB[int(event_idx)], voffset + temp),
+                                                anno = self.ax.annotate(E4b_annotation, xy=(hoffset + self.timeB[event_idx], voffset + temp),
                                                             alpha=min(self.backgroundalpha + 0.1, 1.0),
                                                             color=self.palette['text'],
                                                             va='bottom', ha='left',
@@ -10249,7 +9957,7 @@ class tgraphcanvas(QObject):
                                     if (self.timeindexB[6] > 0 and self.extendevents and self.timeB[self.timeindexB[6]] > self.timeB[self.backgroundEvents[E1b_last]]):   #if drop exists and last event was earlier
                                         # repeat last value at time of DROP
                                         self.E1backgroundtimex.append(self.timeB[self.timeindexB[6]]) #time of drop
-                                        pos = max(0,int(round((self.backgroundEvalues[E1b_last]-1)*10)))
+                                        pos = max(0,round((self.backgroundEvalues[E1b_last]-1)*10))
                                         if self.clampEvents:
                                             self.E1backgroundvalues.append(pos)
                                         else:
@@ -10273,7 +9981,7 @@ class tgraphcanvas(QObject):
                                     if (self.timeindexB[6] > 0 and self.extendevents and self.timeB[self.timeindexB[6]] > self.timeB[self.backgroundEvents[E2b_last]]):   #if drop exists and last event was earlier
                                         # repeat last value at time of DROP
                                         self.E2backgroundtimex.append(self.timeB[self.timeindexB[6]]) #time of drop
-                                        pos = max(0,int(round((self.backgroundEvalues[E2b_last]-1)*10)))
+                                        pos = max(0,round((self.backgroundEvalues[E2b_last]-1)*10))
                                         if self.clampEvents:
                                             self.E2backgroundvalues.append(pos)
                                         else:
@@ -10297,7 +10005,7 @@ class tgraphcanvas(QObject):
                                     if (self.timeindexB[6] > 0 and self.extendevents and self.timeB[self.timeindexB[6]] > self.timeB[self.backgroundEvents[E3b_last]]):   #if drop exists and last event was earlier
                                         # repeat last value at time of DROP
                                         self.E3backgroundtimex.append(self.timeB[self.timeindexB[6]]) #time of drop
-                                        pos = max(0,int(round((self.backgroundEvalues[E3b_last]-1)*10)))
+                                        pos = max(0,round((self.backgroundEvalues[E3b_last]-1)*10))
                                         if self.clampEvents:
                                             self.E3backgroundvalues.append(pos)
                                         else:
@@ -10321,7 +10029,7 @@ class tgraphcanvas(QObject):
                                     if (self.timeindexB[6] > 0 and self.extendevents and self.timeB[self.timeindexB[6]] > self.timeB[self.backgroundEvents[E4b_last]]):   #if drop exists and last event was earlier
                                         # repeat last value at time of DROP
                                         self.E4backgroundtimex.append(self.timeB[self.timeindexB[6]]) #time of drop
-                                        pos = max(0,int(round((self.backgroundEvalues[E4b_last]-1)*10)))
+                                        pos = max(0,round((self.backgroundEvalues[E4b_last]-1)*10))
                                         if self.clampEvents:
                                             self.E4backgroundvalues.append(pos)
                                         else:
@@ -10397,8 +10105,8 @@ class tgraphcanvas(QObject):
                                                 boxcolor = self.palette['specialeventbox']
                                                 textcolor = self.palette['specialeventtext']
                                             if self.eventsGraphflag in {0, 3} or self.backgroundEtypes[i] > 3:
-                                                anno = self.ax.annotate('f{firstletter}{secondletter}', xy=(self.timeB[int(event_idx)], Btemp),
-                                                             xytext=(self.timeB[int(event_idx)],Btemp+height),
+                                                anno = self.ax.annotate('f{firstletter}{secondletter}', xy=(self.timeB[event_idx], Btemp),
+                                                             xytext=(self.timeB[event_idx],Btemp+height),
                                                              alpha=min(self.backgroundalpha + 0.1, 1.0),
                                                              color=self.palette['bgeventtext'],
                                                              va='center', ha='center',
@@ -10411,8 +10119,8 @@ class tgraphcanvas(QObject):
                                             elif self.eventsGraphflag == 4:
                                                 if thirdletter != '':
                                                     firstletter = ''
-                                                anno = self.ax.annotate(f'{firstletter}{secondletter}{thirdletter}', xy=(self.timeB[int(event_idx)], Btemp),
-                                                             xytext=(self.timeB[int(event_idx)],Btemp),
+                                                anno = self.ax.annotate(f'{firstletter}{secondletter}{thirdletter}', xy=(self.timeB[event_idx], Btemp),
+                                                             xytext=(self.timeB[event_idx],Btemp),
                                                              alpha=min(self.backgroundalpha + 0.3, 1.0),
                                                              color=self.palette['bgeventtext'],
                                                              va='center', ha='center',
@@ -10461,8 +10169,8 @@ class tgraphcanvas(QObject):
                                         self.timeindex, # timeindex2
                                         TP_time_loaded=self.TP_time_B_loaded,
                                         draggable=True))
-                            except Exception: # pylint: disable=broad-except
-                                pass
+                            except Exception as e: # pylint: disable=broad-except
+                                _log.exception(e)
 
                         #show the analysis results if they exist
     #                    if len(self.analysisresultsstr) > 0:
@@ -10519,12 +10227,15 @@ class tgraphcanvas(QObject):
                     E3_nonempty:bool = False
                     E4_nonempty:bool = False
 
+
                     Nevents = len(self.specialevents)
                     if self.eventsshowflag != 0:
                         #three modes of drawing events.
                         # the first mode just places annotations. They are text annotations.
                         # the second mode aligns the events types to a bar height so that they can be visually identified by type. They are text annotations
                         # the third mode plots the events by value. They are not annotations but actual lines.
+
+
 
                         if self.eventsGraphflag == 1 and Nevents:
 
@@ -10533,10 +10244,11 @@ class tgraphcanvas(QObject):
                             char3 = self.etypeAbbrev(self.etypes[2])
                             char4 = self.etypeAbbrev(self.etypes[3])
 
+
                             if self.mode == 'F':
-                                row = {char1:self.phases[0]-20,char2:self.phases[0]-40,char3:self.phases[0]-60,char4:self.phases[0]-80}
+                                row = {char1:bar_anker_point - 20,char2:bar_anker_point - 40,char3:bar_anker_point - 60,char4:bar_anker_point - 80}
                             else:
-                                row = {char1:self.phases[0]-10,char2:self.phases[0]-20,char3:self.phases[0]-30,char4:self.phases[0]-40}
+                                row = {char1:bar_anker_point - 10,char2:bar_anker_point - 20,char3:bar_anker_point - 30,char4:bar_anker_point - 40}
 
                             #draw lines of color between events of the same type to help identify areas of events.
                             #count (as length of the list) and collect their times for each different type. Each type will have a different plot height
@@ -10544,7 +10256,7 @@ class tgraphcanvas(QObject):
                             for i in range(Nevents):
                                 try:
                                     txx = self.timex[self.specialevents[i]]
-                                    event_idx = int(self.specialevents[i])
+                                    event_idx = self.specialevents[i]
 
                                     if self.flagstart or self.foregroundShowFullflag or (charge_idx <= event_idx <= drop_idx) or (self.autotimex and self.autotimexMode != 0 and event_idx < charge_idx):
                                         if self.specialeventstype[i] == 0 and self.showEtypes[0]:
@@ -10579,7 +10291,7 @@ class tgraphcanvas(QObject):
                                     # a special event of type "--"
                                     pass
                                 elif self.showEtypes[self.specialeventstype[i]]:
-                                    event_idx = int(self.specialevents[i])
+                                    event_idx = self.specialevents[i]
                                     try:
                                         if not(self.flagstart or self.foregroundShowFullflag or
                                                 (charge_idx <= event_idx <= drop_idx) or (self.autotimex and self.autotimexMode != 0 and event_idx < charge_idx)):
@@ -10646,7 +10358,7 @@ class tgraphcanvas(QObject):
                             eventannotationprop.set_size('x-small')
                             for i in range(Nevents):
                                 if len(self.specialevents) > i and len(self.specialeventstype) > i and len(self.specialeventsvalue) > i and len(self.specialeventsStrings) > i:
-                                    pos = max(0,int(round((self.specialeventsvalue[i]-1)*10)))
+                                    pos = max(0,round((self.specialeventsvalue[i]-1)*10))
                                     if len(self.timex) > self.specialevents[i]:
                                         txx = self.timex[self.specialevents[i]]
                                         skip_event = not self.flagstart and ((not self.foregroundShowFullflag and (not self.autotimex or self.autotimexMode == 0) and self.timeindex[0] > -1 and txx < self.timex[self.timeindex[0]]) or
@@ -10671,7 +10383,7 @@ class tgraphcanvas(QObject):
                                                     if not self.flagon and self.eventsGraphflag!=4 and self.specialeventannovisibilities[0] != 0:
                                                         E1_annotation = self.parseSpecialeventannotation(self.specialeventannotations[0], i)
                                                         temp = self.E1values[-1]
-                                                        anno = self.ax.annotate(E1_annotation, xy=(hoffset + self.timex[int(self.specialevents[i])], voffset + temp),
+                                                        anno = self.ax.annotate(E1_annotation, xy=(hoffset + self.timex[self.specialevents[i]], voffset + temp),
                                                                     alpha=.9,
                                                                     color=self.palette['text'],
                                                                     va='bottom', ha='left',
@@ -10711,7 +10423,7 @@ class tgraphcanvas(QObject):
                                                     if not self.flagon and self.eventsGraphflag!=4 and self.specialeventannovisibilities[1] != 0:
                                                         E2_annotation = self.parseSpecialeventannotation(self.specialeventannotations[1], i)
                                                         temp = self.E2values[-1]
-                                                        anno = self.ax.annotate(E2_annotation, xy=(hoffset + self.timex[int(self.specialevents[i])], voffset + temp),
+                                                        anno = self.ax.annotate(E2_annotation, xy=(hoffset + self.timex[self.specialevents[i]], voffset + temp),
                                                                     alpha=.9,
                                                                     color=self.palette['text'],
                                                                     va='bottom', ha='left',
@@ -10752,7 +10464,7 @@ class tgraphcanvas(QObject):
                                                     if not self.flagon and self.eventsGraphflag!=4 and self.specialeventannovisibilities[2] != 0:
                                                         E3_annotation = self.parseSpecialeventannotation(self.specialeventannotations[2], i)
                                                         temp = self.E3values[-1]
-                                                        anno = self.ax.annotate(E3_annotation, xy=(hoffset + self.timex[int(self.specialevents[i])], voffset + temp),
+                                                        anno = self.ax.annotate(E3_annotation, xy=(hoffset + self.timex[self.specialevents[i]], voffset + temp),
                                                                     alpha=.9,
                                                                     color=self.palette['text'],
                                                                     va='bottom', ha='left',
@@ -10792,7 +10504,7 @@ class tgraphcanvas(QObject):
                                                     if not self.flagon and self.eventsGraphflag!=4 and self.specialeventannovisibilities[3] != 0:
                                                         E4_annotation = self.parseSpecialeventannotation(self.specialeventannotations[3], i)
                                                         temp = self.E4values[-1]
-                                                        anno = self.ax.annotate(E4_annotation, xy=(hoffset + self.timex[int(self.specialevents[i])], voffset + temp),
+                                                        anno = self.ax.annotate(E4_annotation, xy=(hoffset + self.timex[self.specialevents[i]], voffset + temp),
                                                                     alpha=.9,
                                                                     color=self.palette['text'],
                                                                     va='bottom', ha='left',
@@ -10815,16 +10527,16 @@ class tgraphcanvas(QObject):
                                         except Exception as e: # pylint: disable=broad-except
                                             _log.exception(e)
 
-                            E1x:list[float|None]
-                            E1y:list[float|None]
-                            E2x:list[float|None]
-                            E2y:list[float|None]
-                            E3x:list[float|None]
-                            E3y:list[float|None]
-                            E4x:list[float|None]
-                            E4y:list[float|None]
+                            E1x:Sequence[float|None]
+                            E1y:Sequence[float|None]
+                            E2x:Sequence[float|None]
+                            E2y:Sequence[float|None]
+                            E3x:Sequence[float|None]
+                            E3y:Sequence[float|None]
+                            E4x:Sequence[float|None]
+                            E4y:Sequence[float|None]
                             if len(self.E1timex) > 0 and len(self.E1values) == len(self.E1timex):
-                                pos = max(0,int(round((self.specialeventsvalue[E1_last]-1)*10)))
+                                pos = max(0,round((self.specialeventsvalue[E1_last]-1)*10))
                                 if not self.clampEvents: # in clamp mode we render also event values higher than 100:
                                     pos = (pos*event_pos_factor)+event_pos_offset
                                 if self.foregroundShowFullflag and self.autotimex and self.autotimexMode != 0 and (self.timeindex[7] > 0 and
@@ -10852,7 +10564,7 @@ class tgraphcanvas(QObject):
                                                                 pickradius=4,#markevery=every,
                                                                 linestyle='-',drawstyle=ds,linewidth = self.Evaluelinethickness[0],alpha = self.Evaluealpha[0],label=self.etypesf(0))
                             if len(self.E2timex) > 0 and len(self.E2values) == len(self.E2timex):
-                                pos = max(0,int(round((self.specialeventsvalue[E2_last]-1)*10)))
+                                pos = max(0,round((self.specialeventsvalue[E2_last]-1)*10))
                                 if not self.clampEvents: # in clamp mode we render also event values higher than 100:
                                     pos = (pos*event_pos_factor)+event_pos_offset
                                 if self.foregroundShowFullflag and self.autotimex and self.autotimexMode != 0 and (self.timeindex[7] > 0 and
@@ -10879,7 +10591,7 @@ class tgraphcanvas(QObject):
                                                                 pickradius=4,#markevery=every,
                                                                 linestyle='-',drawstyle=ds,linewidth = self.Evaluelinethickness[1],alpha = self.Evaluealpha[1],label=self.etypesf(1))
                             if len(self.E3timex) > 0 and len(self.E3values) == len(self.E3timex):
-                                pos = max(0,int(round((self.specialeventsvalue[E3_last]-1)*10)))
+                                pos = max(0,round((self.specialeventsvalue[E3_last]-1)*10))
                                 if not self.clampEvents: # in clamp mode we render also event values higher than 100:
                                     pos = (pos*event_pos_factor)+event_pos_offset
                                 if self.foregroundShowFullflag and self.autotimex and self.autotimexMode != 0 and (self.timeindex[7] > 0 and
@@ -10906,7 +10618,7 @@ class tgraphcanvas(QObject):
                                                                 pickradius=4,#markevery=every,
                                                                 linestyle='-',drawstyle=ds,linewidth = self.Evaluelinethickness[2],alpha = self.Evaluealpha[2],label=self.etypesf(2))
                             if len(self.E4timex) > 0 and len(self.E4values) == len(self.E4timex):
-                                pos = max(0,int(round((self.specialeventsvalue[E4_last]-1)*10)))
+                                pos = max(0,round((self.specialeventsvalue[E4_last]-1)*10))
                                 if not self.clampEvents: # in clamp mode we render also event values higher than 100:
                                     pos = (pos*event_pos_factor)+event_pos_offset
                                 if self.foregroundShowFullflag and self.autotimex and self.autotimexMode != 0 and (self.timeindex[7] > 0 and
@@ -10938,7 +10650,7 @@ class tgraphcanvas(QObject):
                                 # we prepare copies of the Evalues
                                 evalues = [self.E1values[:],self.E2values[:],self.E3values[:],self.E4values[:]]
                             for i in range(Nevents):
-                                event_idx = int(self.specialevents[i])
+                                event_idx = self.specialevents[i]
                                 try:
                                     if self.specialeventstype[i] == 4 or self.eventsGraphflag in {0, 3, 4}:
                                         if self.specialeventstype[i] < 4 and (not self.renderEventsDescr or len(self.specialeventsStrings[i].strip()) == 0):
@@ -11064,8 +10776,8 @@ class tgraphcanvas(QObject):
                                 len(self.timex) == len(self.delta1) and len(self.timex) == len(self.delta2) and len(self.timex)>charge_idx+2):
                             # to avoid drawing of RoR artifacts directly after CHARGE we skip the first few samples after CHARGE before starting to draw
                             # as well as the last two readings before DROP
-                            skip = max(2,min(20,int(round(5000/self.delay))))
-                            skip2 = max(2,int(round(skip/2)))
+                            skip = max(2,min(20,round(5000/self.delay)))
+                            skip2 = max(2,round(skip/2))
                             if self.swapdeltalcds:
                                 self.drawDeltaET(trans,charge_idx+skip,drop_idx-skip2)
                                 self.drawDeltaBT(trans,charge_idx+skip,drop_idx-skip2)
@@ -11078,7 +10790,7 @@ class tgraphcanvas(QObject):
                             self.drawDeltaBT(trans,0,0)
 
                     if self.delta_ax is not None:
-                        self.delta_ax.set_yticks([])
+                        self.delta_ax.set_yticks([]) # pyrefly:ignore[not-callable]
                         if two_ax_mode:
                             self.aw.autoAdjustAxis(timex=False)
                             self.delta_ax.set_ylim(self.zlimit_min,self.zlimit)
@@ -11089,10 +10801,10 @@ class tgraphcanvas(QObject):
                                     min_grid = (self.aw.qmc.zlimit - self.aw.qmc.zlimit_min) / 50
                                     # set grid to closest of min_grid from regular grids [1, 2, 5, 10, 20, 50, 100]
                                     major_locator.set_params(min([1, 2, 5, 10, 20, 50, 100], key=lambda x:abs(x-min_grid)))
-                                delta_major_tick_lines:list[Line2D] = self.delta_ax.get_yticklines()
+                                delta_major_tick_lines:list[Line2D] = self.delta_ax.get_yticklines() # pyrefly:ignore[not-callable]
                                 for ytl in delta_major_tick_lines:
                                     ytl.set_markersize(10)
-                                for label in self.delta_ax.get_yticklabels() :
+                                for label in self.delta_ax.get_yticklabels(): # pyrefly:ignore[not-callable]
                                     label.set_fontsize('small')
                                 if not self.LCDdecimalplaces:
                                     self.delta_ax.minorticks_off()
@@ -11116,6 +10828,13 @@ class tgraphcanvas(QObject):
                         except Exception: # pylint: disable=broad-except
                             pass
                     self.extratemp1lines,self.extratemp2lines = [],[]
+                    for lf in self.extrafill1lines + self.extrafill2lines:
+                        try:
+                            if lf is not None:
+                                lf.remove()
+                        except Exception: # pylint: disable=broad-except
+                            pass
+                    self.extrafill1lines,self.extrafill2lines = [],[]
                     for i in range(min(
                             len(self.extratimex),
                             len(self.extratemp1),
@@ -11134,19 +10853,23 @@ class tgraphcanvas(QObject):
                                 if any(x in self.extramathexpression1[i] for x in ['R1', 'RB1']):
                                     self.extrastemp1[i] = self.extratemp1[i]
                                 elif not self.flagon and (re_smooth_foreground or len(self.extrastemp1[i]) != len(self.extratimex[i])):
-                                    self.extrastemp1[i] = self.smooth_list(self.extratimex[i],
+                                    self.extrastemp1[i] = smooth_list(self.extratimex[i],
                                         (fill_gaps(self.extratemp1[i]) if self.interpolateDropsflag else self.extratemp1[i]),
                                         window_len=self.curvefilter,
                                         decay_smoothing=decay_smoothing_p,
                                         a_lin=timexi_lin,
-                                        delta=False).tolist()
-                                elif self.interpolateDropsflag: # we don't smooth, but remove the dropouts
-                                    self.extrastemp1[i] = fill_gaps(self.extratemp1[i])
-                                else:
-                                    self.extrastemp1[i] = self.extratemp1[i]
+                                        medfilt_factor=self.median_filter_factor,
+                                        filter_dropouts=self.filterDropOuts and not self.flagon).tolist()
+                                elif len(self.extrastemp1[i]) != len(self.extratimex[i]):
+                                    # extratemp1 does not exist and we are not re-smoothing, we take the raw data (potentially with dropouts interpolated)
+                                    if self.interpolateDropsflag: # we don't smooth, but remove the dropouts
+                                        self.extrastemp1[i] = fill_gaps(self.extratemp1[i])
+                                    else:
+                                        self.extrastemp1[i] = self.extratemp1[i]
+
                                 if self.aw.extraDelta1[i] and self.delta_ax is not None:
                                     trans = self.delta_ax.transData
-                                else:
+                                elif self.ax is not None:
                                     trans = self.ax.transData
                                 visible_extratemp1 : npt.NDArray[numpy.double]
                                 if not self.flagstart and not self.foregroundShowFullflag and (not self.autotimex or self.autotimexMode == 0) and len(self.extrastemp1[i]) > 0:
@@ -11160,18 +10883,24 @@ class tgraphcanvas(QObject):
                                         numpy.full(len(self.extratimex[i])-drop_idx-1, numpy.nan, dtype=numpy.double)))
                                 else:
                                     visible_extratemp1 = numpy.array(self.extrastemp1[i], dtype=numpy.double)
-                                # first draw the fill if any, but not during recording!
-                                if not self.flagstart and self.aw.extraFill1[i] > 0:
-                                    self.ax.fill_between(self.extratimex[i], 0, visible_extratemp1,transform=trans,color=self.extradevicecolor1[i],alpha=self.aw.extraFill1[i]/100.,sketch_params=None)
-                                self.extratemp1lines.append(self.ax.plot(self.extratimex[i],visible_extratemp1,transform=trans,color=self.extradevicecolor1[i],
-                                    sketch_params=None,
-                                    path_effects=self.line_path_effects(self.glow, self.patheffects, self.aw.light_background_p, self.extralinewidths1[i],self.extradevicecolor1[i]),
-                                    markersize=self.extramarkersizes1[i],
-                                    marker=self.extramarkers1[i],
-                                    linewidth=self.extralinewidths1[i],
-                                    linestyle=self.extralinestyles1[i],
-                                    drawstyle=self.extradrawstyles1[i],
-                                    label=extraname1_subst[i])[0])
+                                # first draw the fill if any
+                                if self.aw.extraFill1[i] > 0 and self.ax is not None:
+                                    self.extrafill1lines.append(self.ax.fill_between(
+                                            self.extratimex[i], visible_extratemp1, 0, transform=trans,
+                                            color=self.extradevicecolor1[i],alpha=self.aw.extraFill1[i]/100.,
+                                            sketch_params=None))
+                                else:
+                                    self.extrafill1lines.append(None)
+                                if self.ax is not None:
+                                    self.extratemp1lines.append(self.ax.plot(numpy.array(self.extratimex[i]),visible_extratemp1,transform=trans,color=self.extradevicecolor1[i],
+                                        sketch_params=None,
+                                        path_effects=self.line_path_effects(self.glow, self.patheffects, self.aw.light_background_p, self.extralinewidths1[i],self.extradevicecolor1[i]),
+                                        markersize=self.extramarkersizes1[i],
+                                        marker=self.extramarkers1[i],
+                                        linewidth=self.extralinewidths1[i],
+                                        linestyle=self.extralinestyles1[i],
+                                        drawstyle=self.extradrawstyles1[i],
+                                        label=extraname1_subst[i])[0])
                         except Exception as ex: # pylint: disable=broad-except
                             _log.exception(ex)
                             _, _, exc_tb = sys.exc_info()
@@ -11182,19 +10911,23 @@ class tgraphcanvas(QObject):
                                 if any(x in self.extramathexpression2[i] for x in ['R2', 'RB2']):
                                     self.extrastemp2[i] = self.extratemp2[i]
                                 elif not self.flagon and (re_smooth_foreground or len(self.extrastemp2[i]) != len(self.extratimex[i])):
-                                    self.extrastemp2[i] = self.smooth_list(self.extratimex[i],
+                                    self.extrastemp2[i] = smooth_list(self.extratimex[i],
                                         (fill_gaps(self.extratemp2[i]) if self.interpolateDropsflag else self.extratemp2[i]),
                                         window_len=self.curvefilter,
                                         decay_smoothing=decay_smoothing_p,
                                         a_lin=timexi_lin,
-                                        delta=False).tolist()
-                                elif self.interpolateDropsflag:
-                                    self.extrastemp2[i] = fill_gaps(self.extratemp2[i])
-                                else:
-                                    self.extrastemp2[i] = self.extratemp2[i]
+                                        medfilt_factor=self.median_filter_factor,
+                                        filter_dropouts=self.filterDropOuts and not self.flagon).tolist()
+                                elif len(self.extrastemp2[i]) != len(self.extratimex[i]):
+                                    # extratemp2 does not exist and we are not re-smoothing, we take the raw data (potentially with dropouts interpolated)
+                                    if self.interpolateDropsflag:
+                                        self.extrastemp2[i] = fill_gaps(self.extratemp2[i])
+                                    else:
+                                        self.extrastemp2[i] = self.extratemp2[i]
+
                                 if self.aw.extraDelta2[i] and self.delta_ax is not None:
                                     trans = self.delta_ax.transData
-                                else:
+                                elif self.ax is not None:
                                     trans = self.ax.transData
                                 visible_extratemp2 : npt.NDArray[numpy.double]
                                 if not self.flagstart and not self.foregroundShowFullflag and (not self.autotimex or self.autotimexMode == 0) and len(self.extrastemp2[i]) > 0:
@@ -11209,17 +10942,23 @@ class tgraphcanvas(QObject):
                                 else:
                                     visible_extratemp2 = numpy.array(self.extrastemp2[i], dtype=numpy.double)
                                 # first draw the fill if any
-                                if not self.flagstart and self.aw.extraFill2[i] > 0:
-                                    self.ax.fill_between(self.extratimex[i], 0, visible_extratemp2,transform=trans,color=self.extradevicecolor2[i],alpha=self.aw.extraFill2[i]/100.,sketch_params=None)
-                                self.extratemp2lines.append(self.ax.plot(self.extratimex[i],visible_extratemp2,transform=trans,color=self.extradevicecolor2[i],
-                                    sketch_params=None,
-                                    path_effects=self.line_path_effects(self.glow, self.patheffects, self.aw.light_background_p, self.extralinewidths2[i],self.extradevicecolor2[i]),
-                                    markersize=self.extramarkersizes2[i],
-                                    marker=self.extramarkers2[i],
-                                    linewidth=self.extralinewidths2[i],
-                                    linestyle=self.extralinestyles2[i],
-                                    drawstyle=self.extradrawstyles2[i],
-                                    label= extraname2_subst[i])[0])
+                                if self.aw.extraFill2[i] > 0 and self.ax is not None:
+                                    self.extrafill2lines.append(self.ax.fill_between(
+                                                self.extratimex[i], visible_extratemp2, 0, transform=trans,
+                                                color=self.extradevicecolor2[i],alpha=self.aw.extraFill2[i]/100.,
+                                                sketch_params=None))
+                                else:
+                                    self.extrafill2lines.append(None)
+                                if self.ax is not None:
+                                    self.extratemp2lines.append(self.ax.plot(numpy.array(self.extratimex[i]),visible_extratemp2,transform=trans,color=self.extradevicecolor2[i],
+                                        sketch_params=None,
+                                        path_effects=self.line_path_effects(self.glow, self.patheffects, self.aw.light_background_p, self.extralinewidths2[i],self.extradevicecolor2[i]),
+                                        markersize=self.extramarkersizes2[i],
+                                        marker=self.extramarkers2[i],
+                                        linewidth=self.extralinewidths2[i],
+                                        linestyle=self.extralinestyles2[i],
+                                        drawstyle=self.extradrawstyles2[i],
+                                        label= extraname2_subst[i])[0])
                         except Exception as ex: # pylint: disable=broad-except
                             _log.exception(ex)
                             _, _, exc_tb = sys.exc_info()
@@ -11353,10 +11092,11 @@ class tgraphcanvas(QObject):
                         self.drawAUC()
 
                     #update label rotating_colors
-                    for label in self.ax.xaxis.get_ticklabels():
-                        label.set_color(self.palette['xlabel'])
-                    for label in self.ax.yaxis.get_ticklabels():
-                        label.set_color(self.palette['ylabel'])
+                    if self.ax is not None:
+                        for label in self.ax.xaxis.get_ticklabels():
+                            label.set_color(self.palette['xlabel'])
+                        for label in self.ax.yaxis.get_ticklabels():
+                            label.set_color(self.palette['ylabel'])
                     if two_ax_mode and self.delta_ax is not None:
                         for label in self.delta_ax.yaxis.get_ticklabels():
                             label.set_color(self.palette['ylabel'])
@@ -11366,41 +11106,42 @@ class tgraphcanvas(QObject):
                         prop = self.aw.mpl_fontproperties.copy()
                         prop.set_size('x-small')
                         if len(self.handles) > 7:
-                            ncol = int(math.ceil(len(self.handles)/4.))
+                            ncol = math.ceil(len(self.handles)/4.)
                         elif len(self.handles) > 3:
-                            ncol = int(math.ceil(len(self.handles)/2.))
+                            ncol = math.ceil(len(self.handles)/2.)
                         else:
-                            ncol = int(math.ceil(len(self.handles)))
+                            ncol = math.ceil(len(self.handles))
                         self.labels = [self.__dijkstra_to_ascii(l) for l in self.labels]
                         loc:int|tuple[float,float]
                         if self.legend is None:
                             if self.legendloc_pos is None:
                                 loc = self.legendloc # a position selected in the axis dialog
                             else:
-                                loc = self.legendloc_pos # a user define legend position set by drag-and-drop
+                                loc = self.legendloc_pos # pyrefly:ignore[bad-assignment] # a user define legend position set by drag-and-drop
                         else:
                             loc = self.legend._loc # type: ignore[attr-defined] # "Legend" has no attribute "_loc" # pylint: disable=protected-access
                         try:
-                            leg = self.ax.legend(self.handles,self.labels, loc=loc,
-                                ncols=ncol,fancybox=True,prop=prop,shadow=False,frameon=True)
-                            leg.set_in_layout(False) # remove legend from tight_layout calculation
-                            self.legend = leg
-                            self.legend_lines = leg.get_lines()
-                            for h in leg.legend_handles:
-                                if h is not None:
-                                    h.set_picker(False) # we disable the click to hide on the handles feature
-                            for ll in leg.texts:
-                                #l.set_picker(5)
-                                ll.set_picker(self.aw.draggable_text_box_picker)
-                            leg.set_draggable(state=True,use_blit=True)  #,update='bbox')
-                            leg.set_picker(self.aw.draggable_text_box_picker)
-                            frame = leg.get_frame()
-                            frame.set_facecolor(self.palette['legendbg'])
-                            frame.set_alpha(self.alpha['legendbg'])
-                            frame.set_edgecolor(self.palette['legendborder'])
-                            frame.set_linewidth(0.5)
-                            for line,text in zip(leg.get_lines(), leg.get_texts(), strict=True): # ty:ignore
-                                text.set_color(line.get_color())
+                            if self.ax is not None:
+                                leg = self.ax.legend(self.handles,self.labels, loc=loc,
+                                    ncols=ncol,fancybox=True,prop=prop,shadow=False,frameon=True)
+                                leg.set_in_layout(False) # remove legend from tight_layout calculation
+                                self.legend = leg
+                                self.legend_lines = leg.get_lines()
+                                for h in leg.legend_handles:
+                                    if h is not None:
+                                        h.set_picker(False) # we disable the click to hide on the handles feature
+                                for ll in leg.texts:
+                                    #l.set_picker(5)
+                                    ll.set_picker(self.aw.draggable_text_box_picker)
+                                leg.set_draggable(state=True,use_blit=True)  #,update='bbox')
+                                leg.set_picker(self.aw.draggable_text_box_picker)
+                                frame = leg.get_frame()
+                                frame.set_facecolor(self.palette['legendbg'])
+                                frame.set_alpha(self.alpha['legendbg'])
+                                frame.set_edgecolor(self.palette['legendborder'])
+                                frame.set_linewidth(0.5)
+                                for line,text in zip(leg.get_lines(), leg.get_texts(), strict=True):
+                                    text.set_color(line.get_color())
                         except Exception as e: # pylint: disable=broad-except
                             _log.error(e)
 
@@ -11424,37 +11165,37 @@ class tgraphcanvas(QObject):
                 # add projection and AUC guide lines last as those are removed by updategraphics for optimized redrawing and not cached
                 if self.ETprojectFlag:
                     if self.ETcurve:
-                        self.l_ETprojection, = self.ax.plot(self.ETprojection_tx, self.ETprojection_temp,color = self.palette['et'],
+                        self.l_ETprojection, = self.ax.plot(self.ETprojection_tx, self.ETprojection_temp,color = self.palette['et'], # ty:ignore[missing-union-attribute]
                                                     dashes=dashes_setup,
                                                     label=self.aw.arabicReshape(QApplication.translate('Label', 'ETprojection')),
                                                     linestyle = '-.', linewidth= 8, alpha = .3,sketch_params=None,path_effects=[])
                     if self.projectDeltaFlag and self.DeltaETflag and self.delta_ax is not None:
                         trans = self.delta_ax.transData
-                        self.l_DeltaETprojection, = self.ax.plot(self.DeltaETprojection_tx, self.DeltaETprojection_temp,color = self.palette['deltaet'],
+                        self.l_DeltaETprojection, = self.ax.plot(self.DeltaETprojection_tx, self.DeltaETprojection_temp,color = self.palette['deltaet'],  # ty:ignore[missing-union-attribute]
                                                     dashes=dashes_setup,
                                                     transform=trans,
                                                     label=self.aw.arabicReshape(QApplication.translate('Label', 'DeltaETprojection')),
                                                     linestyle = '-.', linewidth= 8, alpha = .3,sketch_params=None,path_effects=[])
                 if self.BTprojectFlag:
                     if self.BTcurve:
-                        self.l_BTprojection, = self.ax.plot(self.BTprojection_tx, self.BTprojection_temp,color = self.palette['bt'],
+                        self.l_BTprojection, = self.ax.plot(self.BTprojection_tx, self.BTprojection_temp,color = self.palette['bt'],  # ty:ignore[missing-union-attribute]
                                                     dashes=dashes_setup,
                                                     label=self.aw.arabicReshape(QApplication.translate('Label', 'BTprojection')),
                                                     linestyle = '-.', linewidth= 8, alpha = .3,sketch_params=None,path_effects=[])
                     if self.projectDeltaFlag and self.DeltaBTflag and self.delta_ax is not None:
                         trans = self.delta_ax.transData
-                        self.l_DeltaBTprojection, = self.ax.plot(self.DeltaBTprojection_tx, self.DeltaBTprojection_temp,color = self.palette['deltabt'],
+                        self.l_DeltaBTprojection, = self.ax.plot(self.DeltaBTprojection_tx, self.DeltaBTprojection_temp,color = self.palette['deltabt'],  # ty:ignore[missing-union-attribute]
                                                     dashes=dashes_setup,
                                                     transform=trans,
                                                     label=self.aw.arabicReshape(QApplication.translate('Label', 'DeltaBTprojection')),
                                                     linestyle = '-.', linewidth= 8, alpha = .3,sketch_params=None,path_effects=[])
                 if (self.device == 18 and self.aw.simulator is None) or self.showtimeguide: # not NONE device
-                    self.l_timeline = self.ax.axvline(self.timeclock.elapsedMilli(),color = self.palette['timeguide'],
+                    self.l_timeline = self.ax.axvline(self.timeclock.elapsedMilli(),color = self.palette['timeguide'],  # ty:ignore[missing-union-attribute]
                                             label=self.aw.arabicReshape(QApplication.translate('Label', 'TIMEguide')),
                                             visible=self.flagstart,
                                             linestyle = '-', linewidth= 1, alpha = .5,sketch_params=None,path_effects=[])
                 if self.AUCguideFlag:
-                    self.l_AUCguide = self.ax.axvline(self.AUCguideTime,visible=(self.AUCguideTime > 0 and self.AUCguideTime < self.endofx),color = self.palette['aucguide'],
+                    self.l_AUCguide = self.ax.axvline(self.AUCguideTime,visible=(0 < self.AUCguideTime < self.endofx),color = self.palette['aucguide'],  # ty:ignore[missing-union-attribute]
                                                 label=self.aw.arabicReshape(QApplication.translate('Label', 'AUCguide')),
                                                 linestyle = '-', linewidth= 1, alpha = .5,sketch_params=None,path_effects=[])
                 if self.RoRguideFlag and self.delta_ax is not None:
@@ -11502,6 +11243,7 @@ class tgraphcanvas(QObject):
                 # we update the canvas immediately to get the RoR projections drawn again
                 if self.flagstart and self.timeindex[0] > -1:
                     self.updategraphicsSignal.emit()
+
 
     def checkOverlap(self, anno:'Annotation') -> bool:
         if self.ax is None:
@@ -11555,7 +11297,7 @@ class tgraphcanvas(QObject):
         if r is not None:
             anno.update_bbox_position_size(renderer=r) # pyright:ignore[reportUnknownArgumentType]
             bb = anno.get_window_extent(renderer=r) # pyright:ignore[reportUnknownArgumentType] # bounding box in display space
-            bbox_data = self.ax.transData.inverted().transform(bb)
+            bbox_data = self.ax.transData.inverted().transform(bb)  # zuban:ignore[arg-type]
             bbox = Bbox(bbox_data) # x0, y0, width, height
             return (bbox.bounds[0],bbox.bounds[0]+bbox.bounds[2],bbox.bounds[1],bbox.bounds[1]+bbox.bounds[3])  # x0, x1, y0, y1
         return 0,0,0,0
@@ -11577,9 +11319,9 @@ class tgraphcanvas(QObject):
                     delta2 = str(float2float(d2b)) if d2b is not None else '--'
                 except Exception: # pylint: disable=broad-except
                     delta2 = '\u03C5\u03c5'
-                descr = str(self.backgroundEStrings[eventnum])
-                etype = str(self.Betypes[self.backgroundEtypes[eventnum]])
-                sliderunit = str(self.aw.eventsliderunits[self.backgroundEtypes[eventnum]])
+                descr = self.backgroundEStrings[eventnum]
+                etype = self.Betypes[self.backgroundEtypes[eventnum]]
+                sliderunit = self.aw.eventsliderunits[self.backgroundEtypes[eventnum]]
 
                 if self.timeindexB[2] > 0 and self.timeB[self.backgroundEvents[eventnum]] > self.timeB[self.timeindexB[2]]:
                     postFCs = True
@@ -11631,7 +11373,7 @@ class tgraphcanvas(QObject):
                 prefcs = '50'
                 prefcs_ms = stringfromseconds(int(prefcs))
                 dtr = '12'
-                fcsWindow = not bool(postFCs)
+                fcsWindow = not postFCs
                 #postFCs supplied in the parseSpecialeventannotation() call
 
             # foreground curve values
@@ -11649,9 +11391,9 @@ class tgraphcanvas(QObject):
                     delta2 = str(float2float(d2)) if d2 is not None else '--'
                 except Exception: # pylint: disable=broad-except
                     delta2 = '\u03C5\u03c5'
-                descr = str(self.specialeventsStrings[eventnum])
-                etype = str(self.etypes[self.specialeventstype[eventnum]])
-                sliderunit = str(self.aw.eventsliderunits[self.specialeventstype[eventnum]])
+                descr = self.specialeventsStrings[eventnum]
+                etype = self.etypes[self.specialeventstype[eventnum]]
+                sliderunit = self.aw.eventsliderunits[self.specialeventstype[eventnum]]
 
                 if self.timeindex[2] > 0 and self.timex[self.specialevents[eventnum]] > self.timex[self.timeindex[2]]:
                     postFCs = True
@@ -11756,7 +11498,7 @@ class tgraphcanvas(QObject):
             #     ['', '20', 'Fresh Cut Grass', '|', '50', 'Hay', '|', '80', 'Baking Bread', '|', '100', 'A Point', '']
 #            pattern = re.compile(r'.*{ndo}(?P<nominalstr>[^{ndc}]+){ndc}'.format(ndo=nominalDelimopen,ndc=nominalDelimclose),_ignorecase)
             pattern = re.compile(fr'.*{nominalDelimopen}(?P<nominalstr>[^{nominalDelimclose}]+){nominalDelimclose}',_ignorecase)
-            matched = pattern.match(eventanno) # pyrefly: ignore[no-matching-overload]
+            matched = pattern.match(eventanno)
             if matched is not None:
                 pattern = re.compile(r'([0-9]+)([A-Za-z]+[A-Za-z 0-9]+)',_ignorecase)
                 matches = pattern.split(matched.group('nominalstr'))
@@ -11770,7 +11512,7 @@ class tgraphcanvas(QObject):
                     j += 3
 #                pattern = re.compile(r'({ndo}[^{ndc}]+{ndc})'.format(ndo=nominalDelimopen,ndc=nominalDelimclose))
                 pattern = re.compile(fr'({nominalDelimopen}[^{nominalDelimclose}]+{nominalDelimclose})')
-                eventanno = pattern.sub(replacestring,eventanno) # pyrefly: ignore
+                eventanno = pattern.sub(replacestring,eventanno)
 
             # make all the remaining substitutions
             for field in fields:
@@ -11781,7 +11523,7 @@ class tgraphcanvas(QObject):
                 if matched is not None:
 
                     # get the value associated with the field
-                    replacestring = str(field[1])
+                    replacestring = field[1]
                     # do simple math if an operator is in the string
                     if matched.group('mathop') is not None:
                         replacestring += matched.group('mathop')
@@ -11847,7 +11589,7 @@ class tgraphcanvas(QObject):
         width = img.width()
         height = img.height()
         imgsize = img.bits()
-        if imgsize is not None:
+        if imgsize is not None: # pyright:ignore[reportUnnecessaryComparison]
             imgsize.setsize(img.sizeInBytes())
         return numpy.array(imgsize).reshape((height, width, int(32/8)))
 
@@ -11916,7 +11658,7 @@ class tgraphcanvas(QObject):
             return notestr
 
         def dropZeroDecimal(value:float, decimals:int) -> float:
-            if int(round(value)) == float2float(value,decimals):
+            if round(value) == float2float(value,decimals):
                 return float2float(value,0)
             return float2float(value, decimals)
 
@@ -11953,9 +11695,9 @@ class tgraphcanvas(QObject):
                 if self.ambientTemp not in [None,0] or self.ambient_humidity not in [None,0] or self.ambient_pressure not in [None,0]:
                     stattype_str = f'{newline}'
                     if self.ambientTemp not in [None,0]:
-                        stattype_str += f'{str(int(round(self.ambientTemp)))}{degree}{self.mode}  '
+                        stattype_str += f'{str(round(self.ambientTemp))}{degree}{self.mode}  '
                     if self.ambient_humidity not in [None,0]:
-                        stattype_str += f'{str(int(round(self.ambient_humidity)))}% RH '
+                        stattype_str += f'{str(round(self.ambient_humidity))}% RH '
                     if self.ambient_pressure not in [None,0]:
                         stattype_str += f'{str(float2float(self.ambient_pressure,2))}hPa'
             elif n == 5:  #Roaster, RPM
@@ -11972,11 +11714,11 @@ class tgraphcanvas(QObject):
                 if self.beansize_min or self.beansize_max:
                     stattype_str += f"{newline}{QApplication.translate('AddlInfo', 'Screen Size')}: "
                     if self.beansize_min:
-                        stattype_str += f'{int(round(self.beansize_min))}'
+                        stattype_str += f'{round(self.beansize_min)}'
                     if self.beansize_max:
                         if self.beansize_min:
                             stattype_str += '/'
-                        stattype_str += f'{int(round(self.beansize_max))}'
+                        stattype_str += f'{round(self.beansize_max)}'
             elif n == 8:  #Density Green
                 if self.density[0]!=0 and self.density[2] != 0:
                     stattype_str += (f"{newline}{QApplication.translate('Label', 'Density')} {QApplication.translate('Label', 'Green')}: "
@@ -12079,7 +11821,7 @@ class tgraphcanvas(QObject):
                     stattype_str += (f"{newline}{QApplication.translate('Button', 'Finishing Phase')}: "
                                      f"{int(cp['finish_phase_delta_temp'])}{degree}{self.mode}, "
                                      f"{stringfromseconds(cp['finishphasetime'])}, "
-                                     f"{int(round(cp['finishphasetime']*100./cp['totaltime']))}%"
+                                     f"{round(cp['finishphasetime']*100./cp['totaltime'])}%"
                                      )
 
             elif n == 29:  # Finish Phase Time and Temp
@@ -12087,14 +11829,14 @@ class tgraphcanvas(QObject):
                     stattype_str += (f"{newline}{QApplication.translate('Button', 'Maillard Phase')}: "
                                      f"{int(cp['mid_phase_delta_temp'])}{degree}{self.mode}, "
                                      f"{stringfromseconds(cp['midphasetime'])}, "
-                                     f"{int(round(cp['midphasetime']*100./cp['totaltime']))}%"
+                                     f"{round(cp['midphasetime']*100./cp['totaltime'])}%"
                                      )
             elif n == 30:  # Finish Phase Time and Temp
                 if 'dry_phase_delta_temp' in cp and 'dryphasetime' in cp and 'totaltime' in cp:  # noqa: SIM102
                     stattype_str += (f"{newline}{QApplication.translate('Button', 'Drying Phase')}: "
                                      f"{int(cp['dry_phase_delta_temp'])}{degree}{self.mode}, "
                                      f"{stringfromseconds(cp['dryphasetime'])}, "
-                                     f"{int(round(cp['dryphasetime']*100./cp['totaltime']))}%"
+                                     f"{round(cp['dryphasetime']*100./cp['totaltime'])}%"
                                      )
             elif n == 31:  #Whole Bean Color
                 if self.whole_color > 0:
@@ -12104,13 +11846,13 @@ class tgraphcanvas(QObject):
                 if self.aw.qmc.flavors_total_correction != 0:
                     stattype_str += (f"{newline}{QApplication.translate('Label','Correction')} {self.aw.qmc.flavors_total_correction}")
             elif n == 33:  #Defects Weight
-                if self.roasted_defects_weight != 0:
+                if self.roasted_defects_weight != 0.0:
                     weight_unit_index = weight_units.index(self.weight[2])
                     w = render_weight(self.roasted_defects_weight,weight_unit_index,weight_unit_index)
                     stattype_str += (f"{newline}{QApplication.translate('AddlInfo', 'Defects Weight')}: "
                         f'{w}')
             elif n == 34:  #Defects Loss
-                if self.weight[1] != 0 and self.roasted_defects_weight != 0:  # noqa: SIM102
+                if self.weight[1] != 0 and self.roasted_defects_weight != 0.0:  # noqa: SIM102
                     roast_defects_loss = self.aw.weight_loss(self.weight[1], self.weight[1]-self.roasted_defects_weight)
                     stattype_str += f"{newline}{QApplication.translate('AddlInfo', 'Defects Loss')} -{dropZeroDecimal(roast_defects_loss, self.aw.percent_decimals)}%"
             elif n == 35:  #Yield (batch size - roast loss - roast defect loss)
@@ -12416,10 +12158,10 @@ class tgraphcanvas(QObject):
             if r is not None:
                 t.update_bbox_position_size(r) # pyright:ignore[reportUnknownArgumentType]
                 bb = t.get_window_extent(renderer=r) # bounding box in display space # pyright:ignore[reportUnknownArgumentType]
-                bbox_data = self.ax.transData.inverted().transform(bb) # bounding box in data space
+                bbox_data = self.ax.transData.inverted().transform(bb)  # zuban:ignore[arg-type] # bounding box in data space
                 bbox = Bbox(bbox_data)
                 t.remove()
-                return bbox.bounds  # x0, y0, width, height.  Relative to the start of the curve and self.ylimit_min
+                return bbox.bounds # type:ignore[no-any-return] # x0, y0, width, height.  Relative to the start of the curve and self.ylimit_min
             return 0,0,0,0
 
     # Find the bounds for an event annotation text box
@@ -12467,18 +12209,18 @@ class tgraphcanvas(QObject):
                 if self.aw.eventslidertemp[i]:
                     # a minimum of 0 will be mapped to 0 always!
                     if self.mode == 'C':
-                        self.aw.eventslidermin[i] = (0 if self.aw.eventslidermin[i] == 0 else max(0, min(999, int(round(fromFtoCstrict(self.aw.eventslidermin[i]))))))
-                        self.aw.eventslidermax[i] = max(0, min(999, int(round(fromFtoCstrict(self.aw.eventslidermax[i])))))
+                        self.aw.eventslidermin[i] = (0 if self.aw.eventslidermin[i] == 0 else max(0, min(999, round(fromFtoCstrict(self.aw.eventslidermin[i])))))
+                        self.aw.eventslidermax[i] = max(0, min(999, round(fromFtoCstrict(self.aw.eventslidermax[i]))))
                     else:
-                        self.aw.eventslidermin[i] = (0 if self.aw.eventslidermin[i] == 0 else max(0, min(999, int(round(fromCtoFstrict(self.aw.eventslidermin[i]))))))
-                        self.aw.eventslidermax[i] = max(0, min(999, int(round(fromCtoFstrict(self.aw.eventslidermax[i])))))
+                        self.aw.eventslidermin[i] = (0 if self.aw.eventslidermin[i] == 0 else max(0, min(999, round(fromCtoFstrict(self.aw.eventslidermin[i])))))
+                        self.aw.eventslidermax[i] = max(0, min(999, round(fromCtoFstrict(self.aw.eventslidermax[i]))))
             self.aw.updateSliderMinMax()
             # adjust SV slider limits
             if self.mode == 'C':
                 self.aw.pidcontrol.conv2celsius()
             else:
                 self.aw.pidcontrol.conv2fahrenheit()
-            self.mode_tempsliders = self.mode # pyrefly: ignore[bad-assignment]
+            self.mode_tempsliders = self.mode
 
     #sets the graph display in Fahrenheit mode
     def fahrenheitMode(self, setdefaultaxes:bool = True) -> None:
@@ -12493,13 +12235,13 @@ class tgraphcanvas(QObject):
         if self.mode == 'C':
             #change watermarks limits. dryphase1, dryphase2, midphase, and finish phase Y limits
             for i in range(4):
-                self.phases[i] = int(round(fromCtoFstrict(self.phases[i])))
+                self.phases[i] = round(fromCtoFstrict(self.phases[i]))
             if self.step100temp is not None:
-                self.step100temp = int(round(fromCtoFstrict(self.step100temp)))
-            self.AUCbase = int(round(fromCtoFstrict(self.AUCbase)))
+                self.step100temp = round(fromCtoFstrict(self.step100temp))
+            self.AUCbase = round(fromCtoFstrict(self.AUCbase))
             self.dropDuplicatesLimit = float2float(fromCtoFstrict(100 + self.dropDuplicatesLimit) - fromCtoFstrict(100),2)
-            self.RoRlimitm = int(round(fromCtoFstrict(self.RoRlimitm)))
-            self.RoRlimit = int(round(fromCtoFstrict(self.RoRlimit)))
+            self.RoRlimitm = round(RoRfromCtoFstrict(self.RoRlimitm))
+            self.RoRlimit = round(RoRfromCtoFstrict(self.RoRlimit))
             self.RoRguideRoRatFC = float2float(RoRfromCtoFstrict(self.RoRguideRoRatFC),2)
             self.RoRguideRoRTolerance = float2float(RoRfromCtoFstrict(self.RoRguideRoRTolerance),2)
             self.RoRguideTempFC = int(round(fromCtoFstrict(self.RoRguideTempFC)))
@@ -12531,13 +12273,13 @@ class tgraphcanvas(QObject):
         if self.mode == 'F':
             #change watermarks limits. dryphase1, dryphase2, midphase, and finish phase Y limits
             for i in range(4):
-                self.phases[i] = int(round(fromFtoCstrict(self.phases[i])))
+                self.phases[i] = round(fromFtoCstrict(self.phases[i]))
             if self.step100temp is not None:
-                self.step100temp = int(round(fromFtoCstrict(self.step100temp)))
-            self.AUCbase = int(round(fromFtoCstrict(self.AUCbase)))
+                self.step100temp = round(fromFtoCstrict(self.step100temp))
+            self.AUCbase = round(fromFtoCstrict(self.AUCbase))
             self.dropDuplicatesLimit = float2float(fromFtoCstrict(212 + self.dropDuplicatesLimit) - fromFtoCstrict(212),2)
-            self.RoRlimitm = int(round(fromFtoCstrict(self.RoRlimitm)))
-            self.RoRlimit = int(round(fromFtoCstrict(self.RoRlimit)))
+            self.RoRlimitm = round(RoRfromFtoCstrict(self.RoRlimitm))
+            self.RoRlimit = round(RoRfromFtoCstrict(self.RoRlimit))
             self.RoRguideRoRatFC = float2float(RoRfromFtoCstrict(self.RoRguideRoRatFC),2)
             self.RoRguideRoRTolerance = float2float(RoRfromFtoCstrict(self.RoRguideRoRTolerance),2)
             self.RoRguideTempFC = int(round(fromFtoCstrict(self.RoRguideTempFC)))
@@ -12585,133 +12327,125 @@ class tgraphcanvas(QObject):
         profilelength = len(self.timex)
         if profilelength > 0 or self.background:
             if t == 'F':
-                if silent:
-                    reply = QMessageBox.StandardButton.Yes
-                else:
-                    string = QApplication.translate('Message', 'Convert profile data to Fahrenheit?')
-                    reply = QMessageBox.question(self.aw, QApplication.translate('Message', 'Convert Profile Temperature'),string,
-                            QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-                if reply == QMessageBox.StandardButton.Cancel:
+                if self.mode == 'C' and (silent or artisan_question(self.aw, self.aw,
+                        QApplication.translate('Message', 'Convert profile data to Fahrenheit?'),
+                        QApplication.translate('Message', 'Convert Profile Temperature'))):
+                    self.aw.CelsiusAction.setDisabled(True)
+                    self.aw.FahrenheitAction.setEnabled(True)
+                    self.aw.ConvertToCelsiusAction.setDisabled(True)
+                    self.aw.ConvertToFahrenheitAction.setEnabled(True)
+                    self.l_annotations_dict = {}
+                    self.l_event_flags_dict = {}
+                    for i in range(profilelength):
+                        self.temp1[i] = fromCtoFstrict(self.temp1[i])    #ET
+                        self.temp2[i] = fromCtoFstrict(self.temp2[i])    #BT
+                        if self.delta1:
+                            self.delta1[i] = RoRfromCtoF(self.delta1[i])  #Delta ET
+                        if self.delta2:
+                            self.delta2[i] = RoRfromCtoF(self.delta2[i])  #Delta BT
+                        #extra devices curves
+                        nextra = len(self.extratemp1)
+                        if nextra:
+                            for e in range(nextra):
+                                try:
+                                    if not (len(self.extraNoneTempHint1) > e and self.extraNoneTempHint1[e]):
+                                        self.extratemp1[e][i] = fromCtoFstrict(self.extratemp1[e][i])
+                                    if not (len(self.extraNoneTempHint2) > e and self.extraNoneTempHint2[e]):
+                                        self.extratemp2[e][i] = fromCtoFstrict(self.extratemp2[e][i])
+                                except Exception: # pylint: disable=broad-except
+                                    pass
+                    if self.ambientTemp != 0:
+                        self.ambientTemp = fromCtoFstrict(self.ambientTemp)  #ambient temperature
+                    if self.greens_temp != 0:
+                        self.greens_temp = fromCtoFstrict(self.greens_temp)
+
+                    #prevents accidentally deleting a modified profile.
+                    self.fileDirtySignal.emit()
+
+                    #background
+                    for i in range(len(self.timeB)):
+                        self.temp1B[i] = fromCtoFstrict(self.temp1B[i])
+                        self.temp2B[i] = fromCtoFstrict(self.temp2B[i])
+                        self.stemp1B[i] = fromCtoF(self.stemp1B[i])
+                        self.stemp2B[i] = fromCtoF(self.stemp2B[i])
+
+                    self.fahrenheitMode(setdefaultaxes=setdefaultaxes)
+                    if not silent:
+                        self.aw.sendmessage(QApplication.translate('Message','Profile changed to Fahrenheit'))
+
+                elif not silent:
+                    artisan_information(self.aw, self.aw,
+                        QApplication.translate('Message', 'Unable to comply. You already are in Fahrenheit'),
+                        QApplication.translate('Message', 'Convert Profile Temperature'))
+                    self.aw.sendmessage(QApplication.translate('Message','Profile not changed'))
                     return
-                if reply == QMessageBox.StandardButton.Yes:
-                    if self.mode == 'C':
-                        self.aw.CelsiusAction.setDisabled(True)
-                        self.aw.FahrenheitAction.setEnabled(True)
-                        self.aw.ConvertToCelsiusAction.setDisabled(True)
-                        self.aw.ConvertToFahrenheitAction.setEnabled(True)
-                        self.l_annotations_dict = {}
-                        self.l_event_flags_dict = {}
-                        for i in range(profilelength):
-                            self.temp1[i] = fromCtoFstrict(self.temp1[i])    #ET
-                            self.temp2[i] = fromCtoFstrict(self.temp2[i])    #BT
-                            if self.delta1:
-                                self.delta1[i] = RoRfromCtoF(self.delta1[i])  #Delta ET
-                            if self.delta2:
-                                self.delta2[i] = RoRfromCtoF(self.delta2[i])  #Delta BT
-                            #extra devices curves
-                            nextra = len(self.extratemp1)
-                            if nextra:
-                                for e in range(nextra):
-                                    try:
-                                        if not (len(self.extraNoneTempHint1) > e and self.extraNoneTempHint1[e]):
-                                            self.extratemp1[e][i] = fromCtoFstrict(self.extratemp1[e][i])
-                                        if not (len(self.extraNoneTempHint2) > e and self.extraNoneTempHint2[e]):
-                                            self.extratemp2[e][i] = fromCtoFstrict(self.extratemp2[e][i])
-                                    except Exception: # pylint: disable=broad-except
-                                        pass
-                        if self.ambientTemp != 0:
-                            self.ambientTemp = fromCtoFstrict(self.ambientTemp)  #ambient temperature
-                        if self.greens_temp != 0:
-                            self.greens_temp = fromCtoFstrict(self.greens_temp)
-
-                        #prevents accidentally deleting a modified profile.
-                        self.fileDirtySignal.emit()
-
-                        #background
-                        for i in range(len(self.timeB)):
-                            self.temp1B[i] = fromCtoFstrict(self.temp1B[i])
-                            self.temp2B[i] = fromCtoFstrict(self.temp2B[i])
-                            self.stemp1B[i] = fromCtoF(self.stemp1B[i])
-                            self.stemp2B[i] = fromCtoF(self.stemp2B[i])
-
-                        self.fahrenheitMode(setdefaultaxes=setdefaultaxes)
-                        if not silent:
-                            self.aw.sendmessage(QApplication.translate('Message','Profile changed to Fahrenheit'))
-
-                    elif not silent:
-                        QMessageBox.information(self.aw, QApplication.translate('Message', 'Convert Profile Temperature'),
-                                                QApplication.translate('Message', 'Unable to comply. You already are in Fahrenheit'))
-                        self.aw.sendmessage(QApplication.translate('Message','Profile not changed'))
-                        return
 
             elif t == 'C':
-                if silent:
-                    reply = QMessageBox.StandardButton.Yes
-                else:
-                    string = QApplication.translate('Message', 'Convert profile data to Celsius?')
-                    reply = QMessageBox.question(self.aw, QApplication.translate('Message', 'Convert Profile Temperature'),string,
-                            QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel)
-                if reply == QMessageBox.StandardButton.Cancel:
+                if self.mode == 'F' and (silent or artisan_question(self.aw, self.aw,
+                        QApplication.translate('Message', 'Convert profile data to Celsius?'),
+                        QApplication.translate('Message', 'Convert Profile Temperature'))):
+
+                    self.aw.ConvertToFahrenheitAction.setDisabled(True)
+                    self.aw.ConvertToCelsiusAction.setEnabled(True)
+                    self.aw.FahrenheitAction.setDisabled(True)
+                    self.aw.CelsiusAction.setEnabled(True)
+                    self.l_annotations_dict = {}
+                    self.l_event_flags_dict = {}
+                    for i in range(profilelength):
+                        self.temp1[i] = fromFtoCstrict(self.temp1[i])    #ET
+                        self.temp2[i] = fromFtoCstrict(self.temp2[i])    #BT
+                        if self.device != 18 or self.aw.simulator is not None:
+                            if self.delta1:
+                                self.delta1[i] = RoRfromFtoC(self.delta1[i])  #Delta ET
+                            if self.delta2:
+                                self.delta2[i] = RoRfromFtoC(self.delta2[i])  #Delta BT
+                        #extra devices curves
+                        nextra = len(self.extratemp1)
+                        if nextra:
+                            for e in range(nextra):
+                                try:
+                                    if not (len(self.extraNoneTempHint1) > e and self.extraNoneTempHint1[e]):
+                                        self.extratemp1[e][i] = fromFtoCstrict(self.extratemp1[e][i])
+                                    if not (len(self.extraNoneTempHint2) > e and self.extraNoneTempHint2[e]):
+                                        self.extratemp2[e][i] = fromFtoCstrict(self.extratemp2[e][i])
+                                except Exception: # pylint: disable=broad-except
+                                    pass
+
+                    if self.ambientTemp != 0:
+                        self.ambientTemp = fromFtoCstrict(self.ambientTemp)  #ambient temperature
+                    if self.greens_temp != 0:
+                        self.greens_temp = fromFtoCstrict(self.greens_temp)
+
+                    #prevents accidentally deleting a modified profile.
+                    self.fileDirtySignal.emit()
+
+                    #background
+                    for i in range(len(self.timeB)):
+                        self.temp1B[i] = fromFtoCstrict(self.temp1B[i]) #ET B
+                        self.temp2B[i] = fromFtoCstrict(self.temp2B[i]) #BT B
+                        self.stemp1B[i] = fromFtoC(self.stemp1B[i])
+                        self.stemp2B[i] = fromFtoC(self.stemp2B[i])
+
+                    self.celsiusMode(setdefaultaxes=setdefaultaxes)
+                    if not silent:
+                        self.aw.sendmessage(QApplication.translate('Message','Profile changed to Celsius'))
+
+                elif not silent:
+                    artisan_information(self.aw, self.aw,
+                        QApplication.translate('Message', 'Unable to comply. You already are in Celsius'),
+                        QApplication.translate('Message', 'Convert Profile Temperature'))
+                    self.aw.sendmessage(QApplication.translate('Message','Profile not changed'))
                     return
-                if reply == QMessageBox.StandardButton.Yes:
-                    if self.mode == 'F':
-                        self.aw.ConvertToFahrenheitAction.setDisabled(True)
-                        self.aw.ConvertToCelsiusAction.setEnabled(True)
-                        self.aw.FahrenheitAction.setDisabled(True)
-                        self.aw.CelsiusAction.setEnabled(True)
-                        self.l_annotations_dict = {}
-                        self.l_event_flags_dict = {}
-                        for i in range(profilelength):
-                            self.temp1[i] = fromFtoCstrict(self.temp1[i])    #ET
-                            self.temp2[i] = fromFtoCstrict(self.temp2[i])    #BT
-                            if self.device != 18 or self.aw.simulator is not None:
-                                if self.delta1:
-                                    self.delta1[i] = RoRfromFtoC(self.delta1[i])  #Delta ET
-                                if self.delta2:
-                                    self.delta2[i] = RoRfromFtoC(self.delta2[i])  #Delta BT
-                            #extra devices curves
-                            nextra = len(self.extratemp1)
-                            if nextra:
-                                for e in range(nextra):
-                                    try:
-                                        if not (len(self.extraNoneTempHint1) > e and self.extraNoneTempHint1[e]):
-                                            self.extratemp1[e][i] = fromFtoCstrict(self.extratemp1[e][i])
-                                        if not (len(self.extraNoneTempHint2) > e and self.extraNoneTempHint2[e]):
-                                            self.extratemp2[e][i] = fromFtoCstrict(self.extratemp2[e][i])
-                                    except Exception: # pylint: disable=broad-except
-                                        pass
-
-                        if self.ambientTemp != 0:
-                            self.ambientTemp = fromFtoCstrict(self.ambientTemp)  #ambient temperature
-                        if self.greens_temp != 0:
-                            self.greens_temp = fromFtoCstrict(self.greens_temp)
-
-                        #prevents accidentally deleting a modified profile.
-                        self.fileDirtySignal.emit()
-
-                        #background
-                        for i in range(len(self.timeB)):
-                            self.temp1B[i] = fromFtoCstrict(self.temp1B[i]) #ET B
-                            self.temp2B[i] = fromFtoCstrict(self.temp2B[i]) #BT B
-                            self.stemp1B[i] = fromFtoC(self.stemp1B[i])
-                            self.stemp2B[i] = fromFtoC(self.stemp2B[i])
-
-                        self.celsiusMode(setdefaultaxes=setdefaultaxes)
-                        if not silent:
-                            self.aw.sendmessage(QApplication.translate('Message','Profile changed to Celsius'))
-
-                    elif not silent:
-                        QMessageBox.information(self.aw, QApplication.translate('Message', 'Convert Profile Temperature'),
-                                                QApplication.translate('Message', 'Unable to comply. You already are in Celsius'))
-                        self.aw.sendmessage(QApplication.translate('Message','Profile not changed'))
-                        return
 
             if not silent:
                 self.redraw(recomputeAllDeltas=True,re_smooth_foreground=True)
 
         elif not silent:
-            QMessageBox.information(self.aw, QApplication.translate('Message', 'Convert Profile Scale'),
-                                          QApplication.translate('Message', 'No profile data found'))
+#            QMessageBox.information(self.aw, QApplication.translate('Message', 'Convert Profile Scale'),
+#                                          QApplication.translate('Message', 'No profile data found'))
+            artisan_information(self.aw, self.aw,
+                QApplication.translate('Message', 'No profile data found'),
+                QApplication.translate('Message', 'Convert Profile Scale'))
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -12739,7 +12473,6 @@ class tgraphcanvas(QObject):
                 self.EvalueColor = self.EvalueColor_default.copy()
                 self.EvalueTextColor = self.EvalueTextColor_default.copy()
                 self.aw.sendmessage(QApplication.translate('Message','Colors set to defaults'))
-#                self.aw.closeEventSettings()
 
         elif color == 2:
             self.aw.sendmessage(QApplication.translate('Message','Colors set to grey'))
@@ -12754,14 +12487,27 @@ class tgraphcanvas(QObject):
                 self.extradevicecolor2[i] = self.aw.convertToGreyscale(c)
             for i,c in enumerate(self.EvalueColor):
                 self.EvalueColor[i] = self.aw.convertToGreyscale(c)
-            self.backgroundmetcolor     = self.aw.convertToGreyscale(self.backgroundmetcolor)
-            self.backgroundbtcolor      = self.aw.convertToGreyscale(self.backgroundbtcolor)
-            self.backgrounddeltaetcolor = self.aw.convertToGreyscale(self.backgrounddeltaetcolor)
-            self.backgrounddeltabtcolor = self.aw.convertToGreyscale(self.backgrounddeltabtcolor)
-            self.backgroundxtcolor      = self.aw.convertToGreyscale(self.backgroundxtcolor)
-            self.backgroundytcolor      = self.aw.convertToGreyscale(self.backgroundytcolor)
-            self.aw.setLCDsBW()
-#            self.aw.closeEventSettings()
+            self.backgroundmetcolor     = self.palette['et']
+            self.backgroundbtcolor      = self.palette['bt']
+            self.backgrounddeltaetcolor = self.palette['deltaet'] # self.aw.convertToGreyscale(self.backgrounddeltaetcolor)
+            self.backgrounddeltabtcolor = self.palette['deltabt'] # self.aw.convertToGreyscale(self.backgrounddeltabtcolor)
+            self.backgroundxtcolor      = self.palette['xt']
+            self.backgroundytcolor      = self.palette['yt']
+            #
+            self.aw.lcdpaletteB['et'] = self.backgroundmetcolor
+            self.aw.lcdpaletteB['bt'] = self.backgroundbtcolor
+            self.aw.lcdpaletteF['deltaet'] = self.backgrounddeltaetcolor
+            self.aw.lcdpaletteF['deltabt'] = self.backgrounddeltabtcolor
+            # convert also the corresponding foreground/background colors
+            for tag in ['et', 'bt']:
+                self.aw.lcdpaletteF[tag] = self.aw.convertToGreyscale(self.aw.lcdpaletteF[tag])
+            for tag in ['deltaet', 'deltabt']:
+                self.aw.lcdpaletteB[tag] = self.aw.convertToGreyscale(self.aw.lcdpaletteB[tag])
+            #
+            for tag in ['timer', 'sv', 'rstimer', 'slowcoolingtimer', 'scale', 'phases']:
+                self.aw.lcdpaletteF[tag] = self.aw.convertToGreyscale(self.aw.lcdpaletteF[tag])
+                self.aw.lcdpaletteB[tag] = self.aw.convertToGreyscale(self.aw.lcdpaletteB[tag])
+
 
         elif color == 3:
             from artisanlib.colors import graphColorDlg
@@ -12769,64 +12515,60 @@ class tgraphcanvas(QObject):
             if dialog.exec():
                 self.aw.graphColorDlg_activeTab = dialog.TabWidget.currentIndex()
                 #
-                self.palette['background'] = str(dialog.backgroundButton.text())
-                self.palette['grid'] = str(dialog.gridButton.text())
-                self.palette['ylabel'] = str(dialog.yButton.text())
-                self.palette['xlabel'] = str(dialog.xButton.text())
-                self.palette['title'] = str(dialog.titleButton.text())
-                self.palette['rect1'] = str(dialog.rect1Button.text())
-                self.palette['rect2'] = str(dialog.rect2Button.text())
-                self.palette['rect3'] = str(dialog.rect3Button.text())
-                self.palette['rect4'] = str(dialog.rect4Button.text())
-                self.palette['rect5'] = str(dialog.rect5Button.text())
-                self.palette['et'] = str(dialog.metButton.text())
-                self.palette['bt'] = str(dialog.btButton.text())
-                self.palette['deltaet'] = str(dialog.deltametButton.text())
-                self.palette['deltabt'] = str(dialog.deltabtButton.text())
-                self.palette['markers'] = str(dialog.markersButton.text())
-                self.palette['text'] = str(dialog.textButton.text())
-                self.palette['watermarks'] = str(dialog.watermarksButton.text())
-                self.palette['timeguide'] = str(dialog.timeguideButton.text())
-                self.palette['aucguide'] = str(dialog.aucguideButton.text())
-                self.palette['aucarea'] = str(dialog.aucareaButton.text())
-                self.palette['canvas'] = str(dialog.canvasButton.text())
-                self.palette['legendbg'] = str(dialog.legendbgButton.text())
+                self.palette['background'] = dialog.backgroundButton.text()
+                self.palette['grid'] = dialog.gridButton.text()
+                self.palette['ylabel'] = dialog.yButton.text()
+                self.palette['xlabel'] = dialog.xButton.text()
+                self.palette['title'] = dialog.titleButton.text()
+                self.palette['rect1'] = dialog.rect1Button.text()
+                self.palette['rect2'] = dialog.rect2Button.text()
+                self.palette['rect3'] = dialog.rect3Button.text()
+                self.palette['rect4'] = dialog.rect4Button.text()
+                self.palette['rect5'] = dialog.rect5Button.text()
+                self.palette['et'] = dialog.metButton.text()
+                self.palette['bt'] = dialog.btButton.text()
+                self.palette['deltaet'] = dialog.deltametButton.text()
+                self.palette['deltabt'] = dialog.deltabtButton.text()
+                self.palette['markers'] = dialog.markersButton.text()
+                self.palette['text'] = dialog.textButton.text()
+                self.palette['watermarks'] = dialog.watermarksButton.text()
+                self.palette['timeguide'] = dialog.timeguideButton.text()
+                self.palette['aucguide'] = dialog.aucguideButton.text()
+                self.palette['aucarea'] = dialog.aucareaButton.text()
+                self.palette['canvas'] = dialog.canvasButton.text()
+                self.palette['legendbg'] = dialog.legendbgButton.text()
 #                self.palette["legendbgalpha"] = str(dialog.legendbgalphaButton.text())
-                self.palette['legendborder'] = str(dialog.legendborderButton.text())
-                self.palette['specialeventbox'] = str(dialog.specialeventboxButton.text())
-                self.palette['specialeventtext'] = str(dialog.specialeventtextButton.text())
-                self.palette['bgeventmarker'] = str(dialog.bgeventmarkerButton.text())
-                self.palette['bgeventtext'] = str(dialog.bgeventtextButton.text())
-                self.palette['mettext'] = str(dialog.mettextButton.text())
-                self.palette['metbox'] = str(dialog.metboxButton.text())
-                self.backgroundmetcolor = str(dialog.bgmetButton.text())
-                self.backgroundbtcolor  = str(dialog.bgbtButton.text())
-                self.backgrounddeltaetcolor = str(dialog.bgdeltametButton.text())
-                self.backgrounddeltabtcolor = str(dialog.bgdeltabtButton.text())
-                self.backgroundxtcolor = str(dialog.bgextraButton.text())
-                self.backgroundytcolor = str(dialog.bgextra2Button.text())
-#                self.aw.closeEventSettings()
-
-#            #deleteLater() will not work here as the dialog is still bound via the parent
-#            #dialog.deleteLater() # now we explicitly allow the dialog an its widgets to be GCed
-#            # the following will immediately release the memory despite this parent link
-#            QApplication.processEvents() # we ensure events concerning this dialog are processed before deletion
-#            try: # sip not supported on older PyQt versions (RPi!)
-#                sip.delete(dialog)
-#                #print(sip.isdeleted(dialog))
-#            except Exception:  # pylint: disable=broad-except
-#                pass
+                self.palette['legendborder'] = dialog.legendborderButton.text()
+                self.palette['specialeventbox'] = dialog.specialeventboxButton.text()
+                self.palette['specialeventtext'] = dialog.specialeventtextButton.text()
+                self.palette['bgeventmarker'] = dialog.bgeventmarkerButton.text()
+                self.palette['bgeventtext'] = dialog.bgeventtextButton.text()
+                self.palette['mettext'] = dialog.mettextButton.text()
+                self.palette['metbox'] = dialog.metboxButton.text()
+                self.backgroundmetcolor = dialog.bgmetButton.text()
+                self.backgroundbtcolor  = dialog.bgbtButton.text()
+                self.backgrounddeltaetcolor = dialog.bgdeltametButton.text()
+                self.backgrounddeltabtcolor = dialog.bgdeltabtButton.text()
+                self.backgroundxtcolor = dialog.bgextraButton.text()
+                self.palette['xt'] = self.backgroundxtcolor
+                self.backgroundytcolor = dialog.bgextra2Button.text()
+                self.palette['yt'] = self.backgroundytcolor
+                # release the dialog
+                dialog.destroy()
+                del dialog
 
         #update screen with new colors
         self.aw.updateCanvasColors()
+        self.aw.updateLCDcolors()
         self.aw.applyStandardButtonVisibility()
         self.aw.update_extraeventbuttons_visibility()
-        self.fig.canvas.draw_idle() #.redraw()
+        self.fig.canvas.draw_idle()
 
     def clearFlavorChart(self) -> None:
         self.flavorchart_plotf = None
         self.flavorchart_angles = None
         self.flavorchart_plot = None
+        self.flavorchart_background_plot = None
         self.flavorchart_fill = None
         self.flavorchart_labels = None
         self.flavorchart_total = None
@@ -12859,8 +12601,11 @@ class tgraphcanvas(QObject):
             # fixing yticks with matplotlib.ticker "FixedLocator"
             self.updateFlavorChartData()
             if self.flavorchart_angles is not None:
+                legend_handles:list[Line2D] = []
+                legend_labels:list[str] = []
+
                 try:
-                    ticks_loc = [float(tick) for tick in self.ax1.get_yticks()]
+                    ticks_loc = [float(tick) for tick in self.ax1.get_yticks()] # pyrefly:ignore[not-callable]
                     self.ax1.yaxis.set_major_locator(ticker.FixedLocator(ticks_loc))
                 except Exception: # pylint: disable=broad-except
                     pass
@@ -12903,26 +12648,26 @@ class tgraphcanvas(QObject):
                 fontprop_small.set_size('x-small')
 
                 #rename yaxis
-                locs = self.ax1.get_yticks()
+                locs = self.ax1.get_yticks()  # pyrefly:ignore[not-callable]
                 labels:list[str] = []
                 for loc in locs:
                     stringlabel = str(int(round(loc*10)))
                     labels.append(stringlabel)
-                self.ax1.set_yticklabels(labels, color=self.palette['xlabel'],fontproperties=fontprop_small)
+                self.ax1.set_yticklabels(labels, color=self.palette['xlabel'],fontproperties=fontprop_small)  # pyrefly:ignore[not-callable]
 
                 #annotate labels
                 self.flavorchart_labels = []
                 for i in range(len(self.flavorlabels)):
-                    if self.flavorchart_angles[i] > 2.*pi or self.flavorchart_angles[i] < 0.: # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
-                        _,self.flavorchart_angles[i] = divmod(self.flavorchart_angles[i],(2.*pi)) # pyrefly: ignore[unsupported-operation]
-                    if self.flavorchart_angles[i] <= (pi/2.) or self.flavorchart_angles[i] >= (1.5*pi): #if < 90 or smaller than 270 degrees # pyrefly: ignore[unsupported-operation]
+                    if self.flavorchart_angles[i] > 2.*pi or self.flavorchart_angles[i] < 0.:
+                        _,self.flavorchart_angles[i] = divmod(self.flavorchart_angles[i],(2.*pi))
+                    if self.flavorchart_angles[i] <= (pi/2.) or self.flavorchart_angles[i] >= (1.5*pi): #if < 90 or smaller than 270 degrees
                         ha = 'left'
                     else:
                         ha = 'right'
-                    anno = self.ax1.annotate(self.flavorChartLabelText(i),xy =(self.flavorchart_angles[i],.9),  # pyrefly: ignore[unsupported-operation]
+                    anno = self.ax1.annotate(self.flavorChartLabelText(i),xy =(self.flavorchart_angles[i],.9),
                                         fontproperties=fontprop_small,
                                         color=self.palette['ylabel'],
-                                        xytext=(self.flavorchart_angles[i],1.1),horizontalalignment=ha,verticalalignment='center')  # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+                                        xytext=(self.flavorchart_angles[i],1.1),horizontalalignment=ha,verticalalignment='center')
                     anno.set_in_layout(False)  # remove text annotations from tight_layout calculation
                     self.flavorchart_labels.append(anno)
 
@@ -12932,6 +12677,7 @@ class tgraphcanvas(QObject):
                 self.flavorchart_total = self.ax1.text(0.,0.,txt,fontsize='x-large',
                         fontproperties=self.aw.mpl_fontproperties,color='#FFFFFF',
                         horizontalalignment='center',
+                        verticalalignment='center',
                         bbox={'facecolor':'#212121', 'alpha':0.5, 'pad':10})
 
                 #add background to plot if found
@@ -12947,14 +12693,28 @@ class tgraphcanvas(QObject):
                         for i,_ in enumerate(backgroundplotf):
                             backgroundplotf[i] /= 10.
 
-                        self.ax1.plot(self.flavorchart_angles,backgroundplotf,color='#cc0f50',marker='o',alpha=.5)
+                        self.flavorchart_background_plot, = self.ax1.plot(self.flavorchart_angles,backgroundplotf,color='#cc0f50',marker='o',alpha=.5)
                         #needs matplotlib 1.0.0+
                         self.ax1.fill_between(self.flavorchart_angles,0,backgroundplotf, facecolor='#ff5871', alpha=0.1, interpolate=True)
 
                 #add to plot
                 self.flavorchart_plot, = self.ax1.plot(self.flavorchart_angles,numpy.array(self.flavorchart_plotf),color='#0c6aa6',marker='o')
 
+                if self.title_text is not None:
+                    legend_handles.append(self.flavorchart_plot)
+                    legend_labels.append(self.title_text)
+                if self.flavorchart_background_plot is not None:
+                    legend_handles.append(self.flavorchart_background_plot)
+                    legend_labels.append(self.titleB if self.roastbatchnrB == 0 else f'{self.roastbatchprefixB}{self.roastbatchnrB} {self.titleB}')
+
                 self.flavorchart_fill = self.ax1.fill_between(self.flavorchart_angles,0,numpy.array(self.flavorchart_plotf), facecolor='#1985ba', alpha=0.1, interpolate=True)
+
+                #add legend
+                prop = self.aw.mpl_fontproperties.copy()
+                prop.set_size('x-small')
+                self.ax1.legend(legend_handles,legend_labels,
+                            fancybox=True,prop=prop,shadow=False,frameon=True)
+
 
                 #self.fig.canvas.draw()
                 self.fig.canvas.draw_idle()
@@ -12979,7 +12739,7 @@ class tgraphcanvas(QObject):
         self.flavorchart_plotf.append(self.flavors[0])
         #normalize flavor values to 0-1 range
         for i,_ in enumerate(self.flavorchart_plotf):
-            self.flavorchart_plotf[i] /= 10. # ty:ignore[unsupported-operator] # pyrefly: ignore[unsupported-operation]
+            self.flavorchart_plotf[i] /= 10.
 
     @staticmethod
     def calcFlavorChartScoreFromFlavors(flavors:list[float], flavors_total_correction:float) -> float:
@@ -13071,9 +12831,9 @@ class tgraphcanvas(QObject):
                 self.samplingAction()
             self.StopAsyncSamplingAction()
             self.aw.AsyncSamplingTimer = QTimer()
-            self.aw.AsyncSamplingTimer.timeout.connect(self.AsyncSamplingActionTrigger) # ty:ignore[possibly-missing-attribute]
-            self.aw.AsyncSamplingTimer.setSingleShot(True) # ty:ignore[possibly-missing-attribute]
-            self.aw.AsyncSamplingTimer.start(int(round(self.extra_event_sampling_delay))) # ty:ignore[possibly-missing-attribute]
+            self.aw.AsyncSamplingTimer.timeout.connect(self.AsyncSamplingActionTrigger)
+            self.aw.AsyncSamplingTimer.setSingleShot(True)
+            self.aw.AsyncSamplingTimer.start(round(self.extra_event_sampling_delay))
 
     @pyqtSlot()
     def StartAsyncSamplingAction(self) -> None:
@@ -13096,13 +12856,14 @@ class tgraphcanvas(QObject):
     # indicating which curves should not be temperature converted
     # True indicates a non-temperature device (data should not be converted)
     # False indicates a temperature device (data should be converted if temperature unit changes)
+    # ADD DEVICE:
     def generateNoneTempHints(self) -> None:
         self.extraNoneTempHint1 = []
         self.extraNoneTempHint2 = []
         for d in self.extradevices:
-            if d in self.nonTempDevices:
-                self.extraNoneTempHint1.append(True)
-                self.extraNoneTempHint2.append(True)
+            if is_non_temp_device(d):
+                self.extraNoneTempHint1.append(is_non_temp_device_chan(d,0))
+                self.extraNoneTempHint2.append(is_non_temp_device_chan(d,1))
             elif d == 29: # MODBUS
                 self.extraNoneTempHint1.append(self.aw.modbus.inputModes[0] == '')
                 self.extraNoneTempHint2.append(self.aw.modbus.inputModes[1] == '')
@@ -13115,6 +12876,12 @@ class tgraphcanvas(QObject):
             elif d == 109: # +MODBUS 78
                 self.extraNoneTempHint1.append(self.aw.modbus.inputModes[6] == '')
                 self.extraNoneTempHint2.append(self.aw.modbus.inputModes[7] == '')
+            elif d == 150: # +MODBUS 910
+                self.extraNoneTempHint1.append(self.aw.modbus.inputModes[8] == '')
+                self.extraNoneTempHint2.append(self.aw.modbus.inputModes[9] == '')
+            elif d == 207: # +MODBUS 1112
+                self.extraNoneTempHint1.append(self.aw.modbus.inputModes[10] == '')
+                self.extraNoneTempHint2.append(self.aw.modbus.inputModes[11] == '')
             elif d == 79: # S7
                 self.extraNoneTempHint1.append(not bool(self.aw.s7.mode[0]))
                 self.extraNoneTempHint2.append(not bool(self.aw.s7.mode[1]))
@@ -13133,29 +12900,50 @@ class tgraphcanvas(QObject):
             elif d == 111: # WebSocket
                 self.extraNoneTempHint1.append(not bool(self.aw.ws.channel_modes[0]))
                 self.extraNoneTempHint2.append(not bool(self.aw.ws.channel_modes[1]))
-            elif d == 112: # +S7 34
+            elif d == 112: # +WebSocket 34
                 self.extraNoneTempHint1.append(not bool(self.aw.ws.channel_modes[2]))
                 self.extraNoneTempHint2.append(not bool(self.aw.ws.channel_modes[3]))
-            elif d == 113: # +S7 56
+            elif d == 113: # +WebSocket 56
                 self.extraNoneTempHint1.append(not bool(self.aw.ws.channel_modes[4]))
                 self.extraNoneTempHint2.append(not bool(self.aw.ws.channel_modes[5]))
-            elif d == 118: # +S7 78
+            elif d == 118: # +WebSocket 78
                 self.extraNoneTempHint1.append(not bool(self.aw.ws.channel_modes[6]))
                 self.extraNoneTempHint2.append(not bool(self.aw.ws.channel_modes[7]))
-            elif d == 119: # +S7 910
+            elif d == 119: # +WebSocket 910
                 self.extraNoneTempHint1.append(not bool(self.aw.ws.channel_modes[8]))
                 self.extraNoneTempHint2.append(not bool(self.aw.ws.channel_modes[9]))
+            elif d == 151: # +S7 1112
+                self.extraNoneTempHint1.append(not bool(self.aw.s7.mode[10]))
+                self.extraNoneTempHint2.append(not bool(self.aw.s7.mode[11]))
+            elif d == 201: # MQTT 12
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[0]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[1]))
+            elif d == 202: # MQTT 34
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[2]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[3]))
+            elif d == 203: # MQTT 56
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[4]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[5]))
+            elif d == 204: # MQTT 78
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[6]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[7]))
+            elif d == 205: # MQTT 910
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[8]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[9]))
+            elif d == 206: # MQTT 1112
+                self.extraNoneTempHint1.append(not bool(self.aw.mqtt.channel_modes[10]))
+                self.extraNoneTempHint2.append(not bool(self.aw.mqtt.channel_modes[11]))
             else:
                 self.extraNoneTempHint1.append(False)
                 self.extraNoneTempHint2.append(False)
 
     def addPhidgetServer(self) -> None:
         if not self.phidgetServerAdded:
-            from Phidget22.Net import Net as PhidgetNetwork # type: ignore[import-untyped]
+            from Phidget22.Net import Net as PhidgetNetwork
             if self.phidgetServerID == '' and not self.phidgetServiceDiscoveryStarted:
                 try:
                     # we enable the automatic service discovery if no server host is given
-                    from Phidget22.PhidgetServerType import PhidgetServerType # type: ignore[import-untyped]
+                    from Phidget22.PhidgetServerType import PhidgetServerType
                     PhidgetNetwork.enableServerDiscovery(PhidgetServerType.PHIDGETSERVER_DEVICEREMOTE)
                     self.phidgetServiceDiscoveryStarted = True
                     self.aw.sendmessage(QApplication.translate('Message','Phidget service discovery started...'))
@@ -13181,24 +12969,21 @@ class tgraphcanvas(QObject):
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
-    @staticmethod
-    def deviceLogDEBUG() -> None:
-        from Phidget22.Devices.Log import Log as PhidgetLog # type: ignore[import-untyped]
-        from Phidget22.LogLevel import LogLevel as PhidgetLogLevel # type: ignore[import-untyped]
-        PhidgetLog.setLevel(PhidgetLogLevel.PHIDGET_LOG_VERBOSE)
+    def deviceLogDEBUG(self) -> None:
+        if self.PhidgetsConfigured():
+            from Phidget22.Devices.Log import Log as PhidgetLog
+            from Phidget22.LogLevel import LogLevel as PhidgetLogLevel
+            PhidgetLog.setLevel(PhidgetLogLevel.PHIDGET_LOG_VERBOSE)
 
-    @staticmethod
-    def deviceLLogINFO() -> None:
-        from Phidget22.Devices.Log import Log as PhidgetLog
-        from Phidget22.LogLevel import LogLevel as PhidgetLogLevel
-        PhidgetLog.setLevel(PhidgetLogLevel.PHIDGET_LOG_INFO)
+    def deviceLLogINFO(self) -> None:
+        if self.PhidgetsConfigured():
+            from Phidget22.Devices.Log import Log as PhidgetLog
+            from Phidget22.LogLevel import LogLevel as PhidgetLogLevel
+            PhidgetLog.setLevel(PhidgetLogLevel.PHIDGET_LOG_INFO)
 
     # returns True if any device (main or extra) is a Phidget, ambient sensor or button/slider actions contain Phidget commands
     # the PhidgetManager which makes Phidgets accessible is only started if PhdigetsConfigured returns True
     def PhidgetsConfigured(self) -> bool:
-
-        # searching sets is faster than lists
-        phidget_device_ids = set(self.phidgetDevices)
 
         # collecting all device ids in use (from main or extra)
         device_ids_in_use = self.extradevices[:]
@@ -13221,7 +13006,7 @@ class tgraphcanvas(QObject):
         slider_phidget_action_ids = { 9, 10, 11, 17 }
 
         return (
-            any(i in phidget_device_ids for i in device_ids_in_use) or                    # phidget main/extra device
+            any(is_phidget_device(i) for i in device_ids_in_use) or                       # phidget main/extra device
             any(i in {1, 3} for i in ambient_device_ids) or                               # phidget ambient device
             any(i in main_button_phidget_action_ids for i in self.buttonactions) or       # phidget actions in event button commands (CHARGE, .., COOL)
             any(i in main_button_phidget_action_ids for i in self.extrabuttonactions) or  # phidget actions in main event button commandss (ON, OFF, SAMPLE)
@@ -13255,7 +13040,7 @@ class tgraphcanvas(QObject):
                     _log.info('phidgetServer added')
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
-                    if self.device in self.phidgetDevices:
+                    if is_phidget_device(self.device):
                         self.adderror(QApplication.translate('Error Message',"Exception: phidgetServer couldn't be added. Verify that the Phidget driver is correctly installed!"))
             if self.phidgetManager is None:
                 try:
@@ -13263,7 +13048,7 @@ class tgraphcanvas(QObject):
                     _log.info('phidgetManager started')
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
-                    if self.device in self.phidgetDevices:
+                    if is_phidget_device(self.device):
                         self.adderror(QApplication.translate('Error Message',"Exception: PhidgetManager couldn't be started. Verify that the Phidget driver is correctly installed!"))
 
     def stopPhidgetManager(self) -> None:
@@ -13297,10 +13082,12 @@ class tgraphcanvas(QObject):
 
     @pyqtSlot()
     def OnMonitor(self) -> None:
+        _log.debug('PRINT OnMonitor')
         try:
             self.generateNoneTempHints()
             self.block_update = True # block the updating of the bitblit canvas (unblocked at the end of this function to avoid multiple redraws)
-            res = self.reset(redraw=False, soundOn=False, keepProperties=True, onMonitor=True)
+            # only show dashboard if flagON if no alarm is defined (which might auto START on ON and cause a "dashboard flicker"
+            res = self.reset(redraw=False, soundOn=False, keepProperties=True, onMonitor=True, showDashboard=not self.flagstart and len(self.alarmflag)== 0 and self.flagKeepON)
             if not res: # reset canceled
                 return
 
@@ -13326,7 +13113,7 @@ class tgraphcanvas(QObject):
 
             # warm up software PID (write current p-i-d settings,..) configured
             if self.aw.pidcontrol.externalPIDControl() == 0  and self.Controlbuttonflag:
-                self.aw.pidcontrol.confSoftwarePID()
+                self.aw.pidcontrol.confSoftwarePID(reset=True) # we initialize the software pid (iTerm=0, derivative filter cleared and conf. with current sampling rate)
                 self.aw.pidcontrol.setSV(self.aw.sliderSV.value())
 
             # ADD DEVICE: # start communication/connect
@@ -13340,13 +13127,14 @@ class tgraphcanvas(QObject):
                                 bytesize = self.aw.ser.bytesize,
                                 stopbits = self.aw.ser.stopbits,
                                 parity = self.aw.ser.parity,
-                                timeout = self.aw.ser.timeout)
+                                timeout = self.aw.ser.timeout,
+                                clear_HUPCL = False)
                     self.aw.hottop = Hottop(
                         serial=hottop_serial,
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Hottop'),True,None),
                         disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Hottop'),True,None))
-                    self.aw.hottop.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                    self.aw.hottop.start() # ty:ignore[possibly-missing-attribute]
+                    self.aw.hottop.setLogging(self.device_logging)
+                    self.aw.hottop.start()
                 elif self.device == 134:
                     # connect Santoker
                     from artisanlib.santoker import Santoker
@@ -13358,7 +13146,8 @@ class tgraphcanvas(QObject):
                                 bytesize = self.aw.ser.bytesize,
                                 stopbits = self.aw.ser.stopbits,
                                 parity = self.aw.ser.parity,
-                                timeout = self.aw.ser.timeout)
+                                timeout = self.aw.ser.timeout,
+                                clear_HUPCL = False)
                     self.aw.santoker = Santoker(self.aw.santokerHost, self.aw.santokerPort,
                         santoker_serial, self.aw.santokerBLE,
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Santoker'),True,None),
@@ -13370,29 +13159,29 @@ class tgraphcanvas(QObject):
                         fcs_handler=lambda : (self.markFCsSignal.emit(False) if (len(self.aw.santokerEventFlags)>2 and self.aw.santokerEventFlags[2] and self.timeindex[2] == 0) else None),
                         scs_handler=lambda : (self.markSCsSignal.emit(False) if (len(self.aw.santokerEventFlags)>4 and self.aw.santokerEventFlags[4] and self.timeindex[4] == 0) else None),
                         drop_handler=lambda : (self.markDropSignal.emit(False) if (len(self.aw.santokerEventFlags)>6 and self.aw.santokerEventFlags[6] and self.timeindex[6] == 0) else None))
-                    self.aw.santoker.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                    self.aw.santoker.start() # ty:ignore[possibly-missing-attribute]
+                    self.aw.santoker.setLogging(self.device_logging)
+                    self.aw.santoker.start()
                 elif self.device == 171:
                     # connect Santoker R
                     from artisanlib.santoker_r import SantokerR
                     self.aw.santokerR = SantokerR(
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Santoker R'),True,None),
                         disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Santoker R'),True,None))
-                    self.aw.santokerR.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                    self.aw.santokerR.start(case_sensitive=False) # ty:ignore[possibly-missing-attribute]
+                    self.aw.santokerR.setLogging(self.device_logging)
+                    self.aw.santokerR.start(case_sensitive=False)
                 elif self.device == 175:
                     # connect Thermoworks BlueDOT
                     from artisanlib.bluedot import BlueDOT
                     self.aw.thermoworksBlueDOT = BlueDOT(
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Thermoworks BlueDOT'),True,None),
                         disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Thermoworks BlueDOT'),True,None))
-                    self.aw.thermoworksBlueDOT.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                    self.aw.thermoworksBlueDOT.start(case_sensitive=False) # ty:ignore[possibly-missing-attribute]
+                    self.aw.thermoworksBlueDOT.setLogging(self.device_logging)
+                    self.aw.thermoworksBlueDOT.start(case_sensitive=False)
                 elif self.device == 138:
                     # connect Kaleido
                     from artisanlib.kaleido import KaleidoPort
                     self.aw.kaleido = KaleidoPort()
-                    self.aw.kaleido.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
+                    self.aw.kaleido.setLogging(self.device_logging)
                     kaleido_serial:SerialSettings|None = None
                     if self.aw.kaleidoSerial:
                         kaleido_serial = SerialSettings(
@@ -13401,22 +13190,36 @@ class tgraphcanvas(QObject):
                                 bytesize = self.aw.ser.bytesize,
                                 stopbits = self.aw.ser.stopbits,
                                 parity = self.aw.ser.parity,
-                                timeout = self.aw.ser.timeout)
-                    self.aw.kaleido.start(self.mode, self.aw.kaleidoHost, self.aw.kaleidoPort, # ty:ignore[possibly-missing-attribute]
+                                timeout = self.aw.ser.timeout,
+                                clear_HUPCL = False)
+                    self.aw.kaleido.start(self.mode, self.aw.kaleidoHost, self.aw.kaleidoPort,
                         serial=kaleido_serial,
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Kaleido'),True,None),
                         disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Kaleido'),True,None))
                 elif self.device == 142:
                     try:
-                        from artisanlib.ikawa import IKAWA_BLE # ty: ignore[possibly-missing-import]
+                        from artisanlib.ikawa import IKAWA_BLE
                         self.aw.ikawa = IKAWA_BLE(
                             connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('IKAWA'),True,None),
                             disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('IKAWA'),True,None))
-                        self.aw.ikawa.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                        self.aw.ikawa.start_sampling() # ty:ignore[possibly-missing-attribute]
+                        self.aw.ikawa.setLogging(self.device_logging)
+                        self.aw.ikawa.start_sampling()
                         self.aw.sendmessageSignal.emit(QApplication.translate('Message', 'scanning for device'),True,None)
                     except Exception as ex:  # pylint: disable=broad-except
-                        _log.error(ex)
+                        _log.exception(ex)
+                        _, _, exc_tb = sys.exc_info()
+                        self.adderror((QApplication.translate('Error Message', 'Exception:') + ' Bluetooth BLE support not available {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+                elif self.device == 209:
+                    try:
+                        from artisanlib.sr900 import SR900_BLE
+                        self.aw.sr900 = SR900_BLE(
+                            connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('SR900'),True,None),
+                            disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('SR900'),True,None))
+                        self.aw.sr900.setLogging(self.device_logging)
+                        self.aw.sr900.start_sampling()
+                        self.aw.sendmessageSignal.emit(QApplication.translate('Message', 'scanning for device'),True,None)
+                    except Exception as ex:  # pylint: disable=broad-except
+                        _log.exception(ex)
                         _, _, exc_tb = sys.exc_info()
                         self.adderror((QApplication.translate('Error Message', 'Exception:') + ' Bluetooth BLE support not available {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
                 elif self.device == 164:
@@ -13425,9 +13228,32 @@ class tgraphcanvas(QObject):
                     self.aw.mugma = Mugma(self.aw.mugmaHost, self.aw.mugmaPort, self.device_logging,
                         connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Mugma'),True,None),
                         disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Mugma'),True,None))
-                    self.aw.mugma.setLogging(self.device_logging) # ty:ignore[possibly-missing-attribute]
-                    self.aw.mugma.start() # ty:ignore[possibly-missing-attribute]
+                    self.aw.mugma.setLogging(self.device_logging)
+                    self.aw.mugma.start()
 
+                elif self.device == 196:
+                    # connect Orbiter
+                    from artisanlib.orbiter import Orbiter
+                    orbiter_serial = SerialSettings(
+                                port = self.aw.ser.comport,
+                                baudrate = self.aw.ser.baudrate,
+                                bytesize = self.aw.ser.bytesize,
+                                stopbits = self.aw.ser.stopbits,
+                                parity = self.aw.ser.parity,
+                                timeout = self.aw.ser.timeout,
+                                clear_HUPCL = True)
+                    self.aw.orbiter = Orbiter(orbiter_serial,
+                        connected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('Orbiter'),True,None),
+                        disconnected_handler=lambda : self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('Orbiter'),True,None))
+                    self.aw.orbiter.setLogging(self.device_logging)
+                    self.aw.orbiter.start()
+
+                elif self.device == 201 or 201 in self.extradevices:
+                    # connect MQTT
+                    try:
+                        self.aw.mqtt.start(self.aw.qmc.device_logging)
+                    except Exception as e:  # pylint: disable=broad-except
+                        _log.error(e)
 
             self.aw.initializedMonitoringExtraDeviceStructures()
 
@@ -13457,14 +13283,16 @@ class tgraphcanvas(QObject):
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
-            if self.aw.simulator:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles_simulator['ON'])
-            else:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles['ON'])
+            self.aw.buttonONOFF.setStyleSheet(push_button_style(bool(self.aw.simulator), 'ON',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
 
             self.aw.buttonONOFF.setText(QApplication.translate('Button', 'OFF')) # text means click to turn OFF (it is ON)
             self.aw.buttonONOFF.setToolTip(QApplication.translate('Tooltip', 'Stop monitoring'))
-            self.aw.buttonSTARTSTOP.setEnabled(True) # ensure that the START button is enabled
+#            self.aw.buttonSTARTSTOP.setEnabled(True) # ensure that the START button is enabled
+            self.aw.buttonSTARTSTOP.setVisible(True)
             self.aw.disableEditMenus()
             self.aw.updateControlsVisibility()
             self.aw.update_extraeventbuttons_visibility()
@@ -13476,23 +13304,18 @@ class tgraphcanvas(QObject):
             self.block_update = False # unblock the updating of the bitblit canvas
             self.aw.updateReadingsLCDsVisibility() # this one triggers the resize and the recreation of the bitblit canvas
 
-            if self.device == 138:
-                # if Kaleido Serial or Network is selected we run the ON action before starting the sample thread
-                try:
-                    self.aw.eventactionx(self.extrabuttonactions[0],self.extrabuttonactionstrings[0])
-                except Exception as e: # pylint: disable=broad-except
-                    _log.error(e)
-                QApplication.processEvents()
-            self.threadserver.createSampleThread()
-            if self.device != 138:
+            self.aw.dashboard.update_dashboard()
+
+            if self.device in {138, 196}:
+                # if Kaleido Serial or Network, or Orbiter, is selected we run the ON action before starting the sample thread
+                QTimer.singleShot(1,self.runOnEventAction)
+            QTimer.singleShot(200,self.threadserver.createSampleThread)
+            if self.device not in {138, 196}:
                 # if not Kaleido Serial or Network we run the ON action after starting the sample thread which might start the connection in the first place
-                try:
-                    self.aw.eventactionx(self.extrabuttonactions[0],self.extrabuttonactionstrings[0])
-                except Exception as e: # pylint: disable=broad-except
-                    _log.error(e)
+                QTimer.singleShot(300,self.runOnEventAction)
 
             if not bool(self.aw.simulator):
-                QTimer.singleShot(300,self.StartAsyncSamplingAction)
+                QTimer.singleShot(400,self.StartAsyncSamplingAction)
             _log.info('MODE: ON MONITOR (sampling @%ss)', float2float(self.delay/1000))
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
@@ -13501,13 +13324,45 @@ class tgraphcanvas(QObject):
         finally:
             self.block_update = False # unblock the updating of the bitblit canvas
 
+    @pyqtSlot()
+    def runOnEventAction(self) -> None:
+        try:
+            self.aw.eventactionx(self.extrabuttonactions[0],self.extrabuttonactionstrings[0])
+        except Exception as e: # pylint: disable=broad-except
+            _log.exception(e)
+
     # OffMonitorCloseDown is called after the sampling loop stopped
     @pyqtSlot()
-    def OffMonitorCloseDown(self) -> None:
-        _log.debug('MODE: OffMonitorCloseDown')
+    def OffMonitorCloseDownIgnoreAlwaysONwasRecording(self) -> None:
+        self.OffMonitorCloseDown(False, True)
+    @pyqtSlot()
+    def OffMonitorCloseDownRespectAlwaysONwasRecording(self) -> None:
+        self.OffMonitorCloseDown(True, True)
+    @pyqtSlot()
+    def OffMonitorCloseDownIgnoreAlwaysON(self) -> None:
+        self.OffMonitorCloseDown(False, False)
+    @pyqtSlot()
+    def OffMonitorCloseDownRespectAlwaysON(self) -> None:
+        self.OffMonitorCloseDown(True, False)
+
+
+    def OffMonitorCloseDown(self, respectAlwaysON:bool, wasRecording:bool) -> None:
+        _log.debug('MODE: OffMonitorCloseDown(%s,%s)',respectAlwaysON,wasRecording)
         try:
 
-            self.threadserver.terminatingSignal.disconnect(self.OffMonitorCloseDown)
+            if wasRecording:
+                if respectAlwaysON:
+                    self.threadserver.terminatingSignal.disconnect(self.OffMonitorCloseDownRespectAlwaysONwasRecording)
+                else:
+                    self.threadserver.terminatingSignal.disconnect(self.OffMonitorCloseDownIgnoreAlwaysONwasRecording)
+            elif respectAlwaysON:
+                self.threadserver.terminatingSignal.disconnect(self.OffMonitorCloseDownRespectAlwaysON)
+            else:
+                self.threadserver.terminatingSignal.disconnect(self.OffMonitorCloseDownIgnoreAlwaysON)
+
+            if self.aw.plus_automatic_profile_upload and self.aw.qmc.roastUUID and len(self.timex) > 20 and self.aw.plus_subscription == 'MAX':
+                # automatic profile upload enabled, permitted and some data recorded
+                QTimer.singleShot(100, self.uploadProfile) # must happen before QTimer(300, onMonitorSignal) below is fired!
 
             # reset WebLCDs
             resLCD = '-.-' if self.LCDdecimalplaces else '--'
@@ -13541,6 +13396,7 @@ class tgraphcanvas(QObject):
                     self.aw.santokerR.stop()
                     self.aw.santokerR = None
 
+                # disconnect Lebrew RoastSeeNEXT
                 if self.aw.lebrew_roastseeNEXT is not None:
                     self.aw.lebrew_roastseeNEXT.stop()
                     self.aw.lebrew_roastseeNEXT = None
@@ -13562,13 +13418,27 @@ class tgraphcanvas(QObject):
                         if self.aw.ikawa.ambient_pressure != -1:
                             self.ambient_pressure = self.aw.ikawa.ambient_pressure
                     except Exception as e: # pylint: disable=broad-except
-                        _log.error(e)
+                        _log.exception(e)
                     self.aw.ikawa = None
 
                 # disconnect Mugma
                 if not bool(self.aw.simulator) and self.device == 164 and self.aw.mugma is not None:
                     self.aw.mugma.stop()
                     self.aw.mugma = None
+
+                # disconnect Orbiter
+                if not bool(self.aw.simulator) and self.device == 196 and self.aw.orbiter is not None:
+                    self.aw.orbiter.disconnect(wasRecording, self.timeindex[6] != 0)
+                    self.aw.orbiter = None
+
+                # disconnect SR900
+                if not bool(self.aw.simulator) and self.device == 209 and self.aw.sr900 is not None:
+                    self.aw.sr900.stop_sampling(wasRecording, self.timeindex[6] != 0)
+                    self.aw.sr900 = None
+
+                # disconnect MQTT
+                if not bool(self.aw.simulator) and self.device == 201:
+                    self.aw.mqtt.stop()
 
                 # at OFF we stop the follow-background on FujiPIDs and set the SV to 0
                 if self.device == 0 and self.aw.fujipid.followBackground and self.aw.fujipid.sv and self.aw.fujipid.sv > 0:
@@ -13585,7 +13455,11 @@ class tgraphcanvas(QObject):
                 self.palette['canvas'] = self.palette['canvas_alt']
                 self.aw.updateCanvasColors(checkColors=False)
             #enable RESET button:
-            self.aw.buttonRESET.setStyleSheet(self.aw.pushbuttonstyles['RESET'])
+            self.aw.buttonRESET.setStyleSheet(push_button_style(bool(self.aw.simulator), 'RESET',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
             self.aw.buttonRESET.setEnabled(True)
             self.aw.buttonRESET.setVisible(True)
 
@@ -13599,10 +13473,11 @@ class tgraphcanvas(QObject):
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
 
-            if self.aw.simulator:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles_simulator['OFF'])
-            else:
-                self.aw.buttonONOFF.setStyleSheet(self.aw.pushbuttonstyles['OFF'])
+            self.aw.buttonONOFF.setStyleSheet(push_button_style(bool(self.aw.simulator), 'OFF',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
             self.aw.buttonONOFF.setToolTip(QApplication.translate('Tooltip', 'Start monitoring'))
             self.aw.sendmessage(QApplication.translate('Message','Scope stopped'))
             self.aw.buttonONOFF.setText(QApplication.translate('Button', 'ON')) # text means click to turn OFF (it is ON)
@@ -13627,14 +13502,14 @@ class tgraphcanvas(QObject):
             # this happens after real recordings or simlator runs and also if signals onclick/onpick/ondraw are disconnected
             # solutions are to run an updateBackground() or another redraw() about in 100s using a QTimer
             # also a call  to self.fig.canvas.flush_events() or QApplication.processEvents() here resolves it. A libtime.sleep(1) does not solve the issue
-            QTimer.singleShot(100,self.updateBackground) # solves the issue and is faster than the other 2 options
-#            self.fig.canvas.flush_events() # solves the issue (takes ~1sec)
+#            QTimer.singleShot(100,self.updateBackground) # solves the issue and is faster than the other 2 options; but does not show the line fills
+            self.fig.canvas.flush_events() # solves the issue (takes ~1sec); shows the line fills
 #            QApplication.processEvents()  # solves the issue (but is more general as the MPL flush_events (takes ~1sec)
 
             # we autosave after full redraw after OFF to have the optional generated PDF containing all information
-            if len(self.timex) > 2 and self.autosaveflag != 0 and self.autosavepath:
+            if len(self.timex) > 2 and self.autosaveflag != 0:
                 try:
-                    self.aw.automaticsave()
+                    self.aw.automaticsave(False)
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
@@ -13657,36 +13532,46 @@ class tgraphcanvas(QObject):
 
             self.aw.buttonONOFF.setEnabled(True)
             self.aw.buttonONOFF.setGraphicsEffect(self.aw.makeShadow())
-            self.aw.buttonSTARTSTOP.setEnabled(True)
+#            self.aw.buttonSTARTSTOP.setEnabled(True)
+            self.aw.buttonSTARTSTOP.setVisible(True)
             self.aw.buttonSTARTSTOP.setGraphicsEffect(self.aw.makeShadow())
             self.aw.buttonCONTROL.setEnabled(True)
             self.aw.buttonCONTROL.setGraphicsEffect(self.aw.makeShadow())
 
-            if self.flagKeepON and len(self.timex) > 10:
+            self.aw.dashboard.update_dashboard()
+
+            if respectAlwaysON and self.flagKeepON and len(self.timex) > 10:
                 QTimer.singleShot(300, self.onMonitorSignal.emit)
 
             self.aw.updatePlusStatusSignal.emit() # update plus icon (roast might not have been uploaded yet)
+            self.monitorClosedDown.emit()
+
 
         except Exception as ex: # pylint: disable=broad-except
             _log.exception(ex)
             _, _, exc_tb = sys.exc_info()
             self.adderror((QApplication.translate('Error Message', 'Exception:') + ' OffMonitorCloseDown() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+        _log.debug('MODE: OffMonitorCloseDown DONE')
 
-    def OffMonitor(self) -> None:
+    def OffMonitor(self, respectAlwaysON:bool = True) -> None:
         _log.info('MODE: OFF MONITOR')
         if self.flagon:
+            was_recording:bool = self.flagstart
             try:
-                # first activate "Stopping Mode" to ensure that sample() is not resetting the timer now (independent of the flagstart state)
+                # reset
+                self.plus_beans_reminder_on_start = True # ensure that for the next recording the corresponding warning is shown if beans are not specified for plus
+
+                # activate "Stopping Mode" to ensure that sample() is not resetting the timer now (independent of the flagstart state)
 
                 self.aw.buttonONOFF.setEnabled(False)
                 ge:QGraphicsEffect|None = self.aw.buttonONOFF.graphicsEffect()
                 if ge is not None:
                     ge.setEnabled(False)
-                self.aw.buttonSTARTSTOP.setEnabled(False)
-                ge = self.aw.buttonSTARTSTOP.graphicsEffect()
-                if ge is not None:
-                    ge.setEnabled(False)
-                self.aw.buttonSTARTSTOP.setEnabled(False)
+#                self.aw.buttonSTARTSTOP.setEnabled(False)
+#                ge = self.aw.buttonSTARTSTOP.graphicsEffect()
+#                if ge is not None:
+#                    ge.setEnabled(False)
+                self.aw.buttonSTARTSTOP.setVisible(False)
 
                 self.aw.buttonCONTROL.setEnabled(False)
                 ge = self.aw.buttonCONTROL.graphicsEffect()
@@ -13699,13 +13584,22 @@ class tgraphcanvas(QObject):
 
                 try:
                     # trigger event action before disconnecting from devices
-                    if self.extrabuttonactions[1] != 18: # Artisan Commands are executed after the OFFMonitor action is fully executed as they might trigger another buttons
+                    if self.extrabuttonactions[1] not in {0, 18}: # Artisan Commands are executed after the OFFMonitor action is fully executed as they might trigger other buttons
+                        # for all actions (buttonaction!=0) which are not Artisan Command (buttonaction!=18)
                         self.aw.eventactionx(self.extrabuttonactions[1],self.extrabuttonactionstrings[1])
+                        libtime.sleep(.3) # we wait a moment to increase the change that a potential write command can be succeed before connections are closed
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
 
-
-                self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDown)
+                if was_recording:
+                    if respectAlwaysON:
+                        self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDownRespectAlwaysONwasRecording)
+                    else:
+                        self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDownIgnoreAlwaysONwasRecording)
+                elif respectAlwaysON:
+                    self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDownRespectAlwaysON)
+                else:
+                    self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDownIgnoreAlwaysON)
                 self.flagon = False
 
                 self.getMeterReads()
@@ -13714,6 +13608,7 @@ class tgraphcanvas(QObject):
                 _log.exception(ex)
                 _, _, exc_tb = sys.exc_info()
                 self.adderror((QApplication.translate('Error Message', 'Exception:') + ' OffMonitor() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
+        _log.info('MODE: OFF MONITOR DONE')
 
     # input: extratemp, outputs: modified extratemp, rollover_index, error_flag
     def conditionMeterData(self,extratemp:list[float]) -> tuple[list[float], int, bool]:
@@ -13744,10 +13639,10 @@ class tgraphcanvas(QObject):
                 return extratemp, -1, True
 
             # Interpolate any -1 values from extratemp, set interpolate_max based on pct_invalid_samples
-            arr = numpy.array(fill_gaps(arr, int(math.ceil(len(arr)*(pct_invalid_samples)))))
+            arr = numpy.array(fill_gaps(arr, math.ceil(len(arr)*(pct_invalid_samples))))
 
             # Replace rightmost -1's, if any, with last valid value from the left
-            last_valid = -1
+            last_valid = -1.
             for i in range(1, len(arr), 1):
                 if arr[i] != -1:
                     last_valid = arr[i]
@@ -13825,7 +13720,6 @@ class tgraphcanvas(QObject):
                         # if no timeindex then leave at initialized -1 value
                         if self.timeindex[event] > 0:
                             event_meterread[event] = self.timeindex[event]
-
                     self.meterreads[i] = [
                         float2float(
                             self.convertHeat(
@@ -13839,7 +13733,7 @@ class tgraphcanvas(QObject):
                         float2float(
                             self.convertHeat(
                                 self.calc_meter_read(meterarray, self.timeindex[j], rolloveridx),
-                                self.powerunits[self.meterunits[i]],
+                                self.meterunitnames[self.meterunits[i]],
                                 'BTU'
                             ),
                             5
@@ -14048,6 +13942,7 @@ class tgraphcanvas(QObject):
                         ser.YOCTOthread = None
                     ser.YOCTOvalues = [[],[]]
                     ser.YOCTOlastvalues = [-1.0]*2
+                    from yoctopuce.yocto_api import YAPI # type: ignore[import-untyped]
                     YAPI.FreeAPI() # type:ignore[reportUnboundVariable,unused-ignore]
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
@@ -14057,6 +13952,7 @@ class tgraphcanvas(QObject):
 
     # close Phidget and and Yocto outputs
     def closePhidgetOUTPUTs(self) -> None:
+        _log.debug('closePhidgetOUTPUTs')
         # close Phidget Digital Outputs
         self.aw.ser.phidgetOUTclose()
         # close Phidget Digital Outputs on Hub
@@ -14083,6 +13979,7 @@ class tgraphcanvas(QObject):
         self.aw.ser.yoctoPWMclose()
 
     def closePhidgetAMBIENTs(self) -> None:
+        _log.debug('closePhidgetAMBIENTs')
         # note that we do not unregister this detach in the self.phidgetManager as we only support one of those devices
         try:
             if self.aw.ser.TMP1000temp is not None and self.aw.ser.TMP1000temp.getAttached():
@@ -14189,7 +14086,7 @@ class tgraphcanvas(QObject):
                 _log.exception(e)
 
             # reset LCD timer color that might have been reset by the RS PID in monitoring mode:
-            self.aw.setTimerColor('timer')
+            self.aw.setTimerColorSignal.emit('timer')
             if self.delta_ax is not None:
                 y_label = self.delta_ax.set_ylabel('')
                 y_label.set_in_layout(False) # remove y-axis labels from tight_layout calculation
@@ -14198,11 +14095,14 @@ class tgraphcanvas(QObject):
 
             self.flagstart = True
 
-            self.timealign(redraw=True)
+
 
             # start Monitor if not yet running
             if not self.flagon:
+                self.timealign(redraw=False)
                 self.OnMonitor()
+            else:
+                self.timealign(redraw=True) # need to redraw here which is otherwise done in OnOnitor to align behavior of OFF->START with OFF->ON->START
             try:
                 self.aw.eventactionx(self.xextrabuttonactions[1],self.xextrabuttonactionstrings[1])
             except Exception as e: # pylint: disable=broad-except
@@ -14221,11 +14121,11 @@ class tgraphcanvas(QObject):
             self.updateDeltaSamples()
             self.aw.disableSaveActions()
             self.aw.sendmessage(QApplication.translate('Message','Scope recording...'))
-            self.aw.buttonSTARTSTOP.setEnabled(False)
-            ge:QGraphicsEffect|None = self.aw.buttonSTARTSTOP.graphicsEffect()
-            if ge is not None:
-                ge.setEnabled(False)
-#            self.aw.buttonSTARTSTOP.setGraphicsEffect(None) # not type correct as setGraphicsEffect expects a QGraphicsEffect
+#            self.aw.buttonSTARTSTOP.setEnabled(False)
+#            ge:QGraphicsEffect|None = self.aw.buttonSTARTSTOP.graphicsEffect()
+#            if ge is not None:
+#                ge.setEnabled(False)
+            self.aw.buttonSTARTSTOP.setVisible(False)
             self.aw.buttonONOFF.setText(QApplication.translate('Button', 'OFF')) # text means click to turn OFF (it is ON)
             self.aw.buttonONOFF.setToolTip(QApplication.translate('Tooltip', 'Stop recording'))
             self.aw.buttonONOFF.setEnabled(True) # ensure that the OFF button is enabled
@@ -14257,6 +14157,7 @@ class tgraphcanvas(QObject):
 
             self.phasesLCDmode = self.phasesLCDmode_l[0]
 
+            self.aw.dashboard.hide_dashboard()
             self.aw.update_minieventline_visibility()
 
             # lock todays schedule
@@ -14269,7 +14170,7 @@ class tgraphcanvas(QObject):
             # set CHARGEtimer
             if self.chargeTimerFlag:
                 if self.chargeTimerPeriod > 0:
-                    self.aw.setTimerColor('slowcoolingtimer')
+                    self.aw.setTimerColorSignal.emit('slowcoolingtimer')
                 QTimer.singleShot(self.chargeTimerPeriod*1000, self.fireChargeTimer)
 
             _log.info('MODE: START RECORDING')
@@ -14294,15 +14195,20 @@ class tgraphcanvas(QObject):
             self.aw.enableSaveActions()
             self.aw.resetCurveVisibilities()
             self.flagstart = False
-            if self.aw.simulator:
-                self.aw.buttonSTARTSTOP.setStyleSheet(self.aw.pushbuttonstyles_simulator['STOP'])
-            else:
-                self.aw.buttonSTARTSTOP.setStyleSheet(self.aw.pushbuttonstyles['STOP'])
+            self.aw.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.aw.simulator), 'STOP',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
             if enableButton:
                 self.aw.buttonSTARTSTOP.setEnabled(True)
                 self.aw.buttonSTARTSTOP.setGraphicsEffect(self.aw.makeShadow())
             #enable RESET button:
-            self.aw.buttonRESET.setStyleSheet(self.aw.pushbuttonstyles['RESET'])
+            self.aw.buttonRESET.setStyleSheet(push_button_style(bool(self.aw.simulator), 'RESET',
+                min_height=self.aw.main_button_min_height,
+                min_width=self.aw.main_button_min_width,
+                font_size=self.aw.button_font_size,
+                border_radius=self.aw.button_border_radius))
             self.aw.buttonRESET.setEnabled(True)
             self.updateLCDtime()
             #prevents accidentally deleting a modified profile:
@@ -14312,15 +14218,15 @@ class tgraphcanvas(QObject):
                 try:
                     self.aw.ntb.update() # reset the MPL navigation history
                 except Exception as e: # pylint: disable=broad-except
-                    _log.error(e)
+                    _log.exception(e)
             try:
                 if self.aw.clusterEventsFlag:
                     self.aw.clusterEvents()
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
-            if autosave and self.autosaveflag != 0 and self.autosavepath and self.timeindex[0] != -1 and self.timeindex[6] != 0: # only autosave if CHARGE and DROP are set
+            if autosave and self.autosaveflag != 0 and self.timeindex[0] != -1 and self.timeindex[6] != 0: # only autosave if CHARGE and DROP are set
                 try:
-                    self.aw.automaticsave()
+                    self.aw.automaticsave(False)
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
             self.aw.sendmessage(QApplication.translate('Message','Scope recording stopped'))
@@ -14355,6 +14261,22 @@ class tgraphcanvas(QObject):
         if not self.flagstart:
             if not self.checkSaved():
                 return
+
+            # ensure that beans are specified if plus is connected
+            if (self.aw.plus_account is not None and              # plus connected
+                    not self.roastpropertiesAutoOpenFlag and      # no "Open on CHARGE"
+                    not self.roastpropertiesAutoOpenDropFlag and  # no "Open on DROP"
+                    self.plus_beans_reminder_on_start and         # warning was not yet shown for this recording
+                    (self.plus_coffee is None and self.plus_blend_spec is None and self.beans == '') and # beans are not set
+                    (self.aw.schedule_window is None or self.aw.schedule_window.selected_remaining_item is None) # scheduler is off or no schedule item selected
+                    ):
+                self.aw.dashboard.show_dashboard()
+                self.aw.qmc.plus_beans_reminder_on_start = False # prevent this warning to be shown again for this recording
+                artisan_confirmation_dialog(self.aw, self.aw,
+                    QApplication.translate('Message', 'artisan platform needs to know the beans you are roasting'), '',
+                    True)
+                return
+
             self.aw.soundpopSignal.emit()
             if self.flagon and len(self.timex) == 1:
                 # we are already in monitoring mode, we just clear this first measurement and go
@@ -14408,6 +14330,7 @@ class tgraphcanvas(QObject):
                     #prevents accidentally deleting a modified profile.
                     self.fileDirtySignal.emit()
                     if self.aw.buttonCHARGE.isFlat() and self.timeindex[0] > -1:
+                        _log.debug('EVENT: undo CHARGE')
                         self.autoChargeIdx = -1 # disable autoCharge to allow manual re-CHARGE
                         # undo wrongly set CHARGE
                         ## deactivate autoCHARGE
@@ -14428,8 +14351,9 @@ class tgraphcanvas(QObject):
                             self.l_annotations = self.l_annotations[:-2]
                             if 0 in self.l_annotations_dict:
                                 del self.l_annotations_dict[0]
-                            self.xaxistosm(redraw=False, set_xlim=not zoomed_in)
+                        self.xaxistosm(redraw=False, set_xlim=not zoomed_in) # need to fix uneven x-axis labels like -0:13
                     elif not self.aw.buttonCHARGE.isFlat():
+                        _log.debug('EVENT: CHARGE')
                         if self.device == 18 and self.aw.simulator is None: #manual mode
                             tx,et,bt = self.aw.ser.NONE()
                             if bt != 1 and et != -1:  #cancel
@@ -14457,7 +14381,7 @@ class tgraphcanvas(QObject):
                             if self.aw.pidcontrol.pidOnCHARGE and not self.aw.pidcontrol.pidActive: # Arduino/TC4, Hottop, MODBUS
                                 self.aw.pidcontrol.pidOn()
                         if self.chargeTimerPeriod > 0:
-                            self.aw.setTimerColor('timer')
+                            self.aw.setTimerColorSignal.emit('timer')
                         try:
                             # adjust startofx to the new timeindex[0] as it depends on timeindex[0]
                             if self.locktimex:
@@ -14600,6 +14524,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonDRY.isFlat() and self.timeindex[1] > 0:
+                        _log.debug('EVENT: undo DRY')
                         # undo wrongly set DRY
                         # deactivate autoDRY
                         self.autoDRYenabled = False
@@ -14620,6 +14545,7 @@ class tgraphcanvas(QObject):
                             if 1 in self.l_annotations_dict:
                                 del self.l_annotations_dict[1]
                     elif not self.aw.buttonDRY.isFlat():
+                        _log.debug('EVENT: DRY')
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[1] = max(0,len(self.timex)-1)
                         else:
@@ -14630,7 +14556,7 @@ class tgraphcanvas(QObject):
                             else:
                                 return
                         if self.phasesbuttonflag and is_proper_temp(self.temp2[self.timeindex[1]]):
-                            self.phases[1] = int(round(self.temp2[self.timeindex[1]]))
+                            self.phases[1] = round(self.temp2[self.timeindex[1]])
                         if self.BTcurve or self.ETcurve:
                             temp_CHARGE = ((self.temp2[self.timeindex[0]] if self.BTcurve else self.temp1[self.timeindex[0]]) if self.timeindex[0] != -1 else -1)
                             temp = (self.temp2[self.timeindex[1]] if self.BTcurve else self.temp1[self.timeindex[1]])
@@ -14715,6 +14641,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonFCs.isFlat() and self.timeindex[2] > 0:
+                        _log.debug('EVENT: undo FCs')
                         # undo wrongly set FCs
                         # deactivate autoFCs
                         self.autoFCsenabled = False
@@ -14735,6 +14662,7 @@ class tgraphcanvas(QObject):
                             if 2 in self.l_annotations_dict:
                                 del self.l_annotations_dict[2]
                     elif not self.aw.buttonFCs.isFlat():
+                        _log.debug('EVENT: FCs')
                         # record 1Cs only if Charge mark has been done
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[2] = max(0,len(self.timex)-1)
@@ -14746,7 +14674,7 @@ class tgraphcanvas(QObject):
                             else:
                                 return
                         if self.phasesbuttonflag and is_proper_temp(self.temp2[self.timeindex[2]]):
-                            self.phases[2] = int(round(self.temp2[self.timeindex[2]]))
+                            self.phases[2] = round(self.temp2[self.timeindex[2]])
                         if self.BTcurve or self.ETcurve:
                             temp_DRY = ((self.temp2[self.timeindex[1]] if self.BTcurve else self.temp1[self.timeindex[1]]) if self.timeindex[1] else -1)
                             temp = (self.temp2[self.timeindex[2]] if self.BTcurve else self.temp1[self.timeindex[2]])
@@ -14828,6 +14756,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonFCe.isFlat() and self.timeindex[3] > 0:
+                        _log.debug('EVENT: undo FCe')
                         # undo wrongly set FCe
                         self.timeindex[3] = 0
                         removed = True
@@ -14846,6 +14775,7 @@ class tgraphcanvas(QObject):
                             if 3 in self.l_annotations_dict:
                                 del self.l_annotations_dict[3]
                     elif not self.aw.buttonFCe.isFlat():
+                        _log.debug('EVENT: FCe')
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[3] = max(0,len(self.timex)-1)
                         else:
@@ -14939,6 +14869,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonSCs.isFlat() and self.timeindex[4] > 0:
+                        _log.debug('EVENT: undo SCs')
                         # undo wrongly set SCs
                         self.timeindex[4] = 0
                         removed = True
@@ -14957,6 +14888,7 @@ class tgraphcanvas(QObject):
                             if 4 in self.l_annotations_dict:
                                 del self.l_annotations_dict[4]
                     elif not self.aw.buttonSCs.isFlat():
+                        _log.debug('EVENT: SCs')
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[4] = max(0,len(self.timex)-1)
                         else:
@@ -15055,6 +14987,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonSCe.isFlat() and self.timeindex[5] > 0:
+                        _log.debug('EVENT: undo SCe')
                         # undo wrongly set SCe
                         self.timeindex[5] = 0
                         removed = True
@@ -15073,6 +15006,7 @@ class tgraphcanvas(QObject):
                             if 5 in self.l_annotations_dict:
                                 del self.l_annotations_dict[5]
                     elif not self.aw.buttonSCe.isFlat():
+                        _log.debug('EVENT: SCe')
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[5] = max(0,len(self.timex)-1)
                         else:
@@ -15150,6 +15084,48 @@ class tgraphcanvas(QObject):
                     self.aw.sendmessage(message)
                 self.aw.onMarkMoveToNext(self.aw.buttonSCe)
 
+
+    # to run within the main UI thread (best called via a QTimer or from a signal)
+    @pyqtSlot()
+    def uploadProfile(self) -> None:
+        def on_upload_succeeded() -> None:
+            self.aw.sendmessageSignal.emit(QApplication.translate('Message','Uploaded to {} platform').format('artisan'), True, None)
+        def on_upload_failure() -> None:
+            self.aw.sendmessageSignal.emit(QApplication.translate('Message','Upload to {} platform failed').format('artisan'), True, None)
+
+        if (self.aw.plus_subscription == 'MAX' and
+                self.aw.qmc.roastUUID and
+                (libtime.time() - self.last_profile_upload_times) > self.profile_upload_limit and
+                len(self.timex) > 20):
+
+            self.last_profile_upload_times = libtime.time()
+            profile:ProfileData = self.aw.getProfile()
+
+            # we (manually) turn syncing for the current roast on if not yet under sync and user agrees
+            if is_connected() and not is_synced() and not self.flagon and self.checkSaved(allow_discard=False):
+                addRoast(unsynced=True)
+
+            from plus.uploader import send_profile
+            send_profile(
+                profile,
+                # filter conf
+                interpolate_drops = self.interpolateDropsflag,
+                curvefilter = self.curvefilter,
+                medfilt_factor = self.median_filter_factor,
+                limit_ror = self.RoRlimitFlag,
+                ror_limit_min = self.RoRlimitm,
+                ror_limit_max = self.RoRlimit,
+                delta_span_ET = self.deltaETspan,
+                delta_span_BT = self.deltaBTspan,
+                medfilt_factor_RoR = self.median_filter_factor_RoR,
+                delta_ET_filter = self.deltaETfilter,
+                delta_BT_filter = self.deltaBTfilter,
+                # handlers
+                on_success=on_upload_succeeded,
+                on_failure=on_upload_failure)
+
+
+
     #record end of roast (drop of beans). Called from push button 'Drop'
     # if noaction is True, the button event action is not triggered
     @pyqtSlot(bool)
@@ -15170,6 +15146,8 @@ class tgraphcanvas(QObject):
                     # we check if this is the first DROP mark on this roast
                     firstDROP = self.timeindex[6] == 0 # on UNDO DROP we do not send the record to plus
                     if self.aw.buttonDROP.isFlat() and self.timeindex[6] > 0:
+                        _log.debug('EVENT: undo DROP')
+                        self.aw.setTimerColorSignal.emit('timer')  # reset cooling timer color back to the default
                         self.autoDropIdx = -1 # disable autoDROP to allow manual re-DROP
                         # undo wrongly set FCs
                         # deactivate autoDROP
@@ -15193,6 +15171,8 @@ class tgraphcanvas(QObject):
                             if 6 in self.l_annotations_dict:
                                 del self.l_annotations_dict[6]
                     elif not self.aw.buttonDROP.isFlat():
+                        _log.debug('EVENT: DROP')
+                        self.aw.setTimerColorSignal.emit('rstimer') # cooling timer color
                         self.incBatchCounter()
                         # generate UUID
                         if self.roastUUID is None: # there might be already one assigned by undo and redo the markDROP!
@@ -15367,6 +15347,7 @@ class tgraphcanvas(QObject):
                     else:
                         start = 0
                     if self.aw.buttonCOOL.isFlat() and self.timeindex[7] > 0:
+                        _log.debug('EVENT: undo COOL')
                         # undo wrongly set COOL
                         self.timeindex[7] = 0
                         removed = True
@@ -15386,6 +15367,7 @@ class tgraphcanvas(QObject):
                                 del self.l_annotations_dict[7]
 
                     elif not self.aw.buttonCOOL.isFlat():
+                        _log.debug('EVENT: COOL')
                         if self.device != 18 or self.aw.simulator is not None:
                             self.timeindex[7] = max(0,len(self.timex)-1)
                         else:
@@ -15499,9 +15481,11 @@ class tgraphcanvas(QObject):
                         if bc > -1 and bc == self.batchcounter+1 and self.batchprefix == bprefix:
                             settings.setValue('batchcounter',bc - 1)
                             settings.setValue('batchsequence',self.batchsequence)
+                            settings.sync()
                     settings.endGroup()
                 except Exception: # pylint: disable=broad-except
-                    self.aw.settingspath = ''
+                    pass
+                    #self.aw.settingspath = ''
 
     def incBatchCounter(self) -> None:
         if not bool(self.aw.simulator):
@@ -15544,9 +15528,11 @@ class tgraphcanvas(QObject):
                             settings.setValue('batchcounter',self.batchcounter)
                             settings.setValue('batchsequence',self.batchsequence)
                             settings.setValue('lastroastepoch',self.lastroastepoch)
+                            settings.sync()
                     settings.endGroup()
                 except Exception: # pylint: disable=broad-except
-                    self.aw.settingspath = ''
+                    pass
+                    #self.aw.settingspath = ''
         else: # batch counter system inactive
             # set the batchcounter of the current profiles
             self.roastbatchnr = 0
@@ -15588,10 +15574,12 @@ class tgraphcanvas(QObject):
                         eventdescription=self.aw.extraeventsdescriptions[extraevent],takeLock=takeLock,
                         doupdategraphics=doupdategraphics,doupdatebackground=doupdatebackground)
                 else: # on "relative" event values, we take the last value set per event via the recordextraevent call before
-                    last_value:int|None = self.aw.extraeventsactionslastvalue[self.aw.extraeventstypes[extraevent]-5]
+                    offset = (10 if self.aw.extraeventstypes[extraevent] > 9 else 5)
+                    event_type_idx = self.aw.extraeventstypes[extraevent]-offset
+                    last_value:int|None = self.aw.extraeventsactionslastvalue[event_type_idx]
                     self.EventRecordAction(
                         extraevent=extraevent,
-                        eventtype=self.aw.extraeventstypes[extraevent]-5,
+                        eventtype=event_type_idx, # either regular relative or percent relative type
                         eventvalue=((self.eventsExternal2InternalValue(last_value) if last_value else None) if value is None else self.eventsExternal2InternalValue(value)),
                         eventdescription=self.aw.extraeventsdescriptions[extraevent],takeLock=takeLock,
                         doupdategraphics=doupdategraphics,doupdatebackground=doupdatebackground)
@@ -15650,11 +15638,11 @@ class tgraphcanvas(QObject):
                         tx = self.timex[self.specialevents[-1]]
                         sevalue = self.specialeventsvalue[-1]
                         if self.clampEvents: # in clamp mode we render also event values higher than 100:
-                            val = int(round((sevalue-1)*10))
+                            val = round((sevalue-1)*10)
                         else:
                             event_pos_offset = self.eventpositionbars[0]
                             event_pos_factor = self.eventpositionbars[1] - self.eventpositionbars[0]
-                            pos = max(0,int(round((sevalue-1)*10)))
+                            pos = max(0,round((sevalue-1)*10))
                             val = int((pos*event_pos_factor)+event_pos_offset)
                         if etype == 0:
                             self.E1timex.append(tx)
@@ -15687,10 +15675,11 @@ class tgraphcanvas(QObject):
                                 thirdletter = ''
                             #if Event Type-Bars flag
                             if self.eventsGraphflag == 1 and etype < 4:
+                                bar_anker_point = self.phases[0] - (self.phases[0] - self.ylimit_min)/3 # was self.phases[0]
                                 if self.mode == 'F':
-                                    row = {0:self.phases[0]-20,1:self.phases[0]-40,2:self.phases[0]-60,3:self.phases[0]-80}
+                                    row = {0:bar_anker_point - 20,1:bar_anker_point - 40,2:bar_anker_point - 60,3:bar_anker_point - 80}
                                 else:
-                                    row = {0:self.phases[0]-10,1:self.phases[0]-20,2:self.phases[0]-30,3:self.phases[0]-40}
+                                    row = {0:bar_anker_point - 10,1:bar_anker_point - 20,2:bar_anker_point - 30,3:bar_anker_point - 40}
                                 #some times ET is not drawn (ET = 0) when using device NONE
                                 # plot events on BT when showeventsonbt is true
                                 anno = None
@@ -15888,10 +15877,11 @@ class tgraphcanvas(QObject):
                         #if Event Type-Bars flag
                         if self.eventsGraphflag == 1:
                             anno = None
+                            bar_anker_point = self.phases[0] - (self.phases[0] - self.ylimit_min)/3 # was self.phases[0]
                             if self.mode == 'F':
-                                row = {0:self.phases[0]-20,1:self.phases[0]-40,2:self.phases[0]-60,3:self.phases[0]-80}
+                                row = {0:bar_anker_point - 20,1:bar_anker_point - 40,2:bar_anker_point - 60,3:bar_anker_point - 80}
                             else:
-                                row = {0:self.phases[0]-10,1:self.phases[0]-20,2:self.phases[0]-30,3:self.phases[0]-40}
+                                row = {0:bar_anker_point - 10,1:bar_anker_point - 20,2:bar_anker_point - 30,3:bar_anker_point - 40}
                             #some times ET is not drawn (ET = 0) when using device NONE
                             # plot events on BT when showeventsonbt is true
                             if self.ETcurve and not (self.BTcurve and self.showeventsonbt) and self.temp1[index] >= self.temp2[index]:
@@ -16013,7 +16003,7 @@ class tgraphcanvas(QObject):
                         dbt_txt = f'{dbt:.1f}'
                     if right_to_left(self.locale_str):
                         strline = (
-                                    f"C*min{int(tsb)}={self.aw.arabicReshape(QApplication.translate('Label', 'AUC'))}   "
+                                    f"C*min{tsb}={self.aw.arabicReshape(QApplication.translate('Label', 'AUC'))}   "
                                     f"{self.aw.arabicReshape(self.mode + '/min')}"
                                     f"{ror}={self.aw.arabicReshape(QApplication.translate('Label', 'RoR'))}   "
                                     f"{ETmax}={self.aw.arabicReshape(QApplication.translate('Label', 'MET'))}"
@@ -16026,7 +16016,7 @@ class tgraphcanvas(QObject):
                         strline = ''
                         if temp1_values_max and temp1_values_max > 0:
                             strline = f"{QApplication.translate('Label', 'MET')}={ETmax}   "
-                        strline += f"{QApplication.translate('Label', 'RoR')}={ror}{self.mode}/min   {QApplication.translate('Label', 'AUC')}={int(tsb)}C*min"
+                        strline += f"{QApplication.translate('Label', 'RoR')}={ror}{self.mode}/min   {QApplication.translate('Label', 'AUC')}={tsb}C*min"
                         if (det is not None) or (dbt is not None):
                             strline = f"{strline}   {QApplication.translate('Label', 'CM')}={det_txt}/{dbt_txt}{self.mode}"
                         if FCperiod is not None:
@@ -16036,7 +16026,7 @@ class tgraphcanvas(QObject):
                     sep = '   '
                     tm = self.roastdate.time().toString()[:-3]
                     starttime = (self.timex[self.timeindex[0]] if self.timeindex[0] != -1 and self.timeindex[0] < len(self.timex) else 0)
-                    endtime = (self.timex[self.timeindex[6]] if self.timeindex[6] > 0  and self.timeindex[6] < len(self.timex) else self.timex[-1])
+                    endtime = (self.timex[self.timeindex[6]] if 0 < self.timeindex[6] < len(self.timex) else self.timex[-1])
                     totaltime = endtime - starttime
                     if right_to_left(self.locale_str):
                         msg = ''
@@ -16478,20 +16468,25 @@ class tgraphcanvas(QObject):
             _, _, exc_tb = sys.exc_info()
             self.adderror((QApplication.translate('Error Message','Exception:') + ' writestatistics() {0}').format(str(ex)),getattr(exc_tb, 'tb_lineno', '?'))
 
-    def cacheforBbp(self) -> None:
+    def cacheforBbp(self, copyPrevRoast:bool=False) -> None:
         try:
-            # mode
-            self.bbpCache['mode'] = self.mode
-            # drop temps
-            self.bbpCache['drop_bt'] = self.temp2[self.timeindex[6]]
-            self.bbpCache['drop_et'] = self.temp1[self.timeindex[6]]
-            # ending time epoch in mSec
-            self.bbpCache['end_roastepoch_msec'] = QDateTime.currentDateTime().toMSecsSinceEpoch()
-            # get the special events values at OFF and time of previous change relative to end
-            self.bbpCache['end_events'] = self.get_specialevents_at_timeindex(len(self.timex)-1)
-            # get the special events values at DROP and time of previous change relative to end
-            self.bbpCache['drop_events'] = self.get_specialevents_at_timeindex(self.timeindex[6])
-            self.bbpCache['drop_to_end'] = self.timex[-1] - self.timex[self.timeindex[6]]
+            if copyPrevRoast:
+                # copy the previous roast cache for use by this roast's bbp metric calculations
+                self.bbpPrevRoast = self.bbpCache.copy()
+            else:
+                # update the cache with current roast data ready to be used by the subsequent roast
+                # mode
+                self.bbpCache['mode'] = self.mode
+                # drop temps
+                self.bbpCache['drop_bt'] = self.temp2[self.timeindex[6]]
+                self.bbpCache['drop_et'] = self.temp1[self.timeindex[6]]
+                # ending time epoch in mSec
+                self.bbpCache['end_roastepoch_msec'] = QDateTime.currentDateTime().toMSecsSinceEpoch()
+                # get the special events values at OFF and time of previous change relative to end
+                self.bbpCache['end_events'] = self.get_specialevents_at_timeindex(len(self.timex)-1)
+                # get the special events values at DROP and time of previous change relative to end
+                self.bbpCache['drop_events'] = self.get_specialevents_at_timeindex(self.timeindex[6])
+                self.bbpCache['drop_to_end'] = self.timex[-1] - self.timex[self.timeindex[6]]
         except Exception: # pylint: disable=broad-except
             self.bbpCache = {}
 
@@ -16518,14 +16513,21 @@ class tgraphcanvas(QObject):
     def convertHeat(value:float, fromUnit:str, toUnit:str='BTU') -> float:
         if value in [-1,None]:
             return value
-        conversion = { #        BTU                kJ                kCal                kWh                hph               thm
-                       'bt': {'bt':1.,          'kj':1.0551E+00,  'kc':2.5200E-01,  'kw':2.9307E-04,  'hp':3.9301E-04, 'th':1.0000E-05 }, # = 1 btu
-                       'kj': {'bt':9.4782E-01,  'kj':1.,          'kc':2.3885E-01,  'kw':2.7778E-04,  'hp':3.7251E-04, 'th':9.4782E-06 }, # = 1 kj
-                       'kc': {'bt':3.9683E+00,  'kj':4.1868E+00,  'kc':1.,          'kw':1.1630E-03,  'hp':1.5596E-03, 'th':3.9683E-05 }, # = 1 kcal
-                       'kw': {'bt':3.4121E+03,  'kj':3.6000E+03,  'kc':8.5985E+02,  'kw':1.,          'hp':1.3410E+00, 'th':3.4121E-02 }, # = 1 kwh
-                       'hp': {'bt':2.5444E+03,  'kj':2.6845E+03,  'kc':6.4119E+02,  'kw':7.4570E-01,  'hp':1.        , 'th':2.5444E-02 }, # = 1 hph
-                       'th': {'bt':1.0000E+05,  'kj':1.0551E+05,  'kc':2.5200E+04,  'kw':2.9307E+01,  'hp':3.9301E+01, 'th':1.         }} # = 1 thm
-
+        # all units are truncated to the first two characters, this doesn't work for W (wattts) so add an 'h' to fudge it
+        if fromUnit in {'w','W'}:
+            fromUnit = 'wh'
+        if toUnit in {'w','W'}:
+            toUnit = 'wh'
+        conversion = {
+            #          BTU               kJ                kCal              kWh               hph              thm             Wh
+            'bt': {'bt':1.,          'kj':1.0551E+00,  'kc':2.5200E-01,  'kw':2.9307E-04,  'hp':3.9301E-04, 'th':1.0000E-05, 'wh':2.9307E-01}, # = 1 btu
+            'kj': {'bt':9.4782E-01,  'kj':1.,          'kc':2.3885E-01,  'kw':2.7778E-04,  'hp':3.7251E-04, 'th':9.4782E-06, 'wh':2.7778E-01}, # = 1 kj
+            'kc': {'bt':3.9683E+00,  'kj':4.1868E+00,  'kc':1.,          'kw':1.1630E-03,  'hp':1.5596E-03, 'th':3.9683E-05, 'wh':1.1630E-00}, # = 1 kcal
+            'kw': {'bt':3.4121E+03,  'kj':3.6000E+03,  'kc':8.5985E+02,  'kw':1.,          'hp':1.3410E+00, 'th':3.4121E-02, 'wh':1.0000E+03}, # = 1 kwh
+            'hp': {'bt':2.5444E+03,  'kj':2.6845E+03,  'kc':6.4119E+02,  'kw':7.4570E-01,  'hp':1.        , 'th':2.5444E-02, 'wh':7.4570E+02}, # = 1 hph
+            'th': {'bt':1.0000E+05,  'kj':1.0551E+05,  'kc':2.5200E+04,  'kw':2.9307E+01,  'hp':3.9301E+01, 'th':1.        , 'wh':2.9307E+04}, # = 1 thm
+            'wh': {'bt':3.4121E+00,  'kj':3.6000E+00,  'kc':8.5985E-01,  'kw':1.0000E-03,  'hp':1.3410E-03, 'th':3.4121E-05, 'wh':1.        }, # = 1 Wh
+        }
         try:
             return value * conversion[fromUnit.lower()[0:2]][toUnit.lower()[0:2]]
         except Exception as ex: # pylint: disable=broad-except
@@ -16542,20 +16544,109 @@ class tgraphcanvas(QObject):
         return co2g
 
     # Sum up the energy use from a variety of inputs
+    #   If there is no CHARGE or DROP all Loads and meters will feed into PreHeating.  Protocols are unchanged.
+    #   Protocols Pre-Heating and Cooling protocols apply only to the first batch
     def calcEnergyuse(self, beanweightstr:str = '') -> tuple['EnergyMetrics', list['BTU']]:
         energymetrics = EnergyMetrics()
         btu_list:list[BTU] = []
         try:
+            # return immediately if there is no time to the profile
             if len(self.timex) == 0:
                 #self.aw.sendmessage(QApplication.translate("Message","No profile data"),append=False)
                 return energymetrics, btu_list
 
-            # helping function
+            # Local function, generate alphabetic label (A,B,C D) if loadlabel is empty, otherwise return the loadlabel as is
             def formatLoadLabel(i:int) -> str:
                 if len(self.loadlabels[i]) > 0:
                     return  self.loadlabels[i]
-                # if label is empty generate alphabetic label (A,B,C D)
                 return chr(ord('A')+i)
+
+            # Local function to record energies of events
+            def record_event_energies(_kind: int, _duration: float) -> None:
+                # scale the burner setting for 0-100%
+                val = (self.specialeventsvalue[j] - 1) * 10
+                emin = toInt(self.loadevent_zeropcts[i])
+                emax = toInt(self.loadevent_hundpcts[i])
+                scaled = (val - emin) / (emax - emin)  #emax > emin enforced by energy.py
+                load_pct = min(1.0, max(0.0, scaled)) * 100
+                if self.pressure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
+                    # convert pressure to heat
+                    factor = math.sqrt(load_pct / 100)
+                else:
+                    factor = load_pct / 100
+                BTUs = self.loadratings[i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[i]],'BTU')
+                if BTUs > 0:
+                    loadlabel = f'{formatLoadLabel(i)}-{eTypes[self.load_etypes[i]]}'
+                    sortorder = (2000 * (i + 1)) + j
+                    CO2g = self.calcCO2g(BTUs, self.sourcetypes[i])
+                    btu_list.append({
+                        'load_pct':load_pct,
+                        'duration':_duration,
+                        'BTUs':BTUs,
+                        'CO2g':CO2g,
+                        'LoadLabel':loadlabel,
+                        'Kind':_kind,
+                        'SourceType':self.sourcetypes[i],
+                        'SortOrder':sortorder
+                    })
+
+            # Local function to record energies of continuous loads
+            def record_continuous_energies(_i: int, _kind: int, _duration: float) -> None:
+                load_pct = self.loadevent_hundpcts[_i]  #needed only for the btu_list and outmsg
+                if self.pressure_percents[_i] and self.sourcetypes[_i] in {0, 1}:   # gas loads only
+                    # convert pressure to heat
+                    factor = math.sqrt(load_pct / 100)
+                else:
+                    factor = load_pct / 100
+
+                BTUs = self.loadratings[_i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[_i]],'BTU')
+                if BTUs > 0:
+                    loadlabel = formatLoadLabel(_i)
+                    kind = _kind
+                    sortorder = 2000 - _i
+                    CO2g = self.calcCO2g(BTUs, self.sourcetypes[_i])
+                    btu_list.append({
+                        'load_pct':load_pct,
+                        'duration':duration,
+                        'BTUs':BTUs,
+                        'CO2g':CO2g,
+                        'LoadLabel':loadlabel,
+                        'Kind':kind,
+                        'SourceType':self.sourcetypes[_i],
+                        'SortOrder':sortorder
+                    })
+
+
+            # Local function to accumulate and return the DUTY % BTUs
+            def accumulate_DUTY(_i:int, extra_timex_idx_start: int, extra_timex_idx_end: int, _pid_duty_extradevice_index: int) -> tuple[float, float]:
+                accumulated_btus: float = 0
+                accumulated_factors: float = 0
+                try:
+                    # loop over the values from CHARGE to DROP and accumulate energy
+                    for j in range(extra_timex_idx_start, extra_timex_idx_end):
+                        duration = self.extratimex[_pid_duty_extradevice_index][j+1] - self.extratimex[_pid_duty_extradevice_index][j]
+
+                        # get the PID DUTY % value
+                        load_pct = self.extratemp2[_pid_duty_extradevice_index][j]
+
+                        # scale when Pressure % is ticked
+                        if self.pressure_percents[_i] and self.sourcetypes[_i] in {0, 1}:   # gas loads only
+                            # convert pressure to heat
+                            factor = math.sqrt(load_pct / 100)
+                        else:
+                            factor = load_pct / 100
+
+                        # don't accumulate the value when the PID is OFF, i.e. when extratemp2 == -1 and reject values not in 0-100
+                        if not 0 <= self.extratemp2[_pid_duty_extradevice_index][j] <= 100:
+                            factor = 0
+
+                        # accumulate
+                        accumulated_btus += self.loadratings[_i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[_i]],'BTU')
+                        accumulated_factors += factor
+                except Exception as e: # pylint: disable=broad-except
+                    _log.exception(e)
+
+                return accumulated_btus, accumulated_factors
 
             # get the valid green weight
             if beanweightstr != '':
@@ -16566,20 +16657,17 @@ class tgraphcanvas(QObject):
 
             eTypes = [''] + self.etypes[:4]
 
-            # init the prev_loadtime to drop if it exists or to the end of profile time
-            if self.timeindex[6] > 0:
-                prev_loadtime = [self.timex[self.timeindex[6]]]*4
-            else:
-                prev_loadtime = [self.timex[-1]]*4
-                #self.aw.sendmessage(QApplication.translate("Message","Profile has no DROP event"),append=False)
+            # init the prev_loadtime to the end of profile time
+            prev_loadtime = [self.timex[-1]]*4
 
-            # setup for PID DUTY %
+            # init for PID DUTY % calculations
             PID_DUTY_DEVICE_INDEX = 22  # '+PID SV/DUTY %' hardcoded value
             pid_duty_extradevice_index = -1
             pid_duty_label = ''
             if PID_DUTY_DEVICE_INDEX in self.extradevices:
                 pid_duty_extradevice_index = self.extradevices.index(PID_DUTY_DEVICE_INDEX)
                 pid_duty_label = self.extraname2[pid_duty_extradevice_index]
+
 
             # loop through each load and calculate the energy from each contributor
             for i in range(4):
@@ -16590,39 +16678,108 @@ class tgraphcanvas(QObject):
                         if self.loadratings[i] == 0:
                             break #j loop
                         loadtime = self.timex[self.specialevents[j]]
-                        # exclude heat before charge event
-                        if self.timeindex[0] > -1 and loadtime <= self.timex[self.timeindex[0]]:
-                            if prev_loadtime[i] <= self.timex[self.timeindex[0]]:
-                                break #j loop
-                            loadtime = self.timex[self.timeindex[0]]
-                        duration = prev_loadtime[i] - loadtime
 
-                        # exclude heat after drop event
-                        if duration < 0:
-                            continue #j loop
-                        prev_loadtime[i] = loadtime
-                        # scale the burner setting for 0-100%
-                        val = (self.specialeventsvalue[j] - 1) * 10
-                        emin = toInt(self.loadevent_zeropcts[i])
-                        emax = toInt(self.loadevent_hundpcts[i])
-                        scaled = (val - emin) / (emax - emin)  #emax > emin enforced by energy.py
-                        load_pct = min(1.0, max(0.0, scaled)) * 100
-                        if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
-                            # convert pressure to heat
-                            factor = math.sqrt(load_pct / 100)
-                        else:
-                            factor = load_pct / 100
+                        # there is no CHARGE or no DROP, events accumulate to Preheat
+                        if self.timeindex[0] == -1 or self.timeindex[6] == 0:
+                            kind = 17 # Event PreheatS
+                            duration = prev_loadtime[i] - loadtime
+                            record_event_energies(kind, duration)
+                            prev_loadtime[i] = loadtime
+                            continue  #j loop
 
-                        BTUs = self.loadratings[i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[i]],'BTU')
-                        if BTUs > 0:
-                            loadlabel = f'{formatLoadLabel(i)}-{eTypes[self.load_etypes[i]]}'
-                            kind = 7  #Roast Event
-                            sortorder = (2000 * (i + 1)) + j
-                            CO2g = self.calcCO2g(BTUs, self.sourcetypes[i])
+                        # from here on we know there is a CHARGE and a DROP event
+
+                        # calculate the portion after DROP
+                        # Event begins and terminates after DROP
+                        if loadtime > self.timex[self.timeindex[6]]:
+                            kind = 19  #Event Cooling
+                            duration = prev_loadtime[i] - loadtime
+                            record_event_energies(kind, duration)
+                            prev_loadtime[i] = loadtime
+                            continue  #j loop
+
+                        # Event begins before DROP, terminates after DROP
+                        if loadtime <= self.timex[self.timeindex[6]] < prev_loadtime[i]:
+                            # Event begins after CHARGE
+                            if loadtime >= self.timex[self.timeindex[0]]:
+                                # Two portions to register
+                                # Before DROP
+                                kind = 7  #Event Roast
+                                duration = self.timex[self.timeindex[6]] - loadtime
+                                record_event_energies(kind, duration)
+                                # After DROP
+                                kind = 19  #Event Cooling
+                                duration = prev_loadtime[i] - self.timex[self.timeindex[6]]
+                                record_event_energies(kind, duration)
+                                prev_loadtime[i] = loadtime
+                                continue  #j loop
+                            # Event begins before CHARGE
+                            if loadtime < self.timex[self.timeindex[0]]:
+                                # Three portions to register
+                                # Before CHARGE
+                                kind = 18  #Event BBP
+                                duration = self.timex[self.timeindex[0]] - loadtime
+                                record_event_energies(kind, duration)
+                                # After CHARGE and Before DROP
+                                kind = 7  #Event Roast
+                                duration = self.timex[self.timeindex[6]] - self.timex[self.timeindex[0]]
+                                record_event_energies(kind, duration)
+                                # After DROP
+                                kind = 19  #Event Cooling
+                                duration = prev_loadtime[i] - self.timex[self.timeindex[6]]
+                                record_event_energies(kind, duration)
+                                prev_loadtime[i] = loadtime
+                                continue  #j loop
+
+                        # Event begins and terminates after CHARGE and before DROP
+                        if (self.timex[self.timeindex[0]] <= loadtime < self.timex[self.timeindex[6]] and
+                            self.timex[self.timeindex[0]] <= prev_loadtime[i] < self.timex[self.timeindex[6]]):
+                            kind = 7  #Event Roast
+                            duration = prev_loadtime[i] - loadtime
+                            record_event_energies(kind, duration)
+                            prev_loadtime[i] = loadtime
+                            continue  #j loop
+
+                        # Event begins before CHARGE and terminates after CHARGE and before DROP
+                        if loadtime < self.timex[self.timeindex[0]] <= prev_loadtime[i] < self.timex[self.timeindex[6]]:
+                            # Two portions to register
+                            # Before CHARGE
+                            kind = 18  #Event BBP
+                            duration = self.timex[self.timeindex[0]] - loadtime
+                            record_event_energies(kind, duration)
+                            # Between CHARGE and DROP
+                            # After CHARGE and Before DROP
+                            kind = 7  #Event Roast
+                            duration = prev_loadtime[i] - self.timex[self.timeindex[0]]
+                            record_event_energies(kind, duration)
+                            prev_loadtime[i] = loadtime
+                            continue  #j loop
+
+                        # Event begins and terminates before CHARGE
+                        if (loadtime < self.timex[self.timeindex[0]] and
+                            prev_loadtime[i] < self.timex[self.timeindex[0]]):
+                            kind = 18  #Event BBP
+                            duration = prev_loadtime[i] - loadtime
+                            record_event_energies(kind, duration)
+                            prev_loadtime[i] = loadtime
+                            continue  #j loop
+
+                # calculate PID DUTY % energy when there is a 'PID DUTY %' extradevice, Load Rating
+                if self.load_etypes[i] == 6 and pid_duty_extradevice_index > -1 and self.loadratings[i] > 0:
+                    # no CHARGE or DROP, accumulate PID DUTY % to Preheat
+                    if self.timeindex[0] == -1 or self.timeindex[6] == 0:
+                        accumulated_btus, accumulated_factors = accumulate_DUTY(i, 0, len(self.extratimex[pid_duty_extradevice_index]) -1, pid_duty_extradevice_index)
+                        if accumulated_btus > 0:
+                            loadlabel = f'{formatLoadLabel(i)}-{pid_duty_label}'
+                            kind = 20  #PID Duty % Preheat
+                            sortorder = 200 + i
+                            CO2g = self.calcCO2g(accumulated_btus, self.sourcetypes[i])
+                            roast_time = self.extratimex[pid_duty_extradevice_index][-1] - self.extratimex[pid_duty_extradevice_index][0]
+                            avg_power_pct = accumulated_factors * 100 / (self.timeindex[0]) if (self.timeindex[0]) > 0 else 0
                             btu_list.append({
-                                'load_pct':load_pct,
-                                'duration':duration,
-                                'BTUs':BTUs,
+                                'load_pct':avg_power_pct,
+                                'duration':roast_time,
+                                'BTUs':accumulated_btus,
                                 'CO2g':CO2g,
                                 'LoadLabel':loadlabel,
                                 'Kind':kind,
@@ -16630,91 +16787,97 @@ class tgraphcanvas(QObject):
                                 'SortOrder':sortorder
                             })
 
-                # calculate PID DUTY % energy when there is a 'PID DUTY %' extradevice, Load Rating, and CHARGE/DROP
-                if (self.load_etypes[i] == 6 and pid_duty_extradevice_index > -1 and self.loadratings[i] > 0 and
-                    self.timeindex[0] > -1 and self.timeindex[6] > 0):
+                    # there is both a CHARGE and DROP
+                    else:
+                        # PID DUTY % BBP (includes Preheat)
+                        accumulated_btus, accumulated_factors = accumulate_DUTY(i, 0, self.timeindex[0], pid_duty_extradevice_index)
+                        if accumulated_btus > 0:
+                            loadlabel = f'{formatLoadLabel(i)}-{pid_duty_label}'
+                            kind = 14  #PID DUTY % BBP
+                            sortorder = 200 + i
+                            CO2g = self.calcCO2g(accumulated_btus, self.sourcetypes[i])
+                            roast_time = self.extratimex[pid_duty_extradevice_index][self.timeindex[0]] - self.extratimex[pid_duty_extradevice_index][0]
+                            avg_power_pct = accumulated_factors * 100 / (self.timeindex[0]) if (self.timeindex[0]) > 0 else 0
+                            btu_list.append({
+                                'load_pct':avg_power_pct,
+                                'duration':roast_time,
+                                'BTUs':accumulated_btus,
+                                'CO2g':CO2g,
+                                'LoadLabel':loadlabel,
+                                'Kind':kind,
+                                'SourceType':self.sourcetypes[i],
+                                'SortOrder':sortorder
+                            })
 
-                    accumulated_btus: float = 0
-                    accumulated_factors: float = 0
-                    # loop over the values from CHARGE to DROP and accumulate energy
-                    for j in range(self.timeindex[0],self.timeindex[6]):  #
-                        duration = self.extratimex[pid_duty_extradevice_index][j+1] - self.extratimex[pid_duty_extradevice_index][j]
+                        # PID DUTY % Roast
+                        accumulated_btus, accumulated_factors = accumulate_DUTY(i, self.timeindex[0],self.timeindex[6], pid_duty_extradevice_index)
 
-                        # don't accumulate the value when the PID is OFF, i.e. when extratemp2 == -1 and rekject values not in 0-100
-                        if not 0 < self.extratemp2[pid_duty_extradevice_index][j] <= 100:
-                            break  #j loop
+                        if accumulated_btus > 0:
+                            loadlabel = f'{formatLoadLabel(i)}-{pid_duty_label}'
+                            kind = 15  #PID DUTY % Roast
+                            sortorder = 200 + i
+                            CO2g = self.calcCO2g(accumulated_btus, self.sourcetypes[i])
+                            roast_time = self.extratimex[pid_duty_extradevice_index][self.timeindex[6]] - self.extratimex[pid_duty_extradevice_index][self.timeindex[0]]
+                            avg_power_pct = accumulated_factors * 100 / (self.timeindex[6] - self.timeindex[0]) if (self.timeindex[6] - self.timeindex[0]) > 0 else 0
+                            btu_list.append({
+                                'load_pct':avg_power_pct,
+                                'duration':roast_time,
+                                'BTUs':accumulated_btus,
+                                'CO2g':CO2g,
+                                'LoadLabel':loadlabel,
+                                'Kind':kind,
+                                'SourceType':self.sourcetypes[i],
+                                'SortOrder':sortorder
+                            })
 
-                        # get the PID DUTY % value
-                        load_pct = self.extratemp2[pid_duty_extradevice_index][j]
-
-                        # scale when Pressure % is ticked
-                        if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
-                            # convert pressure to heat
-                            factor = math.sqrt(load_pct / 100)
-                        else:
-                            factor = load_pct / 100
-
-                        # accumulate
-                        accumulated_btus += self.loadratings[i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[i]],'BTU')
-                        accumulated_factors += factor
-
-                    if accumulated_btus > 0:
-                        loadlabel = f'{formatLoadLabel(i)}-{pid_duty_label}'
-                        kind = 9  #PID DUTY %
-                        sortorder = 200 + i
-                        CO2g = self.calcCO2g(accumulated_btus, self.sourcetypes[i])
-                        roast_time = self.extratimex[pid_duty_extradevice_index][self.timeindex[6]] - self.extratimex[pid_duty_extradevice_index][self.timeindex[0]]
-                        avg_power_pct = accumulated_factors * 100 / (self.timeindex[6] - self.timeindex[0]) if (self.timeindex[6] - self.timeindex[0]) > 0 else 0
-                        btu_list.append({
-                            'load_pct':avg_power_pct,
-                            'duration':roast_time,
-                            'BTUs':accumulated_btus,
-                            'CO2g':CO2g,
-                            'LoadLabel':loadlabel,
-                            'Kind':kind,
-                            'SourceType':self.sourcetypes[i],
-                            'SortOrder':sortorder
-                        })
+                        # PID DUTY % Cooling
+                        accumulated_btus, accumulated_factors = accumulate_DUTY(i, self.timeindex[6], len(self.extratimex[pid_duty_extradevice_index]) -1, pid_duty_extradevice_index)
+                        if accumulated_btus > 0:
+                            loadlabel = f'{formatLoadLabel(i)}-{pid_duty_label}'
+                            kind = 16  #PID DUTY % Cooling (Includes DROP to OFF)
+                            sortorder = 200 + i
+                            CO2g = self.calcCO2g(accumulated_btus, self.sourcetypes[i])
+                            roast_time = self.extratimex[pid_duty_extradevice_index][-1] - self.extratimex[pid_duty_extradevice_index][self.timeindex[6]]
+                            avg_power_pct = accumulated_factors * 100 / (len(self.extratimex[i]) - self.timeindex[6]) if (len(self.extratimex[i]) - self.timeindex[6]) > 0 else 0
+                            btu_list.append({
+                                'load_pct':avg_power_pct,
+                                'duration':roast_time,
+                                'BTUs':accumulated_btus,
+                                'CO2g':CO2g,
+                                'LoadLabel':loadlabel,
+                                'Kind':kind,
+                                'SourceType':self.sourcetypes[i],
+                                'SortOrder':sortorder
+                            })
 
                 # calculate Continuous loads
                 if self.load_etypes[i] == 0:
-                    if self.timeindex[0] > -1 and self.timeindex[6] > 0:
+                    # no CHARGE or DROP accumulate Continuous to Preheat
+                    if self.timeindex[0] == -1 or self.timeindex[6] == 0:
+                        duration = self.timex[-1] - self.timex[0]
+                        kind = 22  # Continuous Preheat
+                        record_continuous_energies(i, kind, duration)
+                    # there is both a CHARGE and DROP
+                    else:
+                        # BBP portion
+                        duration = self.timex[self.timeindex[0]] - self.timex[0]
+                        kind = 23  # Continuous BBP
+                        record_continuous_energies(i, kind, duration)
+                        # Roast portion
                         duration = self.timex[self.timeindex[6]] - self.timex[self.timeindex[0]]
-                    else:
-                        duration = 0
-                        #self.aw.sendmessage(QApplication.translate("Message","Missing CHARGE or DROP event"),append=False)
-                    load_pct = toInt(self.loadevent_hundpcts[i])  #needed only for the btu_list and outmsg
-                    if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
-                        # convert pressure to heat
-                        factor = math.sqrt(load_pct / 100)
-                    else:
-                        factor = load_pct / 100
-
-                    BTUs = self.loadratings[i] * factor * (duration / 3600) * self.convertHeat(1,self.powerunits[self.ratingunits[i]],'BTU')
-
-                    if BTUs > 0:
-                        loadlabel = formatLoadLabel(i)
-                        kind = 6  #Roast Continuous
-                        fueltype = self.sourcetypes[i]
-                        sortorder = 2000 - i
-                        CO2g = self.calcCO2g(BTUs, self.sourcetypes[i])
-                        btu_list.append({
-                            'load_pct':load_pct,
-                            'duration':duration,
-                            'BTUs':BTUs,
-                            'CO2g':CO2g,
-                            'LoadLabel':loadlabel,
-                            'Kind':kind,
-                            'SourceType':self.sourcetypes[i],
-                            'SortOrder':sortorder
-                        })
+                        kind = 6  # Continuous Roast
+                        record_continuous_energies(i, kind, duration)
+                        # Cooling portion
+                        duration = self.timex[-1] - self.timex[self.timeindex[6]]
+                        kind = 24  # Continuous Cooling
+                        record_continuous_energies(i, kind, duration)
 
                 # calculate preheat
                 if self.preheatenergies[i] != 0 and self.roastbatchpos == 1:
                     if self.preheatenergies[i] < 0 < self.preheatDuration:
                         # percent load multiplied by duration
                         load_pct = abs(self.preheatenergies[i] * 1000./10)
-                        if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
+                        if self.pressure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
                             # convert pressure to heat
                             factor = math.sqrt(load_pct / 100)
                         else:
@@ -16744,12 +16907,14 @@ class tgraphcanvas(QObject):
                             'SortOrder':sortorder
                         })
 
-                # calculate betweenbatch
-                if self.betweenbatchenergies[i] != 0 and (self.roastbatchpos > 1 or self.betweenbatch_after_preheat or self.roastbatchpos==0):
+                # calculate betweenbatch, only when there is both CHARGE and DROP
+                if (self.betweenbatchenergies[i] != 0 and
+                    (self.roastbatchpos > 1 or self.betweenbatch_after_preheat or self.roastbatchpos==0) and
+                    self.timeindex[0] > -1 and self.timeindex[6] > 0):
                     if self.betweenbatchenergies[i] < 0 < self.betweenbatchDuration:
                         # percent load multiplied by duration
                         load_pct = abs(self.betweenbatchenergies[i] * 1000./10)
-                        if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
+                        if self.pressure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
                             # convert pressure to heat
                             factor = math.sqrt(load_pct / 100)
                         else:
@@ -16779,12 +16944,13 @@ class tgraphcanvas(QObject):
                             'SortOrder':sortorder
                         })
 
-                # calculate cooling
-                if self.coolingenergies[i] != 0 and self.roastbatchpos == 1:
+                # calculate cooling, only when there is both CHARGE and DROP
+                if (self.coolingenergies[i] != 0 and self.roastbatchpos == 1 and
+                    self.timeindex[0] > -1 and self.timeindex[6] > 0):
                     if self.coolingenergies[i] < 0 < self.coolingDuration:
                         # percent load multiplied by duration
                         load_pct = abs(self.coolingenergies[i] * 1000./10)
-                        if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
+                        if self.pressure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
                             # convert pressure to heat
                             factor = math.sqrt(load_pct / 100)
                         else:
@@ -16831,13 +16997,30 @@ class tgraphcanvas(QObject):
                     co2g_meter_bbp = self.calcCO2g(btu_meter_bbp, fueltype)
                     co2g_meter_roast = self.calcCO2g(btu_meter_roast, fueltype)
                     co2g_meter_cooling = self.calcCO2g(btu_meter_cooling, fueltype)
-                    co2g_meter_batch = self.calcCO2g(btu_meter_batch, fueltype)  # noqa F841  # pylint: disable=unused-variable
-                    # note durations here are based on self.timex[self.timeindex[]] and not on the corresponding extratimex.
+                    co2g_meter_batch = self.calcCO2g(btu_meter_batch, fueltype)
+                    # note durations here are based on self.timex[] and not on the corresponding self.extratimex.
                     duration_meter_bbp = self.timex[self.timeindex[0]] - self.timex[0]
                     duration_meter_roast = self.timex[self.timeindex[6]] - self.timex[self.timeindex[0]]
                     duration_meter_cooling = self.timex[-1] - self.timex[self.timeindex[6]]
-                    duration_meter_batch = self.timex[self.timeindex[-1]] - self.timex[0]  # noqa F841  # pylint: disable=unused-variable
-                    # display order in the Energy Details follows the order here
+                    duration_meter_batch = self.timex[-1] - self.timex[0]
+
+                    # there is no CHARGE or no DROP, events accumulate to Preheat
+                    if self.timeindex[0] == -1 or  self.timeindex[6] == 0:
+                        kind = 10 # Meter Preheat
+                        btu_list.append({
+                            'load_pct':0,
+                            'duration':duration_meter_batch,
+                            'BTUs':btu_meter_batch,
+                            'CO2g':co2g_meter_batch,
+                            'LoadLabel':loadlabel,
+                            'Kind':kind,
+                            'SourceType':fueltype,
+                            'SortOrder':sortorder
+                        })
+                        continue #j loop
+
+                    # there is a CHARGE and a DROP event
+                    # BBP
                     kind = 11 # Meter BBP
                     btu_list.append({
                         'load_pct':0,
@@ -16849,6 +17032,7 @@ class tgraphcanvas(QObject):
                         'SourceType':fueltype,
                         'SortOrder':sortorder
                     })
+                    # Roast
                     kind = 12 # Meter Roast
                     btu_list.append({
                         'load_pct':0,
@@ -16860,6 +17044,7 @@ class tgraphcanvas(QObject):
                         'SourceType':fueltype,
                         'SortOrder':sortorder
                     })
+                    # Cooling
                     kind = 13 # Meter Cooling
                     btu_list.append({
                         'load_pct':0,
@@ -16880,17 +17065,18 @@ class tgraphcanvas(QObject):
             btu_batch = btu_preheat = btu_bbp = btu_cooling = btu_roast = 0.
             co2_batch = co2_preheat = co2_bbp = co2_cooling = co2_roast = 0.
             btu_elec = btu_lpg = btu_ng = 0.
+
             for item in btu_list:
                 btu_batch += item['BTUs']
-                btu_preheat += item['BTUs'] if item['Kind'] in {0, 1} else 0
-                btu_bbp += item['BTUs'] if item['Kind'] in {2, 3, 11} else 0
-                btu_cooling += item['BTUs'] if item['Kind'] in {4, 5, 13} else 0
-                btu_roast += item['BTUs'] if item['Kind'] in {6, 7, 12} else 0
+                btu_preheat += item['BTUs'] if item['Kind'] in {0, 1, 10, 17, 20, 22} else 0
+                btu_bbp += item['BTUs'] if item['Kind'] in {2, 3, 11, 14, 18, 23} else 0
+                btu_cooling += item['BTUs'] if item['Kind'] in {4, 5, 13, 16, 19, 24} else 0
+                btu_roast += item['BTUs'] if item['Kind'] in {6, 7, 12, 15} else 0
                 co2_batch += item['CO2g']
-                co2_preheat += item['CO2g'] if item['Kind'] in {0, 1} else 0
-                co2_bbp += item['CO2g'] if item['Kind'] in {2, 3, 11} else 0
-                co2_cooling += item['CO2g'] if item['Kind'] in {4, 5, 13} else 0
-                co2_roast += item['CO2g'] if item['Kind'] in {6, 7, 12} else 0
+                co2_preheat += item['CO2g'] if item['Kind'] in {0, 1, 10, 17, 20, 22} else 0
+                co2_bbp += item['CO2g'] if item['Kind'] in {2, 3, 11, 14, 18, 23} else 0
+                co2_cooling += item['CO2g'] if item['Kind'] in {4, 5, 13, 16, 19, 24} else 0
+                co2_roast += item['CO2g'] if item['Kind'] in {6, 7, 12, 15} else 0
                 btu_lpg += item['BTUs'] if item['SourceType'] == 0 else 0
                 btu_ng += item['BTUs'] if item['SourceType'] == 1 else 0
                 btu_elec += item['BTUs'] if item['SourceType'] == 2 else 0
@@ -16899,6 +17085,7 @@ class tgraphcanvas(QObject):
             btu_bbp = float2float(btu_bbp,3)
             btu_cooling = float2float(btu_cooling,3)
             btu_roast = float2float(btu_roast,3)
+
             co2_batch = float2float(co2_batch,3)
             co2_preheat = float2float(co2_preheat,3)
             co2_bbp = float2float(co2_bbp,3)
@@ -16973,7 +17160,7 @@ class tgraphcanvas(QObject):
                     emax = toInt(self.loadevent_hundpcts[i])
                     scaled = (val - emin) / (emax - emin)  #emax > emin enforced by energy.py
                     load_pct = min(1.0, max(0.0, scaled)) * 100
-                    if self.presssure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
+                    if self.pressure_percents[i] and self.sourcetypes[i] in {0, 1}:   # gas loads only
                         # convert pressure to heat
                         factor = math.sqrt(load_pct / 100)
                     else:
@@ -17078,7 +17265,7 @@ class tgraphcanvas(QObject):
                     self.timeB[i] -= float(step)
                 for xtB in self.extratimexB:
                     for j,_ in enumerate(xtB):
-                        xtB[j] -= float(step) # pyrefly: ignore[bad-assignment]
+                        xtB[j] -= float(step)
                 self.backgroundprofile_moved_x -= step
                 self.moveBackgroundAnnoPositionsX(-step)
 
@@ -17086,7 +17273,7 @@ class tgraphcanvas(QObject):
                 for i in range(lt):
                     self.timeB[i] += float(step)
                 for xtB in self.extratimexB:
-                    for j,_ in enumerate(xtB): # pyrefly: ignore[bad-assignment]
+                    for j,_ in enumerate(xtB):
                         xtB[j] += float(step)
                 self.backgroundprofile_moved_x += step
                 self.moveBackgroundAnnoPositionsX(step)
@@ -17118,8 +17305,8 @@ class tgraphcanvas(QObject):
     def findpoints(self) -> tuple[list[float],list[float]]:
         #if profile found
         if self.timeindex[0] != -1:
-            Xpoints = []                        #make temporary lists to hold the values to return
-            Ypoints = []
+            Xpoints:list[float] = []                        #make temporary lists to hold the values to return
+            Ypoints:list[float] = []
 
             idx_added:set[int] = set() # indices already added to the result set
             def addPoint(idx:int) -> None:
@@ -17181,16 +17368,17 @@ class tgraphcanvas(QObject):
 
             #interpretation of coefficients: http://www.sagenb.org/home/pub/1708/
 
-            string = f"<b>{QApplication.translate('Message','Polynomial coefficients (Horner form):')}</b><br>"
-            string += f'{coeffs}<br><br>'
-            string += f"<b>{QApplication.translate('Message','Knots:')}</b><br>"
-            string += f'{knots}<br><br>'
-            string += f"<b>{QApplication.translate('Message','Residual:')}</b><br>"
-            string += f'{resid}<br><br>'
-            string += f"<b>{QApplication.translate('Message','Roots:')}</b><br>"
+            string = f"{QApplication.translate('Message','Polynomial coefficients (Horner form):')}\n"
+            string += f'{coeffs}\n\n'
+            string += f"{QApplication.translate('Message','Knots:')}\n"
+            string += f'{knots}\n\n'
+            string += f"{QApplication.translate('Message','Residual:')}\n"
+            string += f'{resid}\n\n'
+            string += f"{QApplication.translate('Message','Roots:')}\n"
             string += str(roots)
 
-            QMessageBox.information(self.aw, QApplication.translate('Message','Profile information'),string)
+#            QMessageBox.information(self.aw, QApplication.translate('Message','Profile information'),string)
+            artisan_information(self.aw, self.aw, string, QApplication.translate('Message','Profile information'))
 
         except ValueError as e:
             _log.exception(e)
@@ -17326,13 +17514,13 @@ class tgraphcanvas(QObject):
                         hint = [-0.001, 0.5, 10]
                     elif power == 3:
                         hint =     [-0.00001, -0.0001, 0.5, 10]
-                    popt,_ = curve_fit(func, xa, yn, p0=hint, maxfev=3000) # pylint: disable=unbalanced-tuple-unpacking # pyrefly: ignore[bad-unpacking]
+                    popt,_ = curve_fit(func, xa, yn, p0=hint, maxfev=3000) # pylint: disable=unbalanced-tuple-unpacking
                 #perr = numpy.sqrt(numpy.diag(pcov))
                 if plot and self.ax is not None:
                     xb = numpy.array(self.timex)
                     xxb = xb + charge
                     xxa = xa + charge
-                    self.ax.plot(xxb, func(xb, *popt), color='#000000', linestyle = '-.', linewidth=3) # ty: ignore[missing-argument]
+                    self.ax.plot(xxb, func(xb, *popt), color='#000000', linestyle = '-.', linewidth=3)
                     self.ax.plot(xxa, yn, 'ro')
                     with warnings.catch_warnings():
                         warnings.simplefilter('ignore')
@@ -17435,7 +17623,7 @@ class tgraphcanvas(QObject):
                 if tempj is None or numpy.isnan(tempj):
                     return -1
                 s = (tempi - tempj) / (ti - tj)
-                return tempj + s*(seconds - tj)
+                return float(tempj + s*(seconds - tj))
             # should not be reached (guarded by the outer if)
             return tempi
         return -1
@@ -17546,7 +17734,7 @@ class tgraphcanvas(QObject):
             #### lock shared resources #####
             self.errorsemaphore.acquire(1)
             _log.error(error)
-            timez = str(QDateTime.currentDateTime().toString('hh:mm:ss.zzz'))    #zzz = milliseconds
+            timez = QDateTime.currentDateTime().toString('hh:mm:ss.zzz')    #zzz = milliseconds
             #keep a max of 500 errors
             if len(self.errorlog) > 499:
                 self.errorlog = self.errorlog[1:]
@@ -17572,11 +17760,12 @@ class tgraphcanvas(QObject):
     ####################  PROFILE DESIGNER   ###################################################################################
 
     # Fit a spline with N nodes to existing profile data
-    def fit_spline_to_profile(self, num_nodes: int) -> tuple[list[float], list[float], list[float]]:
+    def fit_spline_to_profile(self, num_nodes: int, background_mode:bool) -> tuple[list[float], list[float], list[float]]:
         """Fit a spline with the specified number of nodes to the current profile data.
 
         Args:
             num_nodes: Number of control points/nodes for the fitted spline
+            background_mode: if set we assume working on the background profile
 
         Returns:
             Tuple of (times, temps1, temps2) lists containing the fitted control points
@@ -17587,8 +17776,8 @@ class tgraphcanvas(QObject):
             return [], [], []
 
         # Get the time range from CHARGE to DROP
-        start_idx = self.timeindex[0]  # CHARGE
-        end_idx = self.timeindex[6]    # DROP
+        start_idx = (self.timeindexB[0] if background_mode else self.timeindex[0])  # CHARGE
+        end_idx = (self.timeindexB[6] if background_mode else self.timeindex[6])    # DROP
 
         if start_idx == -1 or end_idx == 0:
             # Fall back to full range if no CHARGE/DROP
@@ -17596,9 +17785,9 @@ class tgraphcanvas(QObject):
             end_idx = len(self.timex) - 1
 
         # Extract the data segment
-        time_data = numpy.array(self.timex[start_idx:end_idx+1])
-        temp1_data = numpy.array(self.temp1[start_idx:end_idx+1])
-        temp2_data = numpy.array(self.temp2[start_idx:end_idx+1])
+        time_data = numpy.array(self.timeB[start_idx:end_idx+1] if background_mode else self.timex[start_idx:end_idx+1])
+        temp1_data = numpy.array(self.temp1B[start_idx:end_idx+1] if background_mode else self.temp1[start_idx:end_idx+1])
+        temp2_data = numpy.array(self.temp2B[start_idx:end_idx+1] if background_mode else self.temp2[start_idx:end_idx+1])
 
         # Fit smoothing splines to the data
         # Use s parameter for smoothing (0 = interpolation, higher = more smoothing)
@@ -17621,15 +17810,15 @@ class tgraphcanvas(QObject):
             return fitted_times, fitted_temp1, fitted_temp2
 
         except Exception as e: # pylint: disable=broad-except
-            _log.error('Spline fitting failed: %s',e)
+            _log.exception('Spline fitting failed: %s',e)
             # Fall back to simple uniform sampling if spline fitting fails
-            indices = numpy.linspace(0, len(time_data)-1, num_nodes, dtype=int)
+            indices = numpy.linspace(0, len(time_data)-1, num_nodes, dtype=numpy.int32)
             return ([float(time_data[i]) for i in indices],
                     [float(temp1_data[i]) for i in indices],
                     [float(temp2_data[i]) for i in indices])
 
     #launches designer
-    def designer(self) -> None:
+    def designer(self, background_mode:bool = False) -> None:
         #disconnect mouse cross if ON
         if self.crossmarker:
             self.togglecrosslines()
@@ -17637,14 +17826,15 @@ class tgraphcanvas(QObject):
         if len(self.analysisresultsstr) > 0:
             self.aw.deleteBackground()
 
-        if self.timex:
+        if (not background_mode and self.timex) or (background_mode and self.timeB):
             # Show dialog to select number of spline nodes
-            from artisanlib.dialogs import DesignerSplineNodesDlg
             dialog = DesignerSplineNodesDlg(self.aw, self.aw, default_nodes=10)
             if dialog.exec():
+                self.designer_loaded_foreground_profile_file = self.aw.curFile
                 num_nodes = dialog.get_num_nodes()
-                res = self.initfromprofile(num_nodes=num_nodes)
+                res = self.initfromprofile(num_nodes=num_nodes, background_mode=background_mode)
                 if res:
+                    self.designer_background_mode = background_mode
                     self.ax_lines_clear()
                     self.ax_annotations_clear() # remove background profiles annotations (has to be done before reset!)
                     # we also have to remove those extra event annotations if in combo mode
@@ -17660,6 +17850,7 @@ class tgraphcanvas(QObject):
         else:
             #if no profile found
             #
+            self.designer_background_mode = background_mode
             # reset also the special event copy held for the designer
             self.eventtimecopy = []
             self.eventtimecopy = []
@@ -17707,6 +17898,7 @@ class tgraphcanvas(QObject):
             obj = None
             if os.path.exists(filename):
                 with open(filename, encoding='utf-8') as f:
+                    import ast
                     obj=ast.literal_eval(f.read())
             if obj and 'timex' in obj and 'temp1' in obj and 'temp2' in obj:
                 self.timex = obj['timex']
@@ -17779,42 +17971,55 @@ class tgraphcanvas(QObject):
         # init designer timez
         self.designer_timez = [float(w) for w in numpy.arange(self.timex[0],self.timex[-1],self.time_step_size)]
         # set initial RoR z-axis limits
-        self.setDesignerDeltaAxisLimits(self.DeltaETflag, self.DeltaBTflag)
+        self.setDesignerDeltaAxisLimits(self.DeltaETflag and self.autodeltaxET, self.DeltaBTflag and self.autodeltaxBT)
         self.redrawdesigner(force=True)
 
     #loads main points from a profile so that they can be edited
-    def initfromprofile(self, num_nodes: int = 0) -> bool:
+    def initfromprofile(self, num_nodes: int = 0, background_mode:bool = False) -> bool:
         """Initialize designer from existing profile by fitting a spline.
 
         Args:
             num_nodes: Number of spline nodes to fit. If 0, uses landmark-based method (old behavior).
+            background_mode: if set we assume working on the background profile
 
         Returns:
             True if successful, False otherwise.
         """
-        if self.timeindex[0] == -1 or self.timeindex[6] == 0:
-            QMessageBox.information(self.aw, QApplication.translate('Message','Designer Init'),
-                                    QApplication.translate('Message','Unable to start designer.\nProfile missing [CHARGE] or [DROP]'))
+        if ((background_mode and (self.timeindexB[0] == -1 or self.timeindexB[6] == 0)) or
+                not background_mode and (self.timeindex[0] == -1 or self.timeindex[6] == 0)):
+#            QMessageBox.information(self.aw, QApplication.translate('Message','Designer Init'),
+#                                    QApplication.translate('Message','Unable to start designer.\nProfile missing [CHARGE] or [DROP]'))
+            artisan_information(self.aw, self.aw,
+                QApplication.translate('Message','Unable to start designer.\nProfile missing [CHARGE] or [DROP]'),
+                QApplication.translate('Message','Designer Init'))
             self.disconnect_designer()
             return False
 
         #save events. They will be deleted on qmc.reset()
-        self.specialeventsStringscopy = self.specialeventsStrings[:]
-        self.specialeventsvaluecopy = self.specialeventsvalue[:]
-        self.specialeventstypecopy = self.specialeventstype[:]
+        self.specialeventsStringscopy = (self.backgroundEStrings[:] if background_mode else self.specialeventsStrings[:])
+        self.specialeventsvaluecopy = (self.backgroundEvalues[:] if background_mode else self.specialeventsvalue[:])
+        self.specialeventstypecopy = (self.backgroundEtypes[:] if background_mode else self.specialeventstype[:])
         self.eventtimecopy = []
-        for spe in self.specialevents:
-            #save relative time of events
-            self.eventtimecopy.append(self.timex[spe]-self.timex[self.timeindex[0]])
-        self.etypescopy = self.etypes[:]
+        if background_mode:
+            for spe in self.backgroundEvents:
+                #save relative time of events
+                self.eventtimecopy.append(self.timeB[spe]-self.timeB[self.timeindexB[0]])
+        else:
+            for spe in self.specialevents:
+                #save relative time of events
+                self.eventtimecopy.append(self.timex[spe]-self.timex[self.timeindex[0]])
+        self.etypescopy = (self.Betypes[:] if background_mode else self.etypes[:])
 
         # Save landmark times before any modifications
-        timeindexhold:list[float] = [self.timex[idx] if 0 <= idx < len(self.timex) else 0 for idx in self.timeindex]
+        timeindexhold:list[float] = (
+            [self.timeB[idx] if 0 <= idx < len(self.timeB) else 0 for idx in self.timeindexB]
+            if background_mode else
+            [self.timex[idx] if 0 <= idx < len(self.timex) else 0 for idx in self.timeindex])
 
         if num_nodes > 0:
             # NEW METHOD: Fit spline with specified number of nodes
             # Fit the spline to the existing profile data
-            fitted_times, fitted_temp1, fitted_temp2 = self.fit_spline_to_profile(num_nodes)
+            fitted_times, fitted_temp1, fitted_temp2 = self.fit_spline_to_profile(num_nodes, background_mode)
 
             if not fitted_times:
                 # Fitting failed, fall back to old method
@@ -17822,7 +18027,7 @@ class tgraphcanvas(QObject):
             else:
                 # we remember time axis limits to reconstruct after reset
                 startofx = self.startofx
-                endofx = self.endofx
+                endofx = (fitted_times[-1]+30 if background_mode else self.endofx)
 
                 res = self.reset()  #erase screen
                 if not res:
@@ -17843,28 +18048,43 @@ class tgraphcanvas(QObject):
         if num_nodes == 0:
             # OLD METHOD: Extract only landmark points (backwards compatibility)
             #find lowest point from profile to be converted
-            lpindex = self.aw.findTP()
-            if lpindex != -1 and lpindex not in self.timeindex:
+            lpindex = (self.aw.findTPbackground() if background_mode else self.aw.findTP())
+            if not background_mode and lpindex != -1 and lpindex not in self.timeindex:
                 lptime = self.timex[lpindex]
                 lptemp2 = self.temp2[lpindex]
                 # we only consider TP if its BT is at least 20 degrees lower than the CHARGE temperature
                 if self.temp2[self.timeindex[0]] < (lptemp2 + 20):
+                    lpindex = -1
+            if background_mode and lpindex != -1 and lpindex not in self.timeindexB:
+                lptime = self.timeB[lpindex]
+                lptemp2 = self.temp2B[lpindex]
+                # we only consider TP if its BT is at least 20 degrees lower than the CHARGE temperature
+                if self.temp2B[self.timeindexB[0]] < (lptemp2 + 20):
                     lpindex = -1
             else:
                 lpindex = -1
                 lptime = -1
                 lptemp2 = -1
 
-            timez,t1,t2 = [self.timex[self.timeindex[0]]],[self.temp1[self.timeindex[0]]],[self.temp2[self.timeindex[0]]]    #first CHARGE point
-            for i in range(1,len(self.timeindex)):
-                if self.timeindex[i]:                           # fill up empty lists with main points (FCs, etc). match from timeindex
-                    timez.append(self.timex[self.timeindex[i]])  #add time
-                    t1.append(self.temp1[self.timeindex[i]])    #add temp1
-                    t2.append(self.temp2[self.timeindex[i]])    #add temp2
+            timez = ([self.timeB[self.timeindexB[0]]] if background_mode else [self.timex[self.timeindex[0]]])
+            t1 = ([self.temp1B[self.timeindexB[0]]] if background_mode else [self.temp1[self.timeindex[0]]])
+            t2 = ([self.temp2B[self.timeindexB[0]]] if background_mode else [self.temp2[self.timeindex[0]]])
+            if background_mode:
+                for i in range(1,len(self.timeindexB)):
+                    if self.timeindexB[i]:                           # fill up empty lists with main points (FCs, etc). match from timeindex
+                        timez.append(self.timeB[self.timeindexB[i]])  #add time
+                        t1.append(self.temp1B[self.timeindexB[i]])    #add temp1
+                        t2.append(self.temp2B[self.timeindexB[i]])    #add temp2
+            else:
+                for i in range(1,len(self.timeindex)):
+                    if self.timeindex[i]:                           # fill up empty lists with main points (FCs, etc). match from timeindex
+                        timez.append(self.timex[self.timeindex[i]])  #add time
+                        t1.append(self.temp1[self.timeindex[i]])    #add temp1
+                        t2.append(self.temp2[self.timeindex[i]])    #add temp2
 
             # we remember time axis limits to reconstruct after reset (which might alter them such that they do not fit to the profile data any longer!)
             startofx = self.startofx
-            endofx = self.endofx
+            endofx = (timez[-1]+30 if background_mode else self.endofx)
 
             res = self.reset()  #erase screen
             if not res:
@@ -17890,15 +18110,12 @@ class tgraphcanvas(QObject):
         self.timealign(redraw=False)
 
         self.xaxistosm(redraw=False)
-#        # import UnivariateSpline needed to draw the curve in designer
-#        from scipy.interpolate import UnivariateSpline # @UnusedImport # pylint: disable=import-error
-#        global UnivariateSpline # pylint: disable=global-statement
         # init designer timez
         self.designer_timez = [float(w) for w in numpy.arange(self.timex[0],self.timex[-1],self.time_step_size)]
         # set initial RoR z-axis limits
-        self.setDesignerDeltaAxisLimits(self.DeltaETflag, self.DeltaBTflag)
+        self.setDesignerDeltaAxisLimits(self.DeltaETflag and self.autodeltaxET, self.DeltaBTflag and self.autodeltaxBT)
 
-        self.redrawdesigner(force=True)                                   #redraw the designer screen
+        self.redrawdesigner(force=True) #redraw the designer screen
 
         return True
 
@@ -17940,26 +18157,26 @@ class tgraphcanvas(QObject):
                     self.delta_ax.set_ylim(self.zlimit_min,self.zlimit)
                 if self.zgrid != 0:
                     d = self.zlimit - self.zlimit_min
-                    steps = int(round(d/5))
+                    steps = round(d/5)
                     if steps > 50:
-                        steps = int(round(steps/10))*10
+                        steps = round(steps/10)*10
                     elif steps > 10:
-                        steps = int(round(steps/5))*5
+                        steps = round(steps/5)*5
                     elif steps > 5:
                         steps = 5
                     else:
-                        steps = int(round(steps/2))*2
+                        steps = round(steps/2)*2
                     auto_grid = max(2,steps)
                     if auto_grid != self.zgrid:
                         self.zgrid = auto_grid
                         if self.zgrid > 0:
                             self.delta_ax.yaxis.set_major_locator(ticker.MultipleLocator(self.zgrid))
                             self.delta_ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
-                            for i in self.delta_ax.get_yticklines():
+                            for i in self.delta_ax.get_yticklines():  # pyrefly:ignore[not-callable]
                                 i.set_markersize(10)
                             for i in self.delta_ax.yaxis.get_minorticklines():
                                 i.set_markersize(5)
-                            for label in self.delta_ax.get_yticklabels() :
+                            for label in self.delta_ax.get_yticklabels():  # pyrefly:ignore[not-callable]
                                 label.set_fontsize('small')
                             if not self.LCDdecimalplaces:
                                 self.delta_ax.minorticks_off()
@@ -18066,11 +18283,11 @@ class tgraphcanvas(QObject):
                 # initialize bitblit background
                 axfig = self.ax.get_figure()
                 if axfig is not None and hasattr(self.fig.canvas,'copy_from_bbox'):
-                    self.ax_background_designer = self.fig.canvas.copy_from_bbox(axfig.bbox)  # ty:ignore[call-non-callable]  # pyright: ignore[reportAttributeAccessIssue]
+                    self.ax_background_designer = self.fig.canvas.copy_from_bbox(axfig.bbox)  # ty:ignore[not-callable]  # pyright: ignore[reportAttributeAccessIssue]
 
             # restore background
             if hasattr(self.fig.canvas,'restore_region'):
-                self.fig.canvas.restore_region(self.ax_background_designer) # ty:ignore[call-non-callable] # pyright: ignore[reportAttributeAccessIssue]
+                self.fig.canvas.restore_region(self.ax_background_designer) # ty:ignore[not-callable] # pyright: ignore[reportAttributeAccessIssue]
 
 
             #create statistics bar
@@ -18219,7 +18436,7 @@ class tgraphcanvas(QObject):
 
             designermenu.addSeparator()
 
-            resetAction = QAction(QApplication.translate('Contextual Menu', 'Reset Designer'),self)
+            resetAction = QAction(QApplication.translate('Contextual Menu', 'Reset'),self)
             resetAction.triggered.connect(self.reset_designer)
             designermenu.addAction(resetAction)
 
@@ -18227,7 +18444,13 @@ class tgraphcanvas(QObject):
             configAction.triggered.connect(self.desconfig)
             designermenu.addAction(configAction)
 
-            designermenu.exec(QCursor.pos()) # ty:ignore
+            designermenu.addSeparator()
+
+            exitAction = QAction(QApplication.translate('Contextual Menu', 'Exit'),self)
+            exitAction.triggered.connect(self.aw.exitTriggered)
+            designermenu.addAction(exitAction)
+
+            designermenu.exec(QCursor.pos())
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
 
@@ -18246,7 +18469,7 @@ class tgraphcanvas(QObject):
                     self.indexpoint = event_ind
                 elif isinstance(event_ind, (list, numpy.ndarray)):
                     if len(event_ind)>0: # pyright:ignore[reportUnknownArgumentType]
-                        i:int = event_ind[0] # ty:ignore[invalid-assignment]
+                        i:int = event_ind[0]
                         self.indexpoint = i
                     else:
                         return
@@ -18280,9 +18503,9 @@ class tgraphcanvas(QObject):
         finishphasetime = self.timex[self.timeindex[6]] - self.timex[self.timeindex[2]]
 
         if totaltime:
-            dryphaseP = int(round(dryphasetime*100./totaltime))
-            midphaseP = int(round(midphasetime*100./totaltime))
-            finishphaseP = int(round(finishphasetime*100./totaltime))
+            dryphaseP = round(dryphasetime*100./totaltime)
+            midphaseP = round(midphasetime*100./totaltime)
+            finishphaseP = round(finishphasetime*100./totaltime)
         else:
             return
 
@@ -18664,9 +18887,8 @@ class tgraphcanvas(QObject):
 
 
     #converts from a designer profile to a normal profile
-    def convert_designer(self) -> None:
+    def convert_designer(self, filename:str|None) -> None:
         try:
-            self.disconnect_designer()
 
             from scipy.interpolate import UnivariateSpline
             #pylint: disable=E0611
@@ -18734,24 +18956,37 @@ class tgraphcanvas(QObject):
             elif self.reproducedesigner == 4:
                 self.designer_create_ramp_command()
 
+            self.disconnect_designer()
+
+            if filename:
+                # save profile
+                self.aw.fileSave(filename, copy=True)
+                self.fileClean()
+                if self.designer_loaded_foreground_profile_file is not None:
+                    self.aw.loadFile(self.designer_loaded_foreground_profile_file)
+                else:
+                    self.reset(soundOn=False, fireResetAction=False)
+                self.aw.loadBackgroundSignal.emit(filename, False, True)
+
             self.redraw()
             self.aw.sendmessage(QApplication.translate('Message', 'New profile created'))
 
         except ValueError:
             _, _, exc_tb = sys.exc_info()
             self.adderror(QApplication.translate('Error Message', 'Value Error:') + ' createFromDesigner()',getattr(exc_tb, 'tb_lineno', '?'))
-            return
 
         except Exception as e: # pylint: disable=broad-except
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
             self.adderror((QApplication.translate('Error Message', 'Exception:') + ' createFromDesigner() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
-            return
+
 
     #activates mouse events
     def connect_designer(self) -> None:
         if not self.designerflag:
             self.designerflag = True
+            self.designer_dashboard_was_active_on_open = self.aw.dashboard.dashboard_active()
+            self.aw.dashboard.hide_dashboard()
             self.aw.designerAction.setChecked(True)
             self.canvas.setCursor(Qt.CursorShape.PointingHandCursor)
             self.mousepress = False
@@ -18768,6 +19003,9 @@ class tgraphcanvas(QObject):
     def disconnect_designer(self) -> None:
         self.designerflag = False
         self.aw.designerAction.setChecked(False)
+        if self.designer_dashboard_was_active_on_open:
+            self.aw.dashboard.show_dashboard()
+        self.designer_dashboard_was_active_on_open = False
         for dc in self.designerconnections:
             if dc is not None:
                 self.fig.canvas.mpl_disconnect(dc)
@@ -18891,7 +19129,7 @@ class tgraphcanvas(QObject):
     def designer_create_sv_command(self) -> None:
         self.clean_old_pid_commands()
         for i in range(len(self.timeindex)-1):
-            command = 'SETSV::{self.temp1[self.timeindex[i+1]]:.1f}'
+            command = f'SETSV::{self.temp1[self.timeindex[i+1]]:.1f}'
             if i > 0 and self.timeindex[i]:
                 self.addEvent(
                     self.timeindex[i],
@@ -18950,7 +19188,7 @@ class tgraphcanvas(QObject):
     @pyqtSlot()
     @pyqtSlot(bool)
     def addTocuppingnotes(self, _:bool = False) -> None:
-        descriptor = str(self.wheelnames[self.wheelx][self.wheelz])
+        descriptor = self.wheelnames[self.wheelx][self.wheelz]
         if self.cuppingnotes == '':
             self.cuppingnotes = descriptor
         else:
@@ -18961,7 +19199,7 @@ class tgraphcanvas(QObject):
     @pyqtSlot()
     @pyqtSlot(bool)
     def addToroastingnotes(self, _:bool = False) -> None:
-        descriptor =  str(self.wheelnames[self.wheelx][self.wheelz]) + ' '
+        descriptor =  self.wheelnames[self.wheelx][self.wheelz] + ' '
         if self.roastingnotes == '':
             self.roastingnotes = descriptor
         else:
@@ -18999,22 +19237,28 @@ class tgraphcanvas(QObject):
                 self.wheellocationz = ydata
 
         elif event.button == 3:
-            designermenu = QMenu(self.aw) # if we bind this to self, we inherit the background-color: transparent from self.fig
-            cuppingAction = QAction(QApplication.translate('Contextual Menu', 'Add to Cupping Notes'),self)
+            wheelmenu = QMenu(self.aw) # if we bind this to self, we inherit the background-color: transparent from self.fig
+            cuppingAction = QAction(QApplication.translate('Contextual Menu', 'Add to cupping notes'),self)
             cuppingAction.triggered.connect(self.addTocuppingnotes)
-            designermenu.addAction(cuppingAction)
+            wheelmenu.addAction(cuppingAction)
 
-            roastingAction = QAction(QApplication.translate('Contextual Menu', 'Add to Roasting Notes'),self)
+            roastingAction = QAction(QApplication.translate('Contextual Menu', 'Add to roasting notes'),self)
             roastingAction.triggered.connect(self.addToroastingnotes)
-            designermenu.addAction(roastingAction)
+            wheelmenu.addAction(roastingAction)
 
-            designermenu.addSeparator()
+            wheelmenu.addSeparator()
 
             editAction = QAction(QApplication.translate('Contextual Menu', 'Edit'),self)
             editAction.triggered.connect(self.editmode)
-            designermenu.addAction(editAction)
+            wheelmenu.addAction(editAction)
 
-            designermenu.exec(QCursor.pos()) # ty: ignore
+            wheelmenu.addSeparator()
+
+            exitAction = QAction(QApplication.translate('Contextual Menu', 'Exit'),self)
+            exitAction.triggered.connect(self.aw.exitTriggered)
+            wheelmenu.addAction(exitAction)
+
+            wheelmenu.exec(QCursor.pos())
 
     @pyqtSlot()
     @pyqtSlot(bool)
@@ -19066,7 +19310,7 @@ class tgraphcanvas(QObject):
 
             # fixing yticks with matplotlib.ticker "FixedLocator"
             try:
-                ticks_loc = [float(tick) for tick in self.ax2.get_yticks()]
+                ticks_loc = [float(tick) for tick in self.ax2.get_yticks()]  # pyrefly:ignore[not-callable]
                 self.ax2.yaxis.set_major_locator(ticker.FixedLocator(ticks_loc))
             except Exception: # pylint: disable=broad-except
                 pass
@@ -19081,9 +19325,9 @@ class tgraphcanvas(QObject):
                 #tick.label1On = False
                 tick.label1.set_visible(False)
             #delete yaxis
-            locs = self.ax2.get_yticks()
+            locs = self.ax2.get_yticks()  # pyrefly:ignore[not-callable]
             labels = ['']*len(locs)
-            self.ax2.set_yticklabels(labels)
+            self.ax2.set_yticklabels(labels) # pyrefly:ignore[not-callable]
 
             names = self.wheelnames[:]
             Wradii:list[float] = self.wradii[:]
@@ -19157,7 +19401,7 @@ class tgraphcanvas(QObject):
                 barwheel.append(self.ax2.bar(theta, radii, width=segmentwidth, bottom=lbottom[z],edgecolor=self.wheellinecolor,
                                         linewidth=self.wheellinewidth,picker=3))
                 #set color, alpha, and text
-                for count, (_, barwheel[z]) in enumerate(zip(radii, barwheel[z], strict=True)): # noqa: B020 # type:ignore # pyright: error: "object*" is not iterable
+                for count, (_, barwheel[z]) in enumerate(zip(radii, barwheel[z], strict=True)): # noqa: B020 # pyright:ignore # pyright error: "object*" is not iterable
                     barwheel_z = barwheel[z]
                     if isinstance(barwheel_z, Rectangle):
                         barwheel_z.set_facecolor(self.wheelcolor[z][count])
@@ -19192,8 +19436,8 @@ class tgraphcanvas(QObject):
             wlen = len(wc)
             for i in range(wlen):
                 color = QColor()
-                color.setHsv(int(round((360/wlen)*i*self.wheelcolorpattern)),255,255,255)
-                wc[i] = str(color.name()) # pyrefly: ignore[bad-assignment]
+                color.setHsv(round((360/wlen)*i*self.wheelcolorpattern),255,255,255)
+                wc[i] = color.name()
 
     # sets parent and corrects segment lengths so that child fits inside parent (multiple children can be set to same parent)
     # input: z = index of parent in previous wheel    # wn = wheel number    # idx = index of element in wheel x
@@ -19226,7 +19470,7 @@ class tgraphcanvas(QObject):
 #############################     MOUSE CROSS     #############################
 
     def togglecrosslines(self) -> None:
-        if not self.crossmarker and not self.designerflag and not self.flagstart:  #if not projection flag
+        if not self.crossmarker and not self.designerflag and not self.flagon:  #if not projection flag
             #turn ON
             self.l_horizontalcrossline = None
             self.l_verticalcrossline = None
@@ -19333,17 +19577,10 @@ class tgraphcanvas(QObject):
                 if self.profileDataSemaphore.available() < 1:
                     self.profileDataSemaphore.release(1)
 
-    def __to_ascii(self, s:str) -> str:
-        utf8_string = str(s)
-        for k, uml in self.umlaute_dict.items():
-            utf8_string = utf8_string.replace(k, uml)
-        from unidecode import unidecode
-        return unidecode(utf8_string)
-
     # convert German Umlauts if Dijkstra font is selected
     def __dijkstra_to_ascii(self, s:str) -> str:
         if self.graphfont in {1,9,10}: # font Humor, Dijkstra, or Xkcd selected
-            return self.__to_ascii(s)
+            return to_ascii(s)
         return s
 
     # this method may be called from outside tpgraphcanvas
@@ -19356,7 +19593,7 @@ class tgraphcanvas(QObject):
 ###     Sample thread
 ########################################################################################
 
-class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class SampleThread(QThread):
     sample_processingSignal = pyqtSignal(bool,list,list,list)
     terminatingSignal = pyqtSignal()
 
@@ -19366,7 +19603,7 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
         self.aw = aw
 
         # NOTE: this should be smaller than self.min_delay (currently 0.1)
-        if str(platform.system()).startswith('Windows'):
+        if platform.system().startswith('Windows'):
             self.accurate_delay_cutoff = 3*10e-3 # was 10e-3 = 0.01
         else:
             self.accurate_delay_cutoff = 3*5e-3 # was 5e-3 = 0.005
@@ -19388,17 +19625,18 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
             return tx,-1.0,-1.0
 
     def sample_extra_device(self, i:int) -> tuple[float,float,float]:
-        try:
-            if self.aw.simulator is None or self.aw.qmc.extradevices[i] == 22: # the PID SV/DUTY we show from the computed readings
-                tx,t1,t2 = self.aw.extraser[i].devicefunctionlist[self.aw.qmc.extradevices[i]]()
-            else:
-                tx = self.aw.qmc.timeclock.elapsedMilli()
-                t1,t2 = self.aw.simulator.readextra(i,(tx if self.aw.qmc.flagstart else 0))
-            return tx,float(t1),float(t2)
-        except Exception: # pylint: disable=broad-except
-#            _log.exception(e)
-            tx = self.aw.qmc.timeclock.elapsedMilli()
-            return tx,-1.0,-1.0
+        if self.aw.qmc.extradevices[i] != 18: # manual device 'NONE' cannot be used as extra device
+            try:
+                if self.aw.simulator is None or self.aw.qmc.extradevices[i] == 22: # the PID SV/DUTY we show from the computed readings
+                    tx,t1,t2 = self.aw.extraser[i].devicefunctionlist[self.aw.qmc.extradevices[i]]()
+                else:
+                    tx = self.aw.qmc.timeclock.elapsedMilli()
+                    t1,t2 = self.aw.simulator.readextra(i,(tx if self.aw.qmc.flagstart else 0))
+                return tx,float(t1),float(t2)
+            except Exception: # pylint: disable=broad-except
+                pass
+        tx = self.aw.qmc.timeclock.elapsedMilli()
+        return tx,-1.0,-1.0
 
     # fetch the raw samples from the main and all extra devices once per interval
     def sample(self) -> None:
@@ -19483,7 +19721,7 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
         try:
             self.aw.qmc.flagsamplingthreadrunning = True
             if sys.platform.startswith('darwin'):
-                from Foundation import NSAutoreleasePool # type: ignore[import-untyped] # @UnresolvedImport  # pylint: disable=import-error,no-name-in-module
+                from Foundation import NSAutoreleasePool # type:ignore[attr-defined, import-untyped, unused-ignore] # @UnresolvedImport  # pylint: disable=import-error,no-name-in-module # ty:ignore[missing-module-member]
                 pool = NSAutoreleasePool.alloc().init()  # @UndefinedVariable # pylint: disable=maybe-no-member # noqa: F841
             self.aw.qmc.afterTP = False
             if not self.aw.qmc.flagon:
@@ -19498,7 +19736,7 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
             while True:
                 if self.aw.qmc.flagon:
                     if next_time is None:
-                        next_time = libtime.perf_counter() + interval
+                        next_time = libtime.perf_counter()
                     else:
                         time_to_sleep = next_time - libtime.perf_counter()
                         if time_to_sleep>=0:
@@ -19519,7 +19757,6 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
                 else:
                     self.aw.qmc.flagsampling = False # type: ignore[unreachable] # mypy: Statement is unreachable  # we signal that we are done with sampling
                     # port is disconnected in OFFmonitor by calling disconnectProbes() => disconnectProbesFromSerialDevice()
-                    self.quit()
                     break  #thread ends
                 # increment the next_time stamp by one interval, but skip tasks if we are behind schedule:
                 # NOTE: libtime.perf_counter() - next_time can get negative if we are too early thus we need a max(0, ) here
@@ -19538,7 +19775,7 @@ class SampleThread(QThread): # pyrefly:ignore[invalid-inheritance] # pyright: ig
 ###     Artisan thread Server
 #########################################################################################################
 
-class Athreadserver(QWidget): # pyrefly:ignore[invalid-inheritance] # pylint: disable=too-few-public-methods # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class Athreadserver(QWidget):
     terminatingSignal = pyqtSignal()
 
     def __init__(self, aw:'ApplicationWindow') -> None:
@@ -19551,6 +19788,7 @@ class Athreadserver(QWidget): # pyrefly:ignore[invalid-inheritance] # pylint: di
 
             #connect graphics to GUI thread
             sthread.sample_processingSignal.connect(self.aw.qmc.sample_processing)
+            sthread.finished.connect(sthread.deleteLater)
             sthread.terminatingSignal.connect(self.terminating)
             sthread.start(QThread.Priority.TimeCriticalPriority) # TimeCriticalPriority > HighestPriority > HighPriority > NormalPriority > LowPriority
             sthread.wait(300)    #needed in some Win OS

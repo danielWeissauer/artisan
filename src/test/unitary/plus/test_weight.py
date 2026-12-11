@@ -32,7 +32,6 @@ import pytest
 # Modules that need isolation for weight tests
 modules_to_isolate = [
     'PyQt6.QtCore',
-    'PyQt5.QtCore',
     'artisanlib.scale',
     'statemachine',
     'dataclasses',
@@ -53,7 +52,6 @@ for module_name in modules_to_isolate:
 # Create comprehensive mocks for required dependencies only
 mock_modules = {
     'PyQt6.QtCore': Mock(),
-    'PyQt5.QtCore': Mock(),
     'artisanlib.scale': Mock(),
     'statemachine': Mock(),
     'dataclasses': Mock(),
@@ -200,12 +198,6 @@ sys.modules['PyQt6.QtCore'].QTimer = MockQTimer # type: ignore[attr-defined]
 sys.modules['PyQt6.QtCore'].QSemaphore = Mock(return_value=mock_qsemaphore) # type: ignore[attr-defined]
 sys.modules['PyQt6.QtCore'].pyqtSlot = mock_pyqt_slot # type: ignore[attr-defined]
 
-sys.modules['PyQt5.QtCore'].QObject = MockQObject # type: ignore[attr-defined]
-sys.modules['PyQt5.QtCore'].QTimer = MockQTimer # type: ignore[attr-defined]
-sys.modules['PyQt5.QtCore'].QSemaphore = Mock(return_value=mock_qsemaphore) # type: ignore[attr-defined]
-sys.modules['PyQt5.QtCore'].pyqtSlot = mock_pyqt_slot # type: ignore[attr-defined]
-
-
 # Mock statemachine components
 class MockState:
     def __init__(self, *args:Any, **kwargs:Any) -> None:
@@ -313,7 +305,7 @@ weight.PROCESS_STATE = MockProcessState   # type:ignore[assignment, misc]
 
 
 @pytest.fixture(scope='session', autouse=True)
-def ensure_weight_isolation() -> Generator[None, None, None]:
+def ensure_weight_isolation() -> Generator[None]:
     """
     Ensure modules are properly isolated for weight tests at session level.
 
@@ -343,7 +335,7 @@ def ensure_weight_isolation() -> Generator[None, None, None]:
 
 
 @pytest.fixture(scope='module', autouse=True)
-def cleanup_weight_mocks() -> Generator[None, None, None]:
+def cleanup_weight_mocks() -> Generator[None]:
     """
     Clean up weight test mocks at module level to prevent cross-file contamination.
 
@@ -357,7 +349,7 @@ def cleanup_weight_mocks() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def reset_weight_state() -> Generator[None, None, None]:
+def reset_weight_state() -> Generator[None]:
     """
     Reset weight module state before each test to ensure test independence.
 
@@ -783,8 +775,8 @@ class TestWeightManager:
         assert weight.WeightManager.MIN_EMPTY_BUCKET_RECOGNITION_TOLERANCE == 10
         assert weight.WeightManager.ROASTED_BUCKET_TOLERANCE == 15
         assert weight.WeightManager.TAP_CANCEL_THRESHOLD == 100
-        assert weight.WeightManager.WAIT_BEFORE_DONE == 5000
-        assert weight.WeightManager.WAIT_BEFORE_CANCEL == 5000
+        assert weight.WeightManager.WAIT_BEFORE_DONE == 3000
+        assert weight.WeightManager.WAIT_BEFORE_CANCEL == 3000
 
     def test_roasted_container_weight_valid_index(self, mock_displays:Mock) -> None:
         """Test roasted_container_weight method with valid index."""
@@ -1062,7 +1054,7 @@ class TestWeightManager:
             manager = weight.WeightManager(mock_aw, mock_displays, mock_scale_manager)
 
             # Act
-            result = manager.scale_empty(1, 100, 130)  # 30g difference, outside 25g tight tolerance
+            result = manager.scale_empty(1, 100, 140)  # 40g difference, outside 30g tight tolerance
 
             # Assert
             assert result is False

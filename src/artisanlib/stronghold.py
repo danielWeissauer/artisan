@@ -1,6 +1,26 @@
 #
 # ABOUT
-# Stronghold XLS Roast Profile importer for Artisan
+# Stronghold XLS roast profile importer for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
 
 import openpyxl
 import logging
@@ -28,7 +48,7 @@ def extractProfileStrongholdXLSX(file:str,
 
     book = openpyxl.load_workbook(file)
     sheet = book.worksheets[0] # first sheet
-    first_row = sheet[1]  # pyrefly: ignore[bad-argument-type]
+    first_row = sheet[1]
     keys:list[str]|None = None # data of columns with empty string as key are ignored
     machine:str = ''
     machine_size:float = 0
@@ -65,12 +85,12 @@ def extractProfileStrongholdXLSX(file:str,
             if key != '':
                 data[key] = []
         # extract data
-        for row in range(2, sheet.max_row + 1): # pyrefly: ignore[bad-argument-type]
+        for row in range(2, sheet.max_row + 1):
             try:
                 for i, key in enumerate(keys):
                     if key != '':
                         if key == 'Time':
-                            data[key].append(stringtoseconds(str(sheet.cell(row, i+1).value))) # pyrefly: ignore[bad-argument-type]
+                            data[key].append(stringtoseconds(str(sheet.cell(row, i+1).value)))
                         else:
                             data[key].append(sheet.cell(row, i+1).value) # type:ignore[arg-type]
             except Exception as e:  # pylint: disable=broad-except
@@ -106,11 +126,11 @@ def extractProfileStrongholdXLSX(file:str,
             res['extraname2'] = ['DT']
             res['extratimex'] = [res['timex'][:]] # pyright:ignore
             if 'IT' in data and len(data['IT']) == tx_len:
-                res['extratemp1'] = [data['IT']] # type:ignore[list-item]
+                res['extratemp1'] = [[float(x) for x in data['IT']]]
             else:
                 res['extratemp1'] = [[-1.0]*tx_len]
             if 'DT' in data and len(data['DT']) == tx_len:
-                res['extratemp2'] = [data['DT']] # type:ignore[list-item]
+                res['extratemp2'] = [[float(x) for x in data['DT']]]
             else:
                 res['extratemp2'] = [[-1.0]*tx_len]
             res['extramathexpression1'] = ['']
@@ -140,9 +160,9 @@ def extractProfileStrongholdXLSX(file:str,
 
                 res['specialevents'] = [e[0] for e in events]
                 res['specialeventstype'] = [e[1] for e in events]
-                res['specialeventsvalue'] = [eventsExternal2InternalValue(int(round(float(e[2])))) for e in events]
+                res['specialeventsvalue'] = [eventsExternal2InternalValue(round(float(e[2]))) for e in events]
                 res['specialeventsStrings'] = ['']*len(events)
-                res['etypes'] = alt_etypesdefault
+                res['etypes'] = [encodeLocalStrict(etype) for etype in alt_etypesdefault]
                 res['etypes'][0] = res['etypes'][1] + 'H'
                 res['etypes'][0] = res['etypes'][0] + 'S'
 

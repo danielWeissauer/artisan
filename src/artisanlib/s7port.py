@@ -1,17 +1,27 @@
 #
 # ABOUT
-# S7 support for Artisan
-
+# S7 support for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
@@ -22,11 +32,8 @@ from typing import Final, TYPE_CHECKING, no_type_check
 
 if TYPE_CHECKING:
     from snap7.client import Client as S7Client
+    from snap7.type import Area
     from artisanlib.main import ApplicationWindow # noqa: F401 # pylint: disable=unused-import
-
-from snap7.type import Area # type:ignore[import-not-found, unused-ignore]
-from snap7.util.getters import get_bool, get_int, get_real
-from snap7.util.setters import set_bool, set_int, set_real
 
 from artisanlib.util import isOpen, max_blocks, min_blocks
 
@@ -100,7 +107,7 @@ class s7port:
         self.COMsemaphore:QSemaphore = QSemaphore(1)
 
         # we do not use the snap7 enums here to avoid the import for non S7 users
-        self.areas:list[Area]|None = None # type:ignore[reportPossiblyUnboundVariable, unused-ignore, no-any-unimported] # lazy initialized in initArray() on connect
+        self.areas:list[Area]|None = None # lazy initialized in initArray() on connect
         self.last_request_timestamp:float = time.time()
         self.min_time_between_requests:float = 0.04
 
@@ -114,6 +121,7 @@ class s7port:
     @no_type_check # as types changed between vs 1.x and 2.x
     def initArrays(self) -> None:
         if self.areas is None:
+            from snap7.type import Area
             self.areas = [
                     Area.PE, # 129, 0x81
                     Area.PA, # 130, 0x82
@@ -156,13 +164,13 @@ class s7port:
             if self.SVtype == 1:
                 self.writeFloat(self.PID_area-1,self.PID_db_nr,self.PID_SV_register,sv*multiplier)
             else:
-                self.writeInt(self.PID_area-1,self.PID_db_nr,self.PID_SV_register,int(round(sv*multiplier)))
+                self.writeInt(self.PID_area-1,self.PID_db_nr,self.PID_SV_register, round(sv*multiplier))
 
     def isConnected(self) -> bool:
         # the check on the CPU state is needed as get_connected() still returns True if the connect got terminated from the peer due to a bug in snap7
         # disconnects and clears the S7 plc objects if get_connected() but not str(self.plc.get_cpu_state()) == "S7CpuStatusRun" to force a clear restart
 #        return self.plc is not None and self.plc.get_connected() and str(self.plc.get_cpu_state()) == "S7CpuStatusRun"
-        if self.plc is not None and ((self.is_connected and not self.commError) or (self.plc.get_connected() and str(self.plc.get_cpu_state()) == 'S7CpuStatusRun')):
+        if self.plc is not None and ((self.is_connected and not self.commError) or (self.plc.get_connected() and self.plc.get_cpu_state() == 'S7CpuStatusRun')):
             return True
 #            if str(self.plc.get_cpu_state()) == "S7CpuStatusRun":
 #                return True
@@ -286,14 +294,6 @@ class s7port:
         for area, db_numbers in activeRegisters.items():
             for db_nr, registers in db_numbers.items():
                 sequences:list[tuple[int, int]] = (max_blocks(registers, max_register_segment=s7port.MAX_REGISTER_SEGMENT) if self.fetch_max_blocks else min_blocks(registers))
-#                sorted_registers:list[int] = sorted(registers)
-#                if self.fetch_max_blocks:
-#                    sequences = [(sorted_registers[0],sorted_registers[-1])]
-#                else:
-#                    # split in successive sequences
-#                    gaps:list[list[int]] = [[s, e] for s, e in zip(sorted_registers, sorted_registers[1:], strict=False) if s+1 < e]
-#                    edges:Iterator[int] = iter(sorted_registers[:1] + sum(gaps, []) + sorted_registers[-1:])
-#                    sequences = list(zip(edges, edges, strict=True)) # list of pairs of the form (start-register,end-register) # ty:ignore
                 if area not in self.activeRegisterSequences:
                     self.activeRegisterSequences[area] = {}
                 self.activeRegisterSequences[area][db_nr] = sequences
@@ -385,6 +385,7 @@ class s7port:
                 ba = self.plc.read_area(self.areas[area],dbnumber,start,4)
                 if len(ba) != 4:
                     raise Exception(f'read_area({area},{dbnumber},{start},4) returned result of length {len(ba)}') # pylint: disable=broad-exception-raised
+                from snap7.util.setters import set_real
                 set_real(ba, 0, float(value))
                 self.waitToEnsureMinTimeBetweenRequests()
                 self.plc.write_area(self.areas[area],dbnumber,start,ba)
@@ -416,7 +417,8 @@ class s7port:
                 ba = self.plc.read_area(self.areas[area],dbnumber,start,2)
                 if len(ba) != 2:
                     raise Exception(f'read_area({area},{dbnumber},{start},2) returned result of length {len(ba)}') # pylint: disable=broad-exception-raised
-                set_int(ba, 0, int(round(value)))
+                from snap7.util.setters import set_int
+                set_int(ba, 0, round(value))
                 self.waitToEnsureMinTimeBetweenRequests()
                 self.plc.write_area(self.areas[area],dbnumber,start,ba)
             else:
@@ -447,8 +449,9 @@ class s7port:
                 ba = self.plc.read_area(self.areas[area],dbnumber,start,2)
                 if len(ba) != 2:
                     raise Exception(f'read_area({area},{dbnumber},{start},2) returned result of length {len(ba)}') # pylint: disable=broad-exception-raised
-                new_val = (int(round(value)) & and_mask) | (or_mask & (and_mask ^ 0xFFFF))
-                set_int(ba, 0, int(new_val))
+                new_val = (round(value) & and_mask) | (or_mask & (and_mask ^ 0xFFFF))
+                from snap7.util.setters import set_int
+                set_int(ba, 0, new_val)
                 self.waitToEnsureMinTimeBetweenRequests()
                 self.plc.write_area(self.areas[area],dbnumber,start,ba)
             else:
@@ -479,7 +482,8 @@ class s7port:
                 ba = self.plc.read_area(self.areas[area],dbnumber,start,1)
                 if len(ba) != 1:
                     raise Exception(f'read_area({area},{dbnumber},{start},1) returned result of length {len(ba)}') # pylint: disable=broad-exception-raised
-                set_bool(ba, 0, int(index), bool(value))
+                from snap7.util.setters import set_bool
+                set_bool(ba, 0, index, value)
                 self.waitToEnsureMinTimeBetweenRequests()
                 self.plc.write_area(self.areas[area],dbnumber,start,ba)
             else:
@@ -510,6 +514,7 @@ class s7port:
                 if area in self.readingsCache and dbnumber in self.readingsCache[area] and start in self.readingsCache[area][dbnumber] \
                     and start+1 in self.readingsCache[area][dbnumber] and start+2 in self.readingsCache[area][dbnumber] \
                     and start+3 in self.readingsCache[area][dbnumber]:
+                    from snap7.util.getters import get_real
                     # cache hit
                     res = bytearray([
                         self.readingsCache[area][dbnumber][start],
@@ -548,6 +553,7 @@ class s7port:
                 if self.commError: # we clear the previous error and send a message
                     self.commError = False
                     self.aw.qmc.adderror(QApplication.translate('Error Message','S7 Communication Resumed'))
+                from snap7.util.getters import get_real
                 r = get_real(res,0)
                 if self.aw.seriallogflag:
                     self.aw.addserial(f'S7 readFloat({area},{dbnumber},{start},{force}) => {r}')
@@ -584,6 +590,7 @@ class s7port:
                 res = self.plc.read_area(self.areas[area],dbnumber,start,4)
                 if len(res) != 4:
                     raise Exception(f'read_area({area},{dbnumber},{start},4) returned result of length {len(res)}') # pylint: disable=broad-exception-raised
+                from snap7.util.getters import get_real
                 return get_real(res,0)
             return None
         except Exception as e: # pylint: disable=broad-except
@@ -607,6 +614,7 @@ class s7port:
                     res = bytearray([
                         self.readingsCache[area][dbnumber][start],
                         self.readingsCache[area][dbnumber][start+1]])
+                    from snap7.util.getters import get_int
                     r = get_int(res,0)
                     if self.aw.seriallogflag:
                         self.aw.addserial(f'S7 readInt_cached({area},{dbnumber},{start},{force}) => {r}')
@@ -639,6 +647,7 @@ class s7port:
                 if self.commError: # we clear the previous error and send a message
                     self.commError = False
                     self.aw.qmc.adderror(QApplication.translate('Error Message','S7 Communication Resumed'))
+                from snap7.util.getters import get_int
                 r = get_int(res,0)
                 if self.aw.seriallogflag:
                     self.aw.addserial(f'S7 readInt({area},{dbnumber},{start},{force}) => {r}')
@@ -677,6 +686,7 @@ class s7port:
                 res = self.plc.read_area(self.areas[area],dbnumber,start,2)
                 if len(res) != 2:
                     raise Exception(f'read_area({area},{dbnumber},{start},2) returned result of length {len(res)}') # pylint: disable=broad-exception-raised
+                from snap7.util.getters import get_int
                 return get_int(res,0)
             return None
         except Exception as e: # pylint: disable=broad-except
@@ -698,6 +708,7 @@ class s7port:
                     # cache hit
                     res = bytearray([
                         self.readingsCache[area][dbnumber][start]])
+                    from snap7.util.getters import get_bool
                     r = get_bool(res,0,index)
                     if self.aw.seriallogflag:
                         self.aw.addserial(f'S7 readBool_cached({area},{dbnumber},{start},{index},{force}) => {r}')
@@ -730,6 +741,7 @@ class s7port:
                 if self.commError: # we clear the previous error and send a message
                     self.commError = False
                     self.aw.qmc.adderror(QApplication.translate('Error Message','S7 Communication Resumed'))
+                from snap7.util.getters import get_bool
                 r = get_bool(res,0,index)
                 if self.aw.seriallogflag:
                     self.aw.addserial(f'S7 readBool({area},{dbnumber},{start},{index},{force}) => {r}')

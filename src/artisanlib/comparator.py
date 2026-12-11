@@ -1,23 +1,34 @@
 #
 # ABOUT
-# Artisan Roast Comparator
-
+# artisan roast comparator
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
 import sys
 import platform
 import numpy
+from pathlib import Path
 from matplotlib import ticker, transforms # type:ignore[untyped-import,unused-ignore]
 from matplotlib import rcParams # type:ignore[untyped-import,unused-ignore]
 import logging
@@ -27,29 +38,29 @@ from typing import override, Final, TypedDict, Literal, cast, TYPE_CHECKING
 if TYPE_CHECKING:
     from artisanlib.main import ApplicationWindow # noqa: F401 # pylint: disable=unused-import
     from artisanlib.atypes import ProfileData # pylint: disable=unused-import
-    from matplotlib.lines import Line2D # type:ignore[untyped-import,unused-ignore]# pylint: disable=unused-import
-    from matplotlib.backend_bases import PickEvent # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.lines import Line2D # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
+    from matplotlib.backend_bases import PickEvent, Event # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
     from matplotlib.legend import Legend # type:ignore[untyped-import,unused-ignore] # pylint: disable=unused-import
     from PyQt6.QtWidgets import QLayoutItem, QLayout, QScrollBar # pylint: disable=unused-import
     from PyQt6.QtGui import QStandardItem, QKeyEvent, QDropEvent, QDragEnterEvent, QCloseEvent # pylint: disable=unused-import
     from PyQt6.QtCore import QMimeData # pylint: disable=unused-import
 
-from artisanlib.util import (deltaLabelUTF8, decodeLocal, decodeLocalStrict, stringfromseconds, fromFtoCstrict,
-        fromCtoFstrict, fill_gaps, float2float, deserialize, float2str)
 from artisanlib.suppress_errors import suppress_stdout_stderr
-from artisanlib.dialogs import ArtisanDialog
-from artisanlib.widgets import MyQComboBox
-from artisanlib.qcheckcombobox import CheckComboBox
-
 with suppress_stdout_stderr():
-    from matplotlib import colormaps
+    from matplotlib import colormaps # pyrefly:ignore[missing-module-attribute]
 
 from PyQt6.QtCore import (Qt, pyqtSignal, pyqtSlot, QSettings, QFile, QTextStream, QUrl,
     QFileInfo, QDate, QTime, QDateTime)
 from PyQt6.QtGui import (QColor, QDesktopServices, QStandardItemModel)
-from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QTableWidget, QPushButton,
-    QComboBox, QSizePolicy, QHBoxLayout, QVBoxLayout, QHeaderView, QTableWidgetItem, QCheckBox)
+from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QTableWidget, QCheckBox,
+    QComboBox, QSizePolicy, QHBoxLayout, QVBoxLayout, QHeaderView, QTableWidgetItem)
 
+from artisanlib.util import (deltaLabelUTF8, decodeLocal, decodeLocalStrict, stringfromseconds, fromFtoCstrict,
+        fromCtoFstrict, fill_gaps, float2float, deserialize, float2str, smooth_list)
+from artisanlib.dialogs import ArtisanDialog
+from artisanlib.widgets import MyQComboBox, ArtisanMinorPushButton
+from artisanlib.qcheckcombobox import CheckComboBox
+from artisanlib.styles import horizontal_header_style, vertical_header_style, table_style
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
 
@@ -87,20 +98,17 @@ class RoastProfile:
         self.aligned:bool = True # if the profile could not be aligned it is not drawn
         self.active:bool = True # if selected or all are unselected; active profiles are drawn in color, inactive profiles in gray
         self.color:tuple[float, float, float, float] = color
-        hslf:tuple[float|None, float|None, float|None, float|None] = QColor.fromRgbF(*color).getHslF() # ty:ignore[missing-argument]
+        hslf:tuple[float, float, float, float] = QColor.fromRgbF(*color).getHslF()
         self.gray:tuple[float, float, float, float]
-        ch:float|None = hslf[0]
-        cl:float|None = hslf[2]
-        ca:float|None = hslf[3]
-        if ch is not None and cl is not None and ca is not None:
-            g0 = QColor.fromHslF(ch,0,cl,ca)
-        else:
-            g0 = QColor.fromHslF(0.5,0,0.5,0.5) # saturation set to 0
+        ch:float = hslf[0]
+        cl:float = hslf[2]
+        ca:float = hslf[3]
+        g0_color:QColor = QColor.fromHslF(ch,0.0,cl,ca) # pyright:ignore[reportUnknownArgumentType]
         self.gray = (
-                g0.redF(),
-                g0.greenF(),
-                g0.blueF(),
-                g0.alphaF())
+                g0_color.redF(),
+                g0_color.greenF(),
+                g0_color.blueF(),
+                g0_color.alphaF())
         self.label:str = ''
         self.title:str = ''
         #
@@ -209,7 +217,7 @@ class RoastProfile:
                     self.extraDelta1 = delta1
                     self.extraDelta2 = delta2
         # temperature conversion
-        m = str(profile['mode']) if 'mode' in profile else self.aw.qmc.mode
+        m = profile.get('mode', self.aw.qmc.mode)
         self.ambientTemp: float
         if 'ambientTemp' in profile:
             self.ambientTemp = profile['ambientTemp']
@@ -237,7 +245,7 @@ class RoastProfile:
             try:
                 batchprefix:str|None = decodeLocal(profile['roastbatchprefix']) # pyright:ignore[reportTypedDictNotRequiredAccess]
                 if batchprefix is not None:
-                    self.label = batchprefix + str(int(profile['roastbatchnr']))[:10] # pyright:ignore[reportTypedDictNotRequiredAccess]
+                    self.label = batchprefix + str(profile['roastbatchnr'])[:10] # pyright:ignore[reportTypedDictNotRequiredAccess]
             except Exception: # pylint: disable=broad-except
                 pass
         if 'specialevents' in profile:
@@ -269,7 +277,7 @@ class RoastProfile:
                 roastdate_str:str|None = decodeLocal(profile['roastdate'])
                 if roastdate_str is not None:
                     date = QDate.fromString(roastdate_str)
-                    if not date.isValid(): # ty:ignore[no-matching-overload]
+                    if not date.isValid():
                         date = QDate.currentDate()
                 else:
                     date = QDate.currentDate()
@@ -327,15 +335,15 @@ class RoastProfile:
                 self.metadata['weight'] = str(w).rstrip('0').rstrip('.') + weight_unit
         if 'moisture_greens' in profile and profile['moisture_greens'] != 0.0:
             self.metadata['moisture_greens'] = profile['moisture_greens']
-        if 'ambientTemp' in profile:
+        if 'ambientTemp' in profile and self.ambientTemp != 0:
             self.metadata['ambientTemp'] = f'{float2float(self.ambientTemp):g}{self.aw.qmc.mode}'
-        if 'ambient_humidity' in profile:
+        if 'ambient_humidity' in profile and profile['ambient_humidity'] != 0:
             self.metadata['ambient_humidity'] = f"{float2float(profile['ambient_humidity']):g}%"
-        if 'ambient_pressure' in profile:
+        if 'ambient_pressure' in profile and profile['ambient_pressure'] != 0:
             self.metadata['ambient_pressure'] = f"{float2float(profile['ambient_pressure']):g}hPa"
-        if 'computed' in profile and 'weight_loss' in profile['computed']:
+        if 'computed' in profile and 'weight_loss' in profile['computed'] and 'weight' in profile and profile['weight'][1] != 0.0:
             self.metadata['weight_loss'] = f"-{profile['computed']['weight_loss']:g}%"
-        if 'ground_color' in profile:
+        if 'ground_color' in profile and profile['ground_color'] != 0:
             self.metadata['ground_color'] = f"#{float2str(profile['ground_color'])}"
         if 'computed' in profile and 'AUC' in profile['computed'] and \
                 profile['computed']['AUC'] != 0:
@@ -366,8 +374,10 @@ class RoastProfile:
             timex_lin = numpy.linspace(self.timex[0],self.timex[-1],len(self.timex))
         else:
             timex_lin = None
-        self.stemp1 = list(self.aw.qmc.smooth_list(self.timex,self.temp1,window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin))
-        self.stemp2 = list(self.aw.qmc.smooth_list(self.timex,self.temp2,window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin))
+        self.stemp1 = list(smooth_list(self.timex,self.temp1,window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts))
+        self.stemp2 = list(smooth_list(self.timex,self.temp2,window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts))
         # we resample the temperatures of extra device curves to regular interval timestamps
         self.extrastemp1 = []
         self.extrastemp2 = []
@@ -376,12 +386,16 @@ class RoastProfile:
                 timex_lin = numpy.linspace(timex[0],timex[-1],len(timex))
             else:
                 timex_lin = None
-            self.extrastemp1.append(list(self.aw.qmc.smooth_list(timex,self.extratemp1[i],window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin)))
-            self.extrastemp2.append(list(self.aw.qmc.smooth_list(timex,self.extratemp2[i],window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin)))
+            self.extrastemp1.append(list(smooth_list(timex,self.extratemp1[i],window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts)))
+            self.extrastemp2.append(list(smooth_list(timex,self.extratemp2[i],window_len=self.aw.qmc.curvefilter,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts)))
         # recompute deltas
         cf = self.aw.qmc.curvefilter*2 # we smooth twice as heavy for PID/RoR calculation as for normal curve smoothing
-        t1 = self.aw.qmc.smooth_list(self.timex,self.temp1,window_len=cf,decay_smoothing=decay_smoothing_p,a_lin=timex_lin)
-        t2 = self.aw.qmc.smooth_list(self.timex,self.temp2,window_len=cf,decay_smoothing=decay_smoothing_p,a_lin=timex_lin)
+        t1 = smooth_list(self.timex,self.temp1,window_len=cf,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts)
+        t2 = smooth_list(self.timex,self.temp2,window_len=cf,decay_smoothing=decay_smoothing_p,a_lin=timex_lin,
+                medfilt_factor=self.aw.qmc.median_filter_factor, filter_dropouts=self.aw.qmc.filterDropOuts)
         if self.timeindex[0]>-1:
             RoR_start = min(self.timeindex[0]+10, len(self.timex)-1)
         else:
@@ -422,16 +436,17 @@ class RoastProfile:
         self.events_timex = []
         if self.stemp1 is not None and self.stemp2 is not None: # type:ignore[redundant-expr]
             for ti in self.timeindex[:-1]:
-                temp1:float|None = (self.stemp1[ti] if len(self.stemp1)>ti else None) # pyrefly: ignore
-                temp2:float|None = (self.stemp2[ti] if len(self.stemp2)>ti else None) # pyrefly: ignore
-                if ((len(self.events1) == 0 and ti != -1) or ti > 0): # pyrefly: ignore[bad-argument-type]
-                    self.events1.append(temp1)
-                    self.events2.append(temp2)
-                    self.events_timex.append(self.timex[ti])
-                else:
-                    self.events1.append(None)
-                    self.events2.append(None)
-                    self.events_timex.append(None)
+                if ti >= 0 and len(self.timex)>0:
+                    temp1:float|None = (self.stemp1[ti] if len(self.stemp1)>ti else None)
+                    temp2:float|None = (self.stemp2[ti] if len(self.stemp2)>ti else None)
+                    if ((len(self.events1) == 0 and ti != -1) or ti > 0):
+                        self.events1.append(temp1)
+                        self.events2.append(temp2)
+                        self.events_timex.append(self.timex[ti])
+                    else:
+                        self.events1.append(None)
+                        self.events2.append(None)
+                        self.events_timex.append(None)
         # update special events
         if self.specialevents is not None and self.specialeventstype is not None and self.specialeventsvalue is not None:
             # calculated bot and top corresponding to the temperature positions of the event values 0 and 100
@@ -458,8 +473,8 @@ class RoastProfile:
             for i,e in enumerate(self.specialevents):
                 try:
                     etime:float = self.timex[e]
-                    etype:float = self.specialeventstype[i]  # pyrefly: ignore[unsupported-operation]
-                    evalue:float = self.aw.qmc.eventsInternal2ExternalValue(self.specialeventsvalue[i]) * value_factor + value_offset # pyrefly: ignore[unsupported-operation]
+                    etype:float = self.specialeventstype[i]
+                    evalue:float = self.aw.qmc.eventsInternal2ExternalValue(self.specialeventsvalue[i]) * value_factor + value_offset
                     # remember last event value per type before CHARGE
                     if (not self.aw.qmc.compareBBP and self.timeindex[0] != -1 and e < self.timeindex[0]):
                         if etype == 0:
@@ -499,19 +514,21 @@ class RoastProfile:
                 except Exception as ex: # pylint: disable=broad-except
                     _log.exception(ex)
             # add a last event at DROP/END to extend the lines to the end of roast
-            if not self.aw.qmc.compareRoast and self.aw.qmc.compareBBP:
-                # BBP-only mode
-                end = (self.timex[-1] if self.timeindex[0] == -1 else self.timex[self.timeindex[0]])
-            else:
-                end = (self.timex[-1] if self.timeindex[6] == 0 else self.timex[self.timeindex[6]])
-            if self.E1:
-                self.E1.append((end,self.E1[-1][1]))
-            if self.E2:
-                self.E2.append((end,self.E2[-1][1]))
-            if self.E3:
-                self.E3.append((end,self.E3[-1][1]))
-            if self.E4:
-                self.E4.append((end,self.E4[-1][1]))
+            # (only for non-empty profiles)
+            if len(self.timex)>0:
+                if not self.aw.qmc.compareRoast and self.aw.qmc.compareBBP:
+                    # BBP-only mode
+                    end = (self.timex[-1] if self.timeindex[0] == -1 else self.timex[self.timeindex[0]])
+                else:
+                    end = (self.timex[-1] if self.timeindex[6] == 0 else self.timex[self.timeindex[6]])
+                if self.E1:
+                    self.E1.append((end,self.E1[-1][1]))
+                if self.E2:
+                    self.E2.append((end,self.E2[-1][1]))
+                if self.E3:
+                    self.E3.append((end,self.E3[-1][1]))
+                if self.E4:
+                    self.E4.append((end,self.E4[-1][1]))
 
     def firstTime(self) -> float:
         try:
@@ -529,7 +546,7 @@ class RoastProfile:
         try:
             return self.timex[self.endTimeIdx]
         except Exception: # pylint: disable=broad-except
-            return self.timex[-1]
+            return (self.timex[-1] if len(self.timex)>0 else 0)
 
     def setVisible(self, b:bool) -> None:
         self.visible = b
@@ -618,7 +635,7 @@ class RoastProfile:
         if self.aw.qmc.swapdeltalcds:
             alpha[2] = self.alpha[3]
             alpha[3] = self.alpha[2]
-        for ll, a in zip( # type:ignore[unused-ignore] # pright: error: "object*" is not iterable
+        for ll, a in zip(
                 [
                     self.l_mainEvents2, self.l_temp2,
                     self.l_mainEvents1, self.l_temp1,
@@ -672,7 +689,7 @@ class RoastProfile:
                 ll.set_xdata(numpy.array([x-offset for x in self.timex]))
 
         # shifting the extra curves
-        for i, (ll1, ll2) in enumerate(zip(self.l_extratemp1, self.l_extratemp2, strict=True)): # ty:ignore
+        for i, (ll1, ll2) in enumerate(zip(self.l_extratemp1, self.l_extratemp2, strict=True)):
             if ll1 is not None:
                 ll1.set_transform(deltaTransZero if self.extraDelta1[i] else tempTransZero) # we reset the transformation to avoid a double shift along the timeaxis
                 ll1.set_xdata(numpy.array([x-offset for x in self.extratimex[i]]))
@@ -735,7 +752,7 @@ class RoastProfile:
         self.l_events2 = None
         self.l_events3 = None
         self.l_events4 = None
-        for i, (ll1, ll2) in enumerate(zip(self.l_extratemp1, self.l_extratemp2, strict=True)): # ty:ignore
+        for i, (ll1, ll2) in enumerate(zip(self.l_extratemp1, self.l_extratemp2, strict=True)):
             try:
                 if ll1 is not None:
                     ll1.remove()
@@ -899,7 +916,7 @@ class RoastProfile:
     def drawEvents(self, events:list[tuple[float, float]], n:int) -> 'Line2D|None':
         if self.aw.qmc.ax is not None:
             if events:
-                timex,values = zip(*events, strict=True) # ty:ignore
+                timex,values = zip(*events, strict=True)
             else:
                 timex,values = (),()
             line, = self.aw.qmc.ax.plot(list(timex), list(values), color=(self.color if self.active else self.gray),
@@ -922,7 +939,7 @@ class RoastProfile:
         self.l_events4 =  self.drawEvents(self.E4, 3)
 
 
-class CompareTableWidget(QTableWidget): # pyrefly:ignore[invalid-inheritance] # pyright: ignore [reportGeneralTypeIssues] # Argument to class must be a base class
+class CompareTableWidget(QTableWidget):
     deleteKeyPressed = pyqtSignal()
 
     @pyqtSlot('QKeyEvent')
@@ -954,13 +971,15 @@ class roastCompareDlg(ArtisanDialog):
     __slots__ = [ 'foreground', 'background', 'maxentries', 'basecolors', 'profiles', 'label_number', 'l_align', 'legend', 'legendloc_pos', 'addButton',
         'deleteButton', 'alignnames', 'alignComboBox', 'eventsComboBox', 'cb', 'model',
         'pick_handler_id', 'modeComboBox', 'buttonCONTROL_org_state_hidden', 'buttonONOFF_org_state_hidden',
-        'buttonRESET_org_state_hidden', 'buttonSTARTSTOP_org_state_hidden', 'profileTable', 'delta_axis_visible' ]
+        'buttonRESET_org_state_hidden', 'buttonSTARTSTOP_org_state_hidden', 'profileTable', 'delta_axis_visible', 'dashboard_was_active_on_open']
 
     def __init__(self, parent:QWidget, aw:'ApplicationWindow', foreground:str|None = None, background:str|None = None) -> None:
         super().__init__(parent, aw)
 
         if platform.system() == 'Darwin':
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow) # show tool window even if app is in background (see https://bugreports.qt.io/browse/QTBUG-57581)
+
+        self.dashboard_was_active_on_open = self.aw.dashboard.dashboard_active()
 
         self.setAcceptDrops(True)
 
@@ -980,12 +999,20 @@ class roastCompareDlg(ArtisanDialog):
         self.legendloc_pos:tuple[float,float]|None = None
         # table
         self.profileTable = CompareTableWidget()
+        self.profileTable.setStyleSheet(table_style(self.aw.app.darkmode))
+        self.profileTable.setShowGrid(False)
         self.createProfileTable()
         # buttons
-        self.addButton = QPushButton(QApplication.translate('Button','Add'))
+        self.addButton = ArtisanMinorPushButton(QApplication.translate('Button','Add'),
+            'add-01-stroke-rounded-white.svg',
+            'add-01-stroke-rounded-dark.svg',
+            self.aw.app.darkmode)
         self.addButton.clicked.connect(self.add)
         self.addButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.deleteButton = QPushButton(QApplication.translate('Button','Delete'))
+        self.deleteButton = ArtisanMinorPushButton(QApplication.translate('Button','Delete'),
+            'delete-02-stroke-rounded-white.svg',
+            'delete-02-stroke-rounded-dark.svg',
+            self.aw.app.darkmode)
         self.deleteButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.deleteButton.clicked.connect(self.delete)
         # configurations
@@ -1045,19 +1072,21 @@ class roastCompareDlg(ArtisanDialog):
         settings1Layout = QHBoxLayout()
         settings1Layout.addWidget(self.modeComboBox)
         settings1Layout.addStretch()
-        settings1Layout.addSpacing(10)
-        settings1Layout.addStretch()
+        settings1Layout.addSpacing(8)
         settings1Layout.addWidget(alignLabel)
+        settings1Layout.addSpacing(4)
         settings1Layout.addWidget(self.alignComboBox)
 
         settings2Layout = QHBoxLayout()
         settings2Layout.addWidget(self.cb)
-        settings1Layout.addSpacing(2)
+        settings2Layout.addSpacing(4)
         settings2Layout.addWidget(self.eventsComboBox)
 
         settingsLayout = QVBoxLayout()
         settingsLayout.addLayout(settings2Layout)
         settingsLayout.addLayout(settings1Layout)
+        settingsLayout.setSpacing(2)
+        settingsLayout.setContentsMargins(0, 5, 0, 10)
 
         buttonLayout = QHBoxLayout()
         buttonLayout.addStretch()
@@ -1065,12 +1094,13 @@ class roastCompareDlg(ArtisanDialog):
         buttonLayout.addSpacing(10)
         buttonLayout.addWidget(self.deleteButton)
         buttonLayout.addStretch()
+        buttonLayout.setContentsMargins(0, 10, 0, 10)
         mainLayout = QVBoxLayout()
         mainLayout.addLayout(settingsLayout)
         mainLayout.addWidget(self.profileTable)
         mainLayout.addLayout(buttonLayout)
         mainLayout.setSpacing(0)
-        mainLayout.setContentsMargins(0, 0, 0, 0)
+        mainLayout.setContentsMargins(5, 0, 5, 0)
         self.setLayout(mainLayout)
 
         # we want minimize and close buttons, but no maximize buttons
@@ -1088,12 +1118,12 @@ class roastCompareDlg(ArtisanDialog):
         self.buttonRESET_org_state_hidden = self.aw.buttonRESET.isHidden() # RESET
         self.buttonONOFF_org_state_hidden = self.aw.buttonONOFF.isHidden() # ON/OFF
         self.buttonSTARTSTOP_org_state_hidden = self.aw.buttonSTARTSTOP.isHidden() # START/STOP
-        self.buttonCONTROL_org_state_hidden = self.aw.buttonCONTROL.isHidden() # CONTROL
+        self.buttonCONTROL_org_state_hidden = self.aw.buttonCONTROLwidget.isHidden() # CONTROL
 
         self.disableButtons()
         self.aw.disableEditMenus(compare=True)
 
-        self.pick_handler_id = self.aw.qmc.fig.canvas.mpl_connect('pick_event', self.onpick_event) # type: ignore[arg-type] # incompatible type "Callable[[PickEvent], None]"; expected "Callable[[Event], Any]
+        self.pick_handler_id = self.aw.qmc.fig.canvas.mpl_connect('pick_event', cast('Callable[[Event],None]', self.onpick_event))
 
         settings = QSettings()
         if settings.contains('CompareGeometry'):
@@ -1107,7 +1137,7 @@ class roastCompareDlg(ArtisanDialog):
     def keyPressEvent(self, a0: 'QKeyEvent|None') -> None:
         try:
             if a0 is not None:
-                k = int(a0.key())
+                k = a0.key()
                 if k == 71:                       #G (toggle time auto axis mode)
                     self.modeComboBox.setCurrentIndex((self.modeComboBox.currentIndex()+1) % 3)
                 else:
@@ -1151,13 +1181,13 @@ class roastCompareDlg(ArtisanDialog):
         if not self.buttonSTARTSTOP_org_state_hidden:
             self.aw.buttonSTARTSTOP.show() # START/STOP
         if not self.buttonCONTROL_org_state_hidden:
-            self.aw.buttonCONTROL.show() # CONTROL
+            self.aw.buttonCONTROLwidget.show() # CONTROL
 
     def disableButtons(self) -> None:
         self.aw.buttonRESET.hide() # RESET
         self.aw.buttonONOFF.hide() # ON/OFF
         self.aw.buttonSTARTSTOP.hide() # START/STOP
-        self.aw.buttonCONTROL.hide() # CONTROL
+        self.aw.buttonCONTROLwidget.hide() # CONTROL
 
     ### DRAWING
 
@@ -1211,11 +1241,11 @@ class roastCompareDlg(ArtisanDialog):
             if self.delta_axis_visible and self.aw.qmc.zgrid>0:
                 self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.MultipleLocator(self.aw.qmc.zgrid))
                 self.aw.qmc.delta_ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
-                for i in self.aw.qmc.delta_ax.get_yticklines():
+                for i in self.aw.qmc.delta_ax.get_yticklines():  # pyrefly:ignore[not-callable]
                     i.set_markersize(10)
                 for i in self.aw.qmc.delta_ax.yaxis.get_minorticklines():
                     i.set_markersize(5)
-                for label in self.aw.qmc.delta_ax.get_yticklabels() :
+                for label in self.aw.qmc.delta_ax.get_yticklabels():  # pyrefly:ignore[not-callable]
                     label.set_fontproperties(prop)
             else:
                 self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.NullLocator())
@@ -1227,39 +1257,6 @@ class roastCompareDlg(ArtisanDialog):
         randomness = 12 # 2 (16 default)
         rcParams['path.sketch'] = (scale, length, randomness)
 
-        if self.aw.qmc.ax is None:
-            self.aw.qmc.ax = self.aw.qmc.fig.add_subplot(111,facecolor=self.aw.qmc.palette['background'])
-        if self.aw.qmc.delta_ax is None:
-            self.aw.qmc.delta_ax = self.aw.qmc.ax.twinx()
-
-        self.aw.qmc.fig.suptitle('')
-        self.aw.qmc.ax.set_title('')
-        self.aw.qmc.ax.clear()
-        self.aw.qmc.ax.set_facecolor(self.aw.qmc.palette['background'])
-        self.aw.qmc.delta_ax.clear()
-        self.aw.qmc.ax.set_ylim(self.aw.qmc.ylimit_min, self.aw.qmc.ylimit)
-        grid_axis:Literal['both', 'x', 'y']|None = None
-        if self.aw.qmc.temp_grid and self.aw.qmc.time_grid:
-            grid_axis = 'both'
-        elif self.aw.qmc.temp_grid:
-            grid_axis = 'y'
-        elif self.aw.qmc.time_grid:
-            grid_axis = 'x'
-        if grid_axis is not None:
-            self.aw.qmc.ax.grid(True,
-                axis = grid_axis,
-                color = self.aw.qmc.palette['grid'],
-                linestyle = self.aw.qmc.gridstyles[self.aw.qmc.gridlinestyle],
-                linewidth = self.aw.qmc.gridthickness,
-                alpha = self.aw.qmc.gridalpha,
-                sketch_params = 0,
-                path_effects = [])
-
-        self.aw.qmc.ax.spines.top.set_visible(bool(self.aw.qmc.xgrid != 0 and self.aw.qmc.ygrid != 0 and self.aw.qmc.zgrid != 0 and self.delta_axis_visible))
-        self.aw.qmc.ax.spines.bottom.set_visible(self.aw.qmc.xgrid != 0)
-        self.aw.qmc.ax.spines.left.set_visible(self.aw.qmc.ygrid != 0)
-        self.aw.qmc.ax.spines.right.set_visible(bool(self.aw.qmc.zgrid != 0 and self.delta_axis_visible))
-
         prop = self.aw.mpl_fontproperties.copy()
         prop.set_size('small')
         fontprop_medium = self.aw.mpl_fontproperties.copy()
@@ -1267,97 +1264,136 @@ class roastCompareDlg(ArtisanDialog):
         fontprop_large = self.aw.mpl_fontproperties.copy()
         fontprop_large.set_size('large')
 
-        temp_axis_label = ('' if self.aw.qmc.ygrid == 0 else self.aw.qmc.mode)
-        self.aw.qmc.ax.set_ylabel(temp_axis_label,color=self.aw.qmc.palette['ylabel'],rotation=0,labelpad=10,fontproperties=fontprop_medium)
+        self.aw.qmc.fig.suptitle('')
 
-        #time_axis_label = ("" if self.aw.qmc.xgrid == 0 else self.aw.arabicReshape(QApplication.translate('Label', 'min')))
-        time_axis_label = '' # always hide as not very productive
-        self.aw.qmc.set_xlabel(time_axis_label)
+        if self.aw.qmc.ax is None:
+            self.aw.qmc.ax = self.aw.qmc.fig.add_subplot(111,facecolor=self.aw.qmc.palette['background'])
+        if self.aw.qmc.delta_ax is None and self.aw.qmc.ax is not None: # pyright:ignore[reportUnnecessaryComparison]
+            self.aw.qmc.delta_ax = self.aw.qmc.ax.twinx()
 
-        tick_dir = 'inout'
-        self.aw.qmc.ax.tick_params(\
-            axis='x',           # changes apply to the x-axis
-            which='both',       # both major and minor ticks are affected
-            bottom=True,        # ticks along the bottom edge are on
-            top=False,          # ticks along the top edge are off
-            direction=tick_dir,
-            labelbottom=True)   # labels along the bottom edge are on
-        self.aw.qmc.ax.tick_params(\
-            axis='y',           # changes apply to the y-axis
-            which='both',       # both major and minor ticks are affected
-            right=False,
-            bottom=True,        # ticks along the bottom edge are on
-            top=False,          # ticks along the top edge are off
-            direction=tick_dir,
-            labelbottom=True)   # labels along the bottom edge are on
+        if self.aw.qmc.ax is not None: # pyright:ignore[reportUnnecessaryComparison]
+            self.aw.qmc.ax.set_title('')
+            self.aw.qmc.ax.clear()
+            self.aw.qmc.ax.set_facecolor(self.aw.qmc.palette['background'])
 
-        for label in self.aw.qmc.ax.get_xticklabels() :
-            label.set_fontproperties(prop)
-        for label in self.aw.qmc.ax.get_yticklabels() :
-            label.set_fontproperties(prop)
+            self.aw.qmc.ax.set_ylim(self.aw.qmc.ylimit_min, self.aw.qmc.ylimit)
+            grid_axis:Literal['both', 'x', 'y']|None = None
+            if self.aw.qmc.temp_grid and self.aw.qmc.time_grid:
+                grid_axis = 'both'
+            elif self.aw.qmc.temp_grid:
+                grid_axis = 'y'
+            elif self.aw.qmc.time_grid:
+                grid_axis = 'x'
+            if grid_axis is not None:
+                self.aw.qmc.ax.grid(True,
+                    axis = grid_axis,
+                    color = self.aw.qmc.palette['grid'],
+                    linestyle = self.aw.qmc.gridstyles[self.aw.qmc.gridlinestyle],
+                    linewidth = self.aw.qmc.gridthickness,
+                    alpha = self.aw.qmc.gridalpha,
+                    sketch_params = 0,
+                    path_effects = [])
 
-        # format temperature as int, not float in the cursor position coordinate indicator
-        self.aw.qmc.ax.fmt_ydata = self.aw.qmc.fmt_data
-        self.aw.qmc.ax.fmt_xdata = self.aw.qmc.fmt_timedata
+            self.aw.qmc.ax.spines.top.set_visible(bool(self.aw.qmc.xgrid != 0 and self.aw.qmc.ygrid != 0 and self.aw.qmc.zgrid != 0 and self.delta_axis_visible))
+            self.aw.qmc.ax.spines.bottom.set_visible(self.aw.qmc.xgrid != 0)
+            self.aw.qmc.ax.spines.left.set_visible(self.aw.qmc.ygrid != 0)
+            self.aw.qmc.ax.spines.right.set_visible(bool(self.aw.qmc.zgrid != 0 and self.delta_axis_visible))
 
-        self.aw.qmc.ax.set_zorder(self.aw.qmc.delta_ax.get_zorder()+1) # put ax in front of delta_ax (which remains empty!)
-        #create a second set of axes in the same position as self.ax
+            temp_axis_label = ('' if self.aw.qmc.ygrid == 0 else self.aw.qmc.mode)
+            self.aw.qmc.ax.set_ylabel(temp_axis_label,color=self.aw.qmc.palette['ylabel'],rotation=0,labelpad=10,fontproperties=fontprop_medium)
 
-        self.aw.qmc.delta_ax.tick_params(\
-            axis='y',           # changes apply to the y-axis
-            which='both',       # both major and minor ticks are affected
-            left=False,         # ticks along the left edge are off
-            bottom=False,       # ticks along the bottom edge are off
-            top=False,          # ticks along the top edge are off
-            direction='inout', # tick_dir # this does not work as ticks are not drawn at all in ON mode with this!?
-            labelright=True,
-            labelleft=False,
-            labelbottom=False)   # labels along the bottom edge are off
+            #time_axis_label = ("" if self.aw.qmc.xgrid == 0 else self.aw.arabicReshape(QApplication.translate('Label', 'min')))
+            time_axis_label = '' # always hide as not very productive
+            self.aw.qmc.set_xlabel(time_axis_label)
 
-        self.aw.qmc.ax.patch.set_visible(True)
+            tick_dir = 'inout'
+            self.aw.qmc.ax.tick_params(\
+                axis='x',           # changes apply to the x-axis
+                which='both',       # both major and minor ticks are affected
+                bottom=True,        # ticks along the bottom edge are on
+                top=False,          # ticks along the top edge are off
+                direction=tick_dir,
+                labelbottom=True)   # labels along the bottom edge are on
+            self.aw.qmc.ax.tick_params(\
+                axis='y',           # changes apply to the y-axis
+                which='both',       # both major and minor ticks are affected
+                right=False,
+                bottom=True,        # ticks along the bottom edge are on
+                top=False,          # ticks along the top edge are off
+                direction=tick_dir,
+                labelbottom=True)   # labels along the bottom edge are on
 
-        delta_axis_label = (self.aw.qmc.mode + self.aw.arabicReshape(QApplication.translate('Label', '/min')) if self.aw.qmc.zgrid>0 and self.delta_axis_visible else '')
-        self.aw.qmc.delta_ax.set_ylabel(delta_axis_label,color = self.aw.qmc.palette['ylabel'],fontproperties=fontprop_medium)
-
-        self.aw.qmc.delta_ax.yaxis.set_label_position('right')
-
-        self.aw.qmc.delta_ax.set_ylim(self.aw.qmc.zlimit_min,self.aw.qmc.zlimit)
-        if self.delta_axis_visible and self.aw.qmc.zgrid>0:
-            self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.MultipleLocator(self.aw.qmc.zgrid))
-            self.aw.qmc.delta_ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
-            for i in self.aw.qmc.delta_ax.get_yticklines():
-                i.set_markersize(10)
-            for i in self.aw.qmc.delta_ax.yaxis.get_minorticklines():
-                i.set_markersize(5)
-            for label in self.aw.qmc.delta_ax.get_yticklabels() :
+            for label in self.aw.qmc.ax.get_xticklabels():  # pyrefly:ignore[not-callable]
                 label.set_fontproperties(prop)
-        else:
-            self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.NullLocator())
-            self.aw.qmc.delta_ax.yaxis.set_minor_locator(ticker.NullLocator())
+            for label in self.aw.qmc.ax.get_yticklabels():  # pyrefly:ignore[not-callable]
+                label.set_fontproperties(prop)
 
-        # translate y-coordinate from delta into temp range to ensure the cursor position display (x,y) coordinate in the temp axis
-        self.aw.qmc.delta_ax.fmt_ydata = self.aw.qmc.fmt_data
-        self.aw.qmc.delta_ax.fmt_xdata = self.aw.qmc.fmt_timedata
+            # format temperature as int, not float in the cursor position coordinate indicator
+            self.aw.qmc.ax.fmt_ydata = self.aw.qmc.fmt_data # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
+            self.aw.qmc.ax.fmt_xdata = self.aw.qmc.fmt_timedata # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
 
-        self.aw.qmc.ax.spines['top'].set_color('0.40')
-        self.aw.qmc.ax.spines['bottom'].set_color('0.40')
-        self.aw.qmc.ax.spines['left'].set_color('0.40')
-        self.aw.qmc.ax.spines['right'].set_color('0.40')
+            if self.aw.qmc.delta_ax is not None:
+                self.aw.qmc.ax.set_zorder(self.aw.qmc.delta_ax.get_zorder()+1) # put ax in front of delta_ax (which remains empty!)
+                #create a second set of axes in the same position as self.ax
 
-        if self.aw.qmc.ygrid > 0:
-            self.aw.qmc.ax.yaxis.set_major_locator(ticker.MultipleLocator(self.aw.qmc.ygrid))
-            self.aw.qmc.ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
-            for i in self.aw.qmc.ax.get_yticklines():
-                i.set_markersize(10)
-            for i in self.aw.qmc.ax.yaxis.get_minorticklines():
-                i.set_markersize(5)
-        else:
-            self.aw.qmc.ax.yaxis.set_major_locator(ticker.NullLocator())
-            self.aw.qmc.ax.yaxis.set_minor_locator(ticker.NullLocator())
+        if self.aw.qmc.delta_ax is not None:
+            self.aw.qmc.delta_ax.clear()
+            self.aw.qmc.delta_ax.tick_params(\
+                axis='y',           # changes apply to the y-axis
+                which='both',       # both major and minor ticks are affected
+                left=False,         # ticks along the left edge are off
+                bottom=False,       # ticks along the bottom edge are off
+                top=False,          # ticks along the top edge are off
+                direction='inout', # tick_dir # this does not work as ticks are not drawn at all in ON mode with this!?
+                labelright=True,
+                labelleft=False,
+                labelbottom=False)   # labels along the bottom edge are off
 
-        if self.aw.qmc.xgrid <= 0:
-            self.aw.qmc.ax.xaxis.set_major_locator(ticker.NullLocator())
-            self.aw.qmc.ax.xaxis.set_minor_locator(ticker.NullLocator())
+            delta_axis_label = (self.aw.qmc.mode + self.aw.arabicReshape(QApplication.translate('Label', '/min')) if self.aw.qmc.zgrid>0 and self.delta_axis_visible else '')
+            self.aw.qmc.delta_ax.set_ylabel(delta_axis_label,color = self.aw.qmc.palette['ylabel'],fontproperties=fontprop_medium)
+
+            self.aw.qmc.delta_ax.yaxis.set_label_position('right')
+
+            self.aw.qmc.delta_ax.set_ylim(self.aw.qmc.zlimit_min,self.aw.qmc.zlimit)
+            if self.delta_axis_visible and self.aw.qmc.zgrid>0:
+                self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.MultipleLocator(self.aw.qmc.zgrid))
+                self.aw.qmc.delta_ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
+                for i in self.aw.qmc.delta_ax.get_yticklines():  # pyrefly:ignore[not-callable]
+                    i.set_markersize(10)
+                for i in self.aw.qmc.delta_ax.yaxis.get_minorticklines():
+                    i.set_markersize(5)
+                for label in self.aw.qmc.delta_ax.get_yticklabels():  # pyrefly:ignore[not-callable]
+                    label.set_fontproperties(prop)
+            else:
+                self.aw.qmc.delta_ax.yaxis.set_major_locator(ticker.NullLocator())
+                self.aw.qmc.delta_ax.yaxis.set_minor_locator(ticker.NullLocator())
+
+            # translate y-coordinate from delta into temp range to ensure the cursor position display (x,y) coordinate in the temp axis
+            self.aw.qmc.delta_ax.fmt_ydata = self.aw.qmc.fmt_data # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
+            self.aw.qmc.delta_ax.fmt_xdata = self.aw.qmc.fmt_timedata # pyrefly:ignore[bad-assignment] # not assignable to attribute `fmt_ydata` with type `Formatter | None`
+
+        if self.aw.qmc.ax is not None:  # pyright:ignore[reportUnnecessaryComparison]
+            self.aw.qmc.ax.patch.set_visible(True)
+
+            self.aw.qmc.ax.spines['top'].set_color('0.40')
+            self.aw.qmc.ax.spines['bottom'].set_color('0.40')
+            self.aw.qmc.ax.spines['left'].set_color('0.40')
+            self.aw.qmc.ax.spines['right'].set_color('0.40')
+
+            if self.aw.qmc.ygrid > 0:
+                self.aw.qmc.ax.yaxis.set_major_locator(ticker.MultipleLocator(self.aw.qmc.ygrid))
+                self.aw.qmc.ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
+                for i in self.aw.qmc.ax.get_yticklines(): # pyrefly:ignore[not-callable]
+                    i.set_markersize(10)
+                for i in self.aw.qmc.ax.yaxis.get_minorticklines():
+                    i.set_markersize(5)
+            else:
+                self.aw.qmc.ax.yaxis.set_major_locator(ticker.NullLocator())
+                self.aw.qmc.ax.yaxis.set_minor_locator(ticker.NullLocator())
+
+            if self.aw.qmc.xgrid <= 0:
+                self.aw.qmc.ax.xaxis.set_major_locator(ticker.NullLocator())
+                self.aw.qmc.ax.xaxis.set_minor_locator(ticker.NullLocator())
 
 
         #update X ticks, labels, and colors
@@ -1413,7 +1449,7 @@ class roastCompareDlg(ArtisanDialog):
                     frame.set_alpha(self.aw.qmc.alpha['legendbg'])
                     frame.set_edgecolor(self.aw.qmc.palette['legendborder'])
                     frame.set_linewidth(0.5)
-                    for line,text in zip(self.legend.get_lines(), self.legend.get_texts(), strict=True): # ty:ignore
+                    for line,text in zip(self.legend.get_lines(), self.legend.get_texts(), strict=True):
                         text.set_color(line.get_color())
             elif self.legend is not None:
                 self.legend.remove()
@@ -1450,9 +1486,9 @@ class roastCompareDlg(ArtisanDialog):
 
     def setProfileTableRow(self, i:int) -> None:
         profile = self.profiles[i]
-        c = QColor.fromRgbF(*profile.color)  # ty:ignore[missing-argument]
+        c_color:QColor = QColor.fromRgbF(*profile.color)
         color = QTableWidgetItem()
-        color.setBackground(c)
+        color.setBackground(c_color) # pyright:ignore[reportUnknownArgumentType]
         color.setFlags(Qt.ItemFlag.ItemIsEnabled) # do not change background color on row selection of the color items
         self.profileTable.setItem(i,0,color)
         flag = QCheckBox()
@@ -1473,10 +1509,10 @@ class roastCompareDlg(ArtisanDialog):
         self.profileTable.setVerticalHeaderItem(i,header)
 
     def renderToolTip(self, profile:RoastProfile) -> str:
-        tooltip:str = ''
+        tooltip:str = f'{Path(profile.filepath).name}\n-\n'
         try:
             if 'roastdate' in profile.metadata:
-                tooltip = profile.metadata['roastdate'].date().toString()
+                tooltip += profile.metadata['roastdate'].date().toString()
                 tooltip += ', ' + profile.metadata['roastdate'].time().toString()[:-3]
             if 'roastoftheday' in profile.metadata:
                 if tooltip != '':
@@ -1494,6 +1530,8 @@ class roastCompareDlg(ArtisanDialog):
                 tooltip += profile.metadata['beans'].strip()
                 if 'moisture_greens' in profile.metadata:
                     tooltip += f" ({float2float(profile.metadata['moisture_greens'],self.aw.percent_decimals):g}%)"
+            if tooltip != '':
+                tooltip += '\n'
             if 'ambientTemp' in profile.metadata:
                 if tooltip != '':
                     tooltip += '\n'
@@ -1550,33 +1588,33 @@ class roastCompareDlg(ArtisanDialog):
             vheader: QHeaderView|None = self.profileTable.verticalHeader()
             if vheader is not None:
                 vheader.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-            self.profileTable.setHorizontalHeaderLabels(['',
-                                                         QApplication.translate('Label','ON'),
-                                                         QApplication.translate('Label','Title')])
-            hheader: QHeaderView|None = self.profileTable.horizontalHeader()
-            if hheader is not None:
-                hheader.sectionClicked.connect(self.columnHeaderClicked)
-            self.profileTable.setCornerButtonEnabled(True) # click in the left header corner selects all entries in the table
-            self.profileTable.setSortingEnabled(False)
-
-            vheader = self.profileTable.verticalHeader()
-            if vheader is not None:
                 vheader.setSectionsMovable(True)
                 vheader.setDragDropMode(QTableWidget.DragDropMode.InternalMove)
                 vheader.sectionMoved.connect(self.sectionMoved)
                 vheader.sectionDoubleClicked.connect(self.tableSectionClicked)
+                vheader.setStyleSheet(vertical_header_style(self.aw.app.darkmode))
+                vheader.setDefaultAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+
+
+            self.profileTable.setHorizontalHeaderLabels(['',
+                                                         QApplication.translate('Label','ON'),
+                                                         QApplication.translate('Label','Title')])
+            self.profileTable.setCornerButtonEnabled(True) # click in the left header corner selects all entries in the table
+            self.profileTable.setSortingEnabled(False)
 
             self.profileTable.itemSelectionChanged.connect(self.selectionChanged)
             self.profileTable.deleteKeyPressed.connect(self.deleteSelected)
 
             header: QHeaderView|None = self.profileTable.horizontalHeader()
             if header is not None:
+                header.sectionClicked.connect(self.columnHeaderClicked)
                 header.setStretchLastSection(True)
                 header.setMinimumSectionSize(10)  # color column size
 #                header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
                 header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
                 header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
                 header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+                header.setStyleSheet(horizontal_header_style(self.aw.app.darkmode))
 
             self.profileTable.setColumnWidth(0,10) # color column size
             self.profileTable.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1761,7 +1799,7 @@ class roastCompareDlg(ArtisanDialog):
                 dmax = int(dmax) + 1
                 if self.aw.qmc.delta_ax is not None:
                     self.aw.qmc.delta_ax.set_ylim(top=dmax) # we only autoadjust the upper limit
-                self.aw.qmc.zlimit = int(round(dmax))
+                self.aw.qmc.zlimit = round(dmax)
 
     def recompute(self) -> None:
         for rp in self.profiles:
@@ -1803,7 +1841,7 @@ class roastCompareDlg(ArtisanDialog):
     def updateAlignMenu(self, top:RoastProfile|None) -> None:
         if top is not None:
             model = self.alignComboBox.model()
-            assert isinstance(model, QStandardItemModel) # pyrefly: ignore[invalid-argument]
+            assert isinstance(model, QStandardItemModel)
             for i in range(model.rowCount()):
                 item: QStandardItem|None = model.item(i)
                 if item is not None:
@@ -1844,7 +1882,7 @@ class roastCompareDlg(ArtisanDialog):
         if top is not None and len(top.extraname1) > 0:
             self.cb.insertSeparator(6)
             offset:int = 7
-            for i, (name1, name2) in enumerate(zip(top.extraname1, top.extraname2, strict=True)): # ty:ignore
+            for i, (name1, name2) in enumerate(zip(top.extraname1, top.extraname2, strict=True)):
                 self.cb.addItem(QApplication.translate('CheckBox',name1))
                 i1 = offset + i*2
                 item1 = self.model.item(i1)
@@ -1881,11 +1919,12 @@ class roastCompareDlg(ArtisanDialog):
         for i,p in enumerate(self.profiles):
             w = self.profileTable.item(i,0)
             if w is not None:
+                c_color:QColor
                 if p.active:
-                    c = QColor.fromRgbF(*p.color) # ty:ignore[missing-argument]
+                    c_color = QColor.fromRgbF(*p.color)
                 else:
-                    c = QColor.fromRgbF(*p.gray)  # ty:ignore[missing-argument]
-                w.setBackground(c)
+                    c_color = QColor.fromRgbF(*p.gray)
+                w.setBackground(c_color) # pyright:ignore[reportUnknownArgumentType]
         if self.aw.qpc is not None:
             self.aw.qpc.update_phases(self.getPhasesData())
 
@@ -2028,21 +2067,24 @@ class roastCompareDlg(ArtisanDialog):
                 if firstChar == '{':
                     f.close()
                     obj = deserialize(filename)
+                    profile_data = self.aw.validateProfileDict(obj, validate_signature=True, quiet=False)
                     self.aw.plusAddPath(obj, filename)
-                    self.addProfile(filename,cast('ProfileData', obj))
+                    self.addProfile(filename,profile_data)
         except Exception as ex: # pylint: disable=broad-except
+            self.aw.sendmessage(f"{QApplication.translate('Message','Invalid artisan format')}: {filename}")
             _log.exception(ex)
 
     def addProfiles(self, filenames:list[str]) -> None:
         if len(filenames) > 0:
             for filename in filenames:
                 self.addProfileFromFile(filename)
-            self.updateMenus()
-            self.realign()
-            self.updateZorders()
-            self.redrawOnDeltaAxisVisibilityChanged()
-            if self.aw.qpc is not None:
-                self.aw.qpc.update_phases(self.getPhasesData())
+            if len(self.profiles)>0:
+                self.updateMenus()
+                self.realign()
+                self.updateZorders()
+                self.redrawOnDeltaAxisVisibilityChanged()
+                if self.aw.qpc is not None:
+                    self.aw.qpc.update_phases(self.getPhasesData())
 
     def deleteProfile(self, i:int) -> None:
         self.profileTable.removeRow(i)
@@ -2073,22 +2115,22 @@ class roastCompareDlg(ArtisanDialog):
     def getPhasesData(self) -> list[tuple[str, float, tuple[float,float,float], bool, bool, str,
             tuple[float,float,float], tuple[float,float,float]]]:
         data:list[tuple[str, float, tuple[float,float,float], bool, bool, str,
-                tuple[float,float,float], tuple[float,float,float]]]= []
+            tuple[float,float,float], tuple[float,float,float]]]= []
         profiles:list[RoastProfile] = self.getProfilesVisualOrder()
         for p in reversed(profiles):
             if p.visible:
                 start_idx = p.timeindex[0] if p.timeindex[0] != -1 else 0
-                start:float = p.timex[start_idx]
-                total:float = p.timex[p.timeindex[6]] - start if p.timeindex[6] != 0 else p.timex[-1]
-                dry:float = p.timex[p.timeindex[1]] - start if p.timeindex[1] != 0 else 0
-                fcs:float = p.timex[p.timeindex[2]] - start if p.timeindex[2] != 0 else 0
+                start:float = (p.timex[start_idx] if len(p.timex)>start_idx else 0)
+                total:float = (p.timex[p.timeindex[6]] - start if p.timeindex[6] != 0 else p.timex[-1] if len(p.timex) > p.timeindex[6] else 0)
+                dry:float = p.timex[p.timeindex[1]] - start if len(p.timex) > p.timeindex[1] > 0 else 0
+                fcs:float = p.timex[p.timeindex[2]] - start if len(p.timex) > p.timeindex[2] > 0 else 0
                 p1:float = dry
                 p3:float = total - fcs if fcs != 0 else 0
                 p2:float = total - p1 - p3 if p1 != 0 and p3 != 0 else 0
-                c:QColor = QColor.fromRgbF(*p.color) # ty:ignore[missing-argument]
-                t1:float = p.temp2[p.timeindex[1]] if p.timeindex[1] != 0 and len(p.temp2) > p.timeindex[1] else -1
-                t2:float = p.temp2[p.timeindex[2]] if p.timeindex[2] != 0 and len(p.temp2) > p.timeindex[2] else -1
-                t3:float = p.temp2[p.timeindex[6]] if p.timeindex[6] != 0 and len(p.temp2) > p.timeindex[6] else (p.temp2[-1] if len(p.temp2)>0 else -1)
+                c_color:QColor = QColor.fromRgbF(*p.color)
+                t1:float = p.temp2[p.timeindex[1]] if len(p.temp2) > p.timeindex[1] > 0 else -1
+                t2:float = p.temp2[p.timeindex[2]] if len(p.temp2) > p.timeindex[2] > 0 else -1
+                t3:float = p.temp2[p.timeindex[6]] if len(p.temp2) > p.timeindex[6] > 0 else (p.temp2[-1] if len(p.temp2)>0 else -1)
                 r1:float = -1
                 r2:float = -1
                 r3:float = -1
@@ -2102,7 +2144,7 @@ class roastCompareDlg(ArtisanDialog):
                     r = p.delta2[p.timeindex[6]] if p.timeindex[6] != 0 and len(p.delta2) > p.timeindex[6] else (p.delta2[-1] if len(p.delta2)>0 else -1)
                     if r is not None:
                         r3 = float(r)
-                data.append((p.label, total, (p1, p2, p3), p.active, p.aligned, c.name(),
+                data.append((p.label, total, (p1, p2, p3), p.active, p.aligned, c_color.name(), # pyright:ignore[reportUnknownArgumentType]
                     (t1, t2, t3), (r1, r2, r3)))
         return data
 
@@ -2167,3 +2209,7 @@ class roastCompareDlg(ArtisanDialog):
             _log.exception(e)
         if self.aw.qpc is not None:
             self.aw.qpc.update_phases(None)
+        self.aw.dashboard.enable_dashboard_toggle_toolbutton()
+        # show dashboard again if it was shown on starting the Comparato
+        if self.dashboard_was_active_on_open:
+            self.aw.dashboard.show_dashboard()

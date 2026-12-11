@@ -1,19 +1,31 @@
 #
 # ABOUT
-# WebSocket support for Artisan
-
+# WebSocket support for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later versison. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2024
+
+__lazy_modules__ = { 'json', 'random', 'threading', 'contextlib', 'socket', 'websockets', 'asyncio' }
 
 import sys
 import random
@@ -24,7 +36,6 @@ import websockets
 import contextlib
 import socket
 
-from contextlib import suppress
 from threading import Thread
 from typing import Final, Any, TYPE_CHECKING
 
@@ -45,6 +56,9 @@ class wsport:
                     'reconnect_interval', '_ping_interval', '_ping_timeout', 'id_node', 'machine_node',
                     'command_node', 'data_node', 'pushMessage_node', 'request_data_command', 'charge_message', 'drop_message', 'addEvent_message', 'event_node',
                     'DRY_node', 'FCs_node', 'FCe_node', 'SCs_node', 'SCe_node', 'STARTonCHARGE', 'OFFonDROP', 'open_event', 'pending_events' ]
+
+    MAX_QUEUE_SIZE:Final[int] = 20 # max write buffer (number of payloads not bytes!)
+    QUEUE_PUT_TIMEOUT:Final[float] = 0.01 # write buffer put timeout on full queue in seconds
 
     def __init__(self, aw:'ApplicationWindow') -> None:
         self.aw = aw
@@ -281,7 +295,7 @@ class wsport:
                     try:
                         self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} connected').format('WebSocket'),True,None)
                         if self._write_queue is None:
-                            self._write_queue = asyncio.Queue()
+                            self._write_queue = asyncio.Queue(self.MAX_QUEUE_SIZE)
                         consumer_task = asyncio.create_task(self.consumer_handler(websocket))
                         producer_task = asyncio.create_task(self.producer_handler(websocket))
                         done, pending = await asyncio.wait(
@@ -328,7 +342,7 @@ class wsport:
             for task in asyncio.all_tasks(loop):
                 task.cancel()
             for t in [t for t in asyncio.all_tasks(loop) if not (t.done() or t.cancelled())]:
-                with suppress(asyncio.CancelledError):
+                with contextlib.suppress(asyncio.CancelledError):
                     loop.run_until_complete(t)
             self.aw.sendmessageSignal.emit(QApplication.translate('Message', '{} disconnected').format('WebSocket'),True,None)
         except Exception as e:  # pylint: disable=broad-except
@@ -351,13 +365,22 @@ class wsport:
     def stop(self) -> None:
         # self._loop.stop() needs to be called as follows as the event loop class is not thread safe
         if self._loop is not None:
-            self._loop.call_soon_threadsafe(self._loop.stop) # pyrefly: ignore
+            self._loop.call_soon_threadsafe(self._loop.stop)
             self._loop = None
         # wait for the thread to finish
         if self._thread is not None:
             self._thread.join()
             self._thread = None
         self._write_queue = None
+
+    async def write_queue_put_timeout(self, data:str) -> None:
+        try:
+            # timeout queue.put which blocks on full queue to prevent stacking, as long as processing is faster than QUEUE_PUT_TIMEOUT
+            if self._write_queue is not None:
+#                await asyncio.wait_for(self._write_queue.put(data), timeout=self.QUEUE_PUT_TIMEOUT)
+                self._write_queue.put_nowait(data)
+        except Exception as e: # pylint: disable=broad-except
+            _log.error(e)
 
 #    # takes a request as dict to be send as JSON
 #    # and returns a dict generated from the JSON response
@@ -376,7 +399,7 @@ class wsport:
                     if block:
                         future = asyncio.run_coroutine_threadsafe(self.registerRequest(message_id), self._loop)
                         e = future.result()
-                        asyncio.run_coroutine_threadsafe(self._write_queue.put(json_req), self._loop)
+                        asyncio.run_coroutine_threadsafe(self.write_queue_put_timeout(json_req), self._loop)
                         if self.aw.seriallogflag:
                             self.aw.addserial(f'wsport send() blocking: {json_req}')
                         with contextlib.suppress(asyncio.TimeoutError):
@@ -389,7 +412,7 @@ class wsport:
                             self.aw.addserial(f'wsport send() timeout: {message_id}')
                         self.removeRequestResponse(message_id)
                         return None # timeout
-                    asyncio.run_coroutine_threadsafe(self._write_queue.put(json_req), self._loop)
+                    asyncio.run_coroutine_threadsafe(self.write_queue_put_timeout(json_req), self._loop)
                     if self.aw.seriallogflag:
                         self.aw.addserial(f'wsport send() non-blocking: {json_req}')
                 return None

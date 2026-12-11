@@ -1,13 +1,14 @@
 from pathlib import Path
 from json import load as json_load
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from decimal import Decimal
+from datetime import timedelta
 from typing import override, Any, TypedDict, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from _pytest.python_api import ApproxScalar
     from _pytest.python import Metafunc
 
-from _pytest.python_api import ApproxBase, ApproxMapping, ApproxSequenceLike
+from _pytest.approx import Approx, ApproxScalar, ApproxMapping, ApproxSequenceLike
 import pytest
 
 
@@ -15,13 +16,19 @@ from artisanlib.atypes import ProfileData
 
 from artisanlib.giesen import extractProfileGiesenCSV
 from artisanlib.ikawa import extractProfileIkawaCSV
+from artisanlib.kaleido import extractProfileKaleidoCSV
 from artisanlib.loring import extractProfileLoringCSV
 from artisanlib.petroncini import extractProfilePetronciniCSV
 from artisanlib.roest import extractProfileRoestCSV
 from artisanlib.rubasse import extractProfileRubasseCSV
 from artisanlib.stronghold import extractProfileStrongholdXLSX
 from artisanlib.cropster import extractProfileCropsterXLS
+from artisanlib.orbiter import extractProfileOrbiterROP
+from artisanlib.aillio_r1 import extractProfileAillioCSV
 
+
+#from artisanlib.main import ApplicationWindow
+NLCDS:int = 10 # ApplicationWindow.nLCDS
 
 #######
 # Types
@@ -68,11 +75,15 @@ import_specs:list[ImportSpecs] = [
     (extractProfileCropsterXLS, 'cropster', '.xls'),
     (extractProfileGiesenCSV, 'giesen', '.csv'),
     (extractProfileIkawaCSV, 'ikawa', '.csv'),
+    (extractProfileKaleidoCSV, 'kaleido', '.csv'),
     (extractProfileLoringCSV, 'loring', '.csv'),
     (extractProfilePetronciniCSV, 'petroncini', '.csv'),
     (extractProfileRoestCSV, 'roest', '.csv'),
     (extractProfileRubasseCSV, 'rubasse', '.csv'),
     (extractProfileStrongholdXLSX, 'stronghold', '.xlsx'),
+    (extractProfileOrbiterROP, 'orbiter', '.zip'),
+    (extractProfileOrbiterROP, 'orbiter', '.rop'),
+    (extractProfileAillioCSV, 'aillio', '.csv')
 ]
 
 
@@ -85,24 +96,45 @@ import_specs:list[ImportSpecs] = [
 # see https://stackoverflow.com/questions/56046524/check-if-python-dictionaries-are-equal-allowing-small-difference-for-floats
 # by https://stackoverflow.com/users/8380999/iker
 
-class ApproxBaseReprMixin(ApproxBase):
+class ApproxBaseReprMixin(Approx[Any]):
 
     @override
     def __repr__(self) -> str:
 
-        def recur_repr_helper(obj:Any) -> dict[Any,Any]|tuple[Any,...]|list[Any]|ApproxScalar:
+        def recur_repr_helper(obj:Any) -> dict[Any,Any]|tuple[Any,...]|list[Any]|ApproxScalar[Any]:
             if isinstance(obj, dict):
                 return {k : recur_repr_helper(v) for k, v in obj.items()}
             if isinstance(obj, tuple):
                 return tuple(recur_repr_helper(o) for o in obj)
             if isinstance(obj, list):
                 return [recur_repr_helper(o) for o in obj]
-            return self._approx_scalar(obj)
+            return self._approx_scalar(obj) # type:ignore[return-value]
 
         return f'approx({recur_repr_helper(self.expected)})'
 
+# overwrite init to prevent the trigger of "pytest.approx() does not support nested data structures:"
+# but ensure to __init__() the Approx
+class MyApproxSequenceLike(ApproxSequenceLike):
 
-class ApproxNestedSequenceLike(ApproxSequenceLike, ApproxBaseReprMixin):
+    def __init__(
+        self,
+        expected: Sequence[Any],
+        rel: float | Decimal | timedelta | None,
+        abs: float | Decimal | timedelta | None, # noqa: A002
+        nan_ok: bool,
+    ) -> None:
+        __tracebackhide__ = True
+
+        #: The expected value passed.
+        self.expected = expected
+        #: The relative tolerance.
+        self.rel = rel
+        #: The absolute tolerance.
+        self.abs = abs
+        #: Whether NaNs compare equal to NaN.
+        self.nan_ok = nan_ok
+
+class ApproxNestedSequenceLike(MyApproxSequenceLike, ApproxBaseReprMixin):
 
     @override
     def _yield_comparisons(self, actual:Any) -> Any:
@@ -116,11 +148,6 @@ class ApproxNestedSequenceLike(ApproxSequenceLike, ApproxBaseReprMixin):
                 yield from mapping._yield_comparisons(actual[k])
             else:
                 yield actual[k], self.expected[k]
-
-    @override
-    def _check_type(self) -> None:
-        pass
-
 
 
 class ApproxNestedMapping(ApproxMapping, ApproxBaseReprMixin):
@@ -138,12 +165,9 @@ class ApproxNestedMapping(ApproxMapping, ApproxBaseReprMixin):
             else:
                 yield actual[k], self.expected[k]
 
-    @override
-    def _check_type(self) -> None:
-        pass
 
 
-def nested_approx(expected:Any, rel:float|None=None, absv:float|None=None, nan_ok:bool=False) -> ApproxBase:
+def nested_approx(expected:Any, rel:float|None=None, absv:float|None=None, nan_ok:bool=False) -> Approx[Any]:
     if isinstance(expected, dict):
         return ApproxNestedMapping(expected, rel, absv, nan_ok)
     if isinstance(expected, (tuple, list)):
@@ -162,13 +186,16 @@ def pytest_generate_tests(metafunc:'Metafunc') -> None:
     def get_import_data(extractor:Extractor, dir_name:str, ext:str) -> list[ImportData]:
         profiles_dir = (data_dir / dir_name)
         import_data:list[ImportData] = []
-        for filename in [f.stem for f in profiles_dir.iterdir() if f.is_file() and f.suffix == ext]:
-            roest_data:ImportData = {
-                'extractor': extractor,
-                'directory': profiles_dir,
-                'filename': filename,
-                'ext': ext}
-            import_data.append(roest_data)
+        try:
+            for filename in [f.stem for f in profiles_dir.iterdir() if f.is_file() and f.suffix == ext]:
+                roest_data:ImportData = {
+                    'extractor': extractor,
+                    'directory': profiles_dir,
+                    'filename': filename,
+                    'ext': ext}
+                import_data.append(roest_data)
+        except FileNotFoundError:
+            pass
         return import_data
 
     if 'import_data' in metafunc.fixturenames:
@@ -201,10 +228,40 @@ class TestProfileImport:
         if csv_obj is None:
             pytest.skip('ProfileData is None')
         else:
+
+            # sort special events if any (as those are sorted after importing by Artisan)
+            if 'specialevents' in csv_obj:
+                packed_events:list[tuple[int,int,str,float]] = []
+                nevents = len(csv_obj['specialevents'])
+                # pack
+                for i in range(nevents):
+                    packed_events.append(
+                        (csv_obj['specialevents'][i],
+                         csv_obj['specialeventstype'][i],
+                         csv_obj['specialeventsStrings'][i],
+                         csv_obj['specialeventsvalue'][i]))
+                # sort
+                packed_events_sorted = sorted(packed_events, key=lambda tup: tup[0])
+                # unpack
+                csv_obj['specialevents'] = [e for (e,_,_,_) in packed_events_sorted]
+                csv_obj['specialeventstype'] = [t for (_,t,_,_) in packed_events_sorted]
+                csv_obj['specialeventsStrings'] = [s for (_,_,s,_) in packed_events_sorted]
+                csv_obj['specialeventsvalue'] = [v for (_,_,_,v) in packed_events_sorted]
+            # ensure that extra device structures are of expected length (as those are adjusted after import)
+            for tag, default_value in [
+                    ('extraLCDvisibility1', False), ('extraLCDvisibility2', False),
+                    ('extraCurveVisibility1', True), ('extraCurveVisibility2', True),
+                    ('extraDelta1', False), ('extraDelta2', False),
+                    ('extraFill1', 0), ('extraFill2', 0)]:
+                if tag in csv_obj:
+                    csv_obj[tag] = csv_obj[tag][:NLCDS] # type:ignore[literal-required]
+                    csv_obj[tag] = csv_obj[tag] + [default_value]*max(0,NLCDS-len(csv_obj[tag]))   # type:ignore[literal-required]
+
+
             test_validation_profile_path = (import_data['directory'] / f"{import_data['filename']}.json")
             # Skip test if file doesn't exist
             if not test_validation_profile_path.exists():
-                pytest.skip('Test validation profile file not found')
+                pytest.skip(f'Test validation profile file not found: {test_validation_profile_path}')
             with open(test_validation_profile_path, encoding='utf-8') as infile:
                 json_obj = json_load(infile)
                 for key, value in csv_obj.items():

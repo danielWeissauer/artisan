@@ -1,3 +1,22 @@
+<!DOCTYPE html>
+<!--
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
+# LICENSE
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-->
 <head><style> td, th {border: 1px solid #ddd;  padding: 6px;} th {padding-top: 6px;padding-bottom: 6px;text-align: left;background-color: #0C6AA6; color: white;} </style></head> <body><b>EVENT CUSTOM BUTTONS</b><table width="100%" border="1" padding="1" border-collapse="collapse">
     <tbody>
         <tr>
@@ -360,7 +379,7 @@
         <tr>
             <td>&#160;</td>
             <td>writeBCD(deviceID,register,value) or writeBCD([deviceID,register,value],..,[deviceID,register,value])</td>
-            <td>write 16bit BCD encoded value to register of device with DeviceID </td>
+            <td>write 16bit BCD encoded value to register of device with DeviceID</td>
         </tr>
         <tr>
             <td>&#160;</td>
@@ -499,8 +518,28 @@
         </tr>
         <tr>
             <td>&#160;</td>
+            <td>orbiter(&lt;cmd&gt;[,&lt;value&gt;[,&lt;param&gt;]])</td>
+            <td>sends &lt;cmd&gt; (1byte in HEX) and optional &lt;value&gt; (0-65535) and &lt;param&gt; (0-255) to Orbiter</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>lebrew(&lt;msg&gt;)</td>
+            <td>sends &lt;msg&gt; to the BLE connected RoastSeeNEXT device</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>sr900(&lt;target&gt;[,&lt;value&gt;])</td>
+            <td>sends &lt;target&gt; command like ‘heat’ and ‘fan’, with optional int &lt;value&gt;</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
             <td>shellyrelay(n,b)</td>
             <td>switches Shelly plug number &lt;n&gt; ON if b is true or 1, and OFF otherwise</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>publish(&lt;topic&gt;, &lt;value&gt;)</td>
+            <td>converts the given data to JSON and publishes it on the MQTT server to the given topic</td>
         </tr>
         <tr>
             <td>Hottop Heater</td>
@@ -759,6 +798,31 @@
         </tr>
         <tr>
             <td>&#160;</td>
+            <td>pidDerivativeFilter(&lt;n&gt;)</td>
+            <td>sets derivative filter size;  0 &lt;= n &lt; 6 (n:int)</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidDerivativeLimit(&lt;n&gt;)</td>
+            <td>sets derivative limit (Dlimit); n &gt;= 0</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidILF(&lt;n&gt;)</td>
+            <td>sets integral limit factor; 0&lt;=n&lt;=1 (n:float)</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidIWP(&lt;bool&gt;)</td>
+            <td>toggles integral windup prevention</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidIRoC(&lt;bool&gt;)</td>
+            <td>toggles integral reset on target</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
             <td>adjustSV(&lt;float&gt;)</td>
             <td>increases or decreases the current target SV value by &lt;float&gt;</td>
         </tr>
@@ -774,6 +838,11 @@
         </tr>
         <tr>
             <td>&#160;</td>
+            <td>pidSVbuttons(&lt;bool&gt;)</td>
+            <td>toggles the visibility of the PID SV buttons</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
             <td>pidRS(&lt;rs&gt;)</td>
             <td>activates the PID Ramp-Soak pattern number &lt;rs&gt; (1-based!) or the one labeled &lt;rs&gt;</td>
         </tr>
@@ -786,6 +855,26 @@
             <td>&#160;</td>
             <td>pidLookahead(&lt;int&gt;)</td>
             <td>sets the PID lookahead in seconds</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidPositiveTargetMin(&lt;n&gt;)</td>
+            <td>sets the PID positive target range minium</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidPositiveTargetMax(&lt;n&gt;)</td>
+            <td>sets the PID positive target range maximum</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidNegativeTargetMin(&lt;n&gt;)</td>
+            <td>sets the PID negative target range minium</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pidNegativeTargetMax(&lt;n&gt;)</td>
+            <td>sets the PID negative target range maximum</td>
         </tr>
         <tr>
             <td>&#160;</td>
@@ -850,7 +939,7 @@
         <tr>
             <td>&#160;</td>
             <td>playbackmode(&lt;int&gt;)</td>
-            <td>sets playback mode to 0: off, 1: time, 2: BT, 3: ET</td>
+            <td>sets playback mode to 0: off, 1: time, 2: BT, 3: ET; 4: BT/time; 5: ET/time</td>
         </tr>
         <tr>
             <td>&#160;</td>
@@ -870,7 +959,7 @@
         <tr>
             <td>&#160;</td>
             <td>slider(n,&lt;bool&gt;)</td>
-            <td>show/hide slider per event type n from {1,2,3,4}</td>
+            <td>show/hide slider per event type n from {1,2,3,4}; n=5 toggles the PID SV slider visibility</td>
         </tr>
         <tr>
             <td>&#160;</td>
@@ -936,6 +1025,56 @@
             <td>&#160;</td>
             <td>showBackgroundEvents(&lt;bool&gt;)</td>
             <td>shows/hides the events of the background profile</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>zoom(&lt;x&gt;[,&lt;y&gt;])</td>
+            <td>zooms the canvas by factor &lt;x&gt; horizontally and the optional &lt;y&gt; vertically. &lt;y&gt; defaults to &lt;x&gt;.</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>pan(&lt;x&gt;[,&lt;y&gt;])</td>
+            <td>pans the canvas by factor &lt;x&gt; horizontally and the optional &lt;y&gt; vertically. A factor 0 does not apply any panning, a factor 1 moves by one full screen to the left/bottom, a factor -1 by one full screen to the right/top. &lt;y&gt; defaults to &lt;x&gt;.</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>center(&lt;x&gt;,&lt;y&gt;[,&lt;clamp&gt;])</td>
+            <td>centers canvas and then applies panning according to the given x/y parameters in horizontal and vertical direction. 0: no panning, 1: pan canvas one full screen to the left/bottom, -1: pan canvas one full screen to the right/top. If &lt;clamp&gt; is 0 the canvas is centered w.r.t. both axis limits. If not recording, and &lt;clamp&gt; i -1 the canvas is centered only horizontally wr.t. its x-axis limits and with clamp in {1,..,4} w.r.t. to both axis limits. While recording if &lt;clamp&gt; is -1 the canvas is centered horizontally to the current time, if 1 also centered to current BT, 2 current ET, 3 current BT RoR, 4 current ET RoR. &lt;clamp&gt; defaults to -1 if xy-cursor widget is clamped to any temp or RoR curve (z-key), 0 if zoom follow is OFF and xy-cursor not clamped, 1-4 if zoom follow is ON and xy-cursor not clamped, centering on the value zoom followed.</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>clamp(&lt;n&gt;)</td>
+            <td>set xy cursor clamp mode (shortcut key z) to 0: off, 1: BT@x, 2: ET@x, 3: BTB@x, 4: ETB@x</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>followMode(&lt;bool&gt;)</td>
+            <td>enables/disables follow mode</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>followModePanning(&lt;x&gt;[,&lt;y&gt;])</td>
+            <td>sets additional panning in horizontal and vertical direction, applied in follow mode after the centering. 0: no panning, 1: pan canvas one full screen to the left/bottom, -1: pan canvas one full screen to the right/top. &lt;y&gt; defaults to &lt;x&gt;.</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>home</td>
+            <td>toolbar home action</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>back</td>
+            <td>toolbar back action</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>forward</td>
+            <td>toolbar forward action</td>
+        </tr>
+        <tr>
+            <td>&#160;</td>
+            <td>dashboard([&lt;bool&gt;])</td>
+            <td>show/hides dashboard; without argument visibility is toggled</td>
         </tr>
         <tr>
             <td>RC Command</td>

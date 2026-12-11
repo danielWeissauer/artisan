@@ -12,7 +12,6 @@ original_modules: dict[str, Any] = {}
 original_functions: dict[str, Any] = {}
 modules_to_isolate = [
     'PyQt6.QtCore',
-    'PyQt5.QtCore',
     'plus.connection',
     'plus.controller',
     'plus.util',
@@ -101,7 +100,7 @@ from plus import config
 
 
 @pytest.fixture(scope='session', autouse=True)
-def ensure_config_isolation() -> Generator[None, None, None]:
+def ensure_config_isolation() -> Generator[None]:
     """
     Ensure modules are properly isolated for config tests at session level.
 
@@ -136,7 +135,7 @@ def ensure_config_isolation() -> Generator[None, None, None]:
 
 
 @pytest.fixture(scope='module', autouse=True)
-def cleanup_config_mocks() -> Generator[None, None, None]:
+def cleanup_config_mocks() -> Generator[None]:
     """
     Clean up config test mocks at module level to prevent cross-file contamination.
 
@@ -171,7 +170,7 @@ def cleanup_config_mocks() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def reset_config_state() -> Generator[None, None, None]:
+def reset_config_state() -> Generator[None]:
     """
     Reset all config module state before and after each test to ensure complete isolation.
 
@@ -181,7 +180,6 @@ def reset_config_state() -> Generator[None, None, None]:
     # Store original config module state
     original_app_window = getattr(config, 'app_window', None)
     original_connected = getattr(config, 'connected', None)
-    original_passwd = getattr(config, 'passwd', None)
     original_token = getattr(config, 'token', None)
     original_nickname = getattr(config, 'nickname', None)
     original_account_nr = getattr(config, 'account_nr', None)
@@ -194,8 +192,6 @@ def reset_config_state() -> Generator[None, None, None]:
         config.app_window = original_app_window
     if original_connected is not None:
         config.connected = original_connected
-    if original_passwd is not None:
-        config.passwd = original_passwd
     if original_token is not None:
         config.token = original_token
     if original_nickname is not None:
@@ -251,14 +247,14 @@ class TestServiceUrls:
     def test_web_base_url(self) -> None:
         """Test web base URL configuration."""
         # Assert
-        assert config.web_base_url == 'https://artisan.plus'
+        assert config.web_base_url == 'https://artisan.tools'
         assert isinstance(config.web_base_url, str)
         assert config.web_base_url.startswith('https://')
 
     def test_shop_base_url(self) -> None:
         """Test shop base URL configuration."""
         # Assert
-        assert config.shop_base_url == 'https://buy.artisan.plus/'
+        assert config.shop_base_url == 'https://artisan.tools/shop/'
         assert isinstance(config.shop_base_url, str)
         assert config.shop_base_url.startswith('https://')
 
@@ -505,11 +501,6 @@ class TestRuntimeVariables:
         # Assert
         assert config.connected is False
         assert isinstance(config.connected, bool)
-
-    def test_passwd_initial_value(self) -> None:
-        """Test passwd initial value."""
-        # Assert
-        assert config.passwd is None
 
     def test_token_initial_value(self) -> None:
         """Test token initial value."""

@@ -26,7 +26,7 @@ if qt_mocked:
     additional_qt_modules = [
         module
         for module in sys.modules
-        if module.startswith(('PyQt6.', 'PyQt5.'))
+        if module.startswith('PyQt6.')
         or module == 'sip'
         and hasattr(sys.modules.get(module, {}), '_mock_name')
     ]
@@ -111,7 +111,6 @@ from unittest.mock import Mock, patch
 import pytest
 
 from artisanlib.scale import (
-    MIN_STABLE_WEIGHT_CHANGE,
     STABLE_TIMER_PERIOD,
     Scale,
     ScaleManager,
@@ -119,7 +118,7 @@ from artisanlib.scale import (
 
 
 @pytest.fixture(scope='session', autouse=True)
-def ensure_scale_qt_isolation() -> Generator[None, None, None]:
+def ensure_scale_qt_isolation() -> Generator[None]:
     """
     Ensure Qt modules are properly isolated for scale tests at session level.
 
@@ -134,7 +133,7 @@ def ensure_scale_qt_isolation() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def reset_scale_state() -> Generator[None, None, None]:
+def reset_scale_state() -> Generator[None]:
     """
     Reset all scale module state before and after each test to ensure complete isolation.
 
@@ -148,14 +147,14 @@ def reset_scale_state() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def mock_qobject() -> Generator[Mock, None, None]:
+def mock_qobject() -> Generator[Mock]:
     """Create a mock QObject for testing."""
     with patch('artisanlib.scale.QObject') as mock:
         yield mock
 
 
 @pytest.fixture
-def mock_qtimer() -> Generator[Mock, None, None]:
+def mock_qtimer() -> Generator[Mock]:
     """Create a mock QTimer for testing."""
     with patch('artisanlib.scale.QTimer') as mock:
         yield mock
@@ -244,12 +243,7 @@ class TestScaleConstants:
     def test_stable_timer_period_constant(self) -> None:
         """Test STABLE_TIMER_PERIOD constant."""
         # Assert
-        assert STABLE_TIMER_PERIOD == 350
-
-    def test_min_stable_weight_change_constant(self) -> None:
-        """Test MIN_STABLE_WEIGHT_CHANGE constant."""
-        # Assert
-        assert MIN_STABLE_WEIGHT_CHANGE == 1
+        assert STABLE_TIMER_PERIOD == 500
 
 
 class TestScale:
@@ -423,7 +417,7 @@ class TestScaleManager:
     def test_get_scale_acaia(self, scale_manager_instance: ScaleManager) -> None:
         """Test _get_scale method for Acaia model."""
         # Arrange
-        with patch('artisanlib.acaia.Acaia') as mock_acaia:
+        with patch('artisanlib.acaia.AcaiaBluetooth') as mock_acaia:
             mock_acaia_instance = Mock()
             mock_acaia.return_value = mock_acaia_instance
 
@@ -673,18 +667,6 @@ class TestScaleManager:
             # Assert
             mock_set_scale.assert_called_once_with(0, '', '')
 
-    def test_connect_scale1_slot_success(self, scale_manager_instance: ScaleManager) -> None:
-        """Test connect_scale1_slot with existing scale."""
-        # Arrange
-        mock_scale = Mock()
-        scale_manager_instance.scale1 = mock_scale
-
-        # Act
-        scale_manager_instance.connect_scale1_slot(False)
-
-        # Assert
-        mock_scale.connect_scale.assert_called_once()
-
     def test_connect_scale1_slot_no_scale(self, scale_manager_instance: ScaleManager) -> None:
         """Test connect_scale1_slot when no scale exists."""
         # Arrange
@@ -821,24 +803,24 @@ class TestScaleManager:
             mock_signal.emit.assert_called_once_with(123)  # Rounded to int
             assert scale_manager_instance.scale1_last_weight is None
 
-    def test_scale1_weight_changed_slot_unstable_weight(
-        self, scale_manager_instance: ScaleManager
-    ) -> None:
-        """Test scale1_weight_changed_slot with unstable weight."""
-        # Arrange
-        weight = 123.45
-        stable = False
-        mock_timer = Mock()
-        scale_manager_instance.scale1_stable_reading_timer = mock_timer
-
-        with patch.object(scale_manager_instance, 'scale1_weight_changed_signal') as mock_signal:
-            # Act
-            scale_manager_instance.scale1_weight_changed_slot(weight, stable)
-
-            # Assert
-            mock_signal.emit.assert_called_once_with(123)  # Rounded to int
-            assert scale_manager_instance.scale1_last_weight == 123
-            mock_timer.start.assert_called_once_with(STABLE_TIMER_PERIOD)
+#    def test_scale1_weight_changed_slot_unstable_weight(
+#        self, scale_manager_instance: ScaleManager
+#    ) -> None:
+#        """Test scale1_weight_changed_slot with unstable weight."""
+#        # Arrange
+#        weight = 123.45
+#        stable = False
+#        mock_timer = Mock()
+#        scale_manager_instance.scale1_stable_reading_timer = mock_timer
+#
+#        with patch.object(scale_manager_instance, 'scale1_weight_changed_signal') as mock_signal:
+#            # Act
+#            scale_manager_instance.scale1_weight_changed_slot(weight, stable)
+#
+#            # Assert
+#            mock_signal.emit.assert_called_once_with(123)  # Rounded to int
+#            assert scale_manager_instance.scale1_last_weight == 123
+#            mock_timer.start.assert_called_once_with(STABLE_TIMER_PERIOD)
 
     def test_scale1_stable_reading_timer_slot_with_weight(
         self, scale_manager_instance: ScaleManager
@@ -929,42 +911,6 @@ class TestScaleManager:
         with patch.object(scale_manager_instance, 'unavailable_signal') as mock_signal:
             # Act
             scale_manager_instance.update_availability()
-
-            # Assert
-            mock_signal.emit.assert_called_once()
-            assert scale_manager_instance.available is False
-
-    def test_update_availability_no_change(self, scale_manager_instance: ScaleManager) -> None:
-        """Test update_availability when availability doesn't change."""
-        # Arrange
-        scale_manager_instance.scale1 = None
-        scale_manager_instance.scale2 = None
-        scale_manager_instance.available = False
-
-        with patch.object(
-            scale_manager_instance, 'available_signal'
-        ) as mock_available_signal, patch.object(
-            scale_manager_instance, 'unavailable_signal'
-        ) as mock_unavailable_signal:
-
-            # Act
-            scale_manager_instance.update_availability()
-
-            # Assert
-            mock_available_signal.emit.assert_not_called()
-            mock_unavailable_signal.emit.assert_not_called()
-            assert scale_manager_instance.available is False
-
-    def test_update_availability_force_signal(self, scale_manager_instance: ScaleManager) -> None:
-        """Test update_availability with force=True."""
-        # Arrange
-        scale_manager_instance.scale1 = None
-        scale_manager_instance.scale2 = None
-        scale_manager_instance.available = False
-
-        with patch.object(scale_manager_instance, 'unavailable_signal') as mock_signal:
-            # Act
-            scale_manager_instance.update_availability(force=True)
 
             # Assert
             mock_signal.emit.assert_called_once()

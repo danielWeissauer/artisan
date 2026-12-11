@@ -1,17 +1,27 @@
 #
 # ABOUT
-# Digital Filters
-
+# digital filters
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
@@ -63,8 +73,8 @@ class LiveLFilter(LiveFilter):
         """
         self.b = b_
         self.a = a_
-        self._xs:deque[float] = deque([0.0] * len(self.b), maxlen=len(self.b))         # pyrefly: ignore[bad-argument-type]
-        self._ys:deque[float] = deque([0.0] * (len(self.a) - 1), maxlen=len(self.a)-1) # pyrefly: ignore[bad-argument-type]
+        self._xs:deque[float] = deque([0.0] * len(self.b), maxlen=len(self.b))
+        self._ys:deque[float] = deque([0.0] * (len(self.a) - 1), maxlen=len(self.a)-1)
 
     @override
     def _process(self, x:float) -> float:
@@ -215,7 +225,7 @@ if __name__ == '__main__':
     from scipy.signal import iirfilter, lfilter, sosfilt # type # ignore[import-untyped]
     #
     # define lowpass filter with 2.5 Hz cutoff frequency of order 4 (note: delay increases with order)
-    b, a = iirfilter(4, Wn=2.5, fs=fs, btype='low', ftype='butter') # pyrefly: ignore
+    b, a = iirfilter(4, Wn=2.5, fs=fs, btype='low', ftype='butter')
     y_scipy_lfilter = lfilter(b, a, yraw)
 
     live_lfilter = LiveLFilter(b, a)
@@ -261,8 +271,8 @@ if __name__ == '__main__':
     plt.plot(ts, y_live_avg9filt, lw=1, label='LiveAvg9Filter')
     plt.plot(ts, y_live_med5sosfilt, lw=1, label='LiveMed5SosFilter')
 
-    plt.legend(loc='lower center', bbox_to_anchor=[0.5, 1], ncol=3,
-               fontsize='smaller')
+    plt.legend(loc='lower center', bbox_to_anchor=[0.5, 1], ncol=3, # pyrefly:ignore[unexpected-keyword]
+               fontsize='smaller') # pyrefly:ignore[unexpected-keyword]
     plt.xlabel('Time / s')
     plt.ylabel('Amplitude')
     plt.tight_layout()

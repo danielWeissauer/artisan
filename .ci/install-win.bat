@@ -2,15 +2,25 @@
 :: ABOUT
 :: Install script for Artisan Windows CI builds
 ::
+:: COPYRIGHT (C) 2010-2026 The Artisan team represented by
+::   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+::
 :: LICENSE
-:: This program or module is free software: you can redistribute it and/or
-:: modify it under the terms of the GNU General Public License as published
-:: by the Free Software Foundation, either version 2 of the License, or
-:: version 3 of the License, or (at your option) any later versison. It is
-:: provided for educational purposes and is distributed in the hope that
-:: it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-:: warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-:: the GNU General Public License for more details.
+:: This program or module is free software: you can redistribute it and/or modify
+:: it under the terms of the GNU Affero General Public License as
+:: published by the Free Software Foundation, either version 3 of the
+:: License, or (at your option) any later version.
+::
+:: This program is distributed in the hope that it will be useful,
+:: but WITHOUT ANY WARRANTY; without even the implied warranty of
+:: MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+:: GNU Affero General Public License for more details.
+::
+:: You should have received a copy of the GNU Affero General Public License
+:: along with this program.  If not, see <https://www.gnu.org/licenses/>.
+::
+:: MAINTAINER
+:: Marko Luther, 2026
 ::
 :: AUTHOR
 :: Dave Baxter, Marko Luther 2023
@@ -23,11 +33,7 @@ if /i "%APPVEYOR%" NEQ "True" (
     echo This file is for use on Appveyor CI only.
     exit /b 1
 )
-if /i "%ARTISAN_LEGACY%" NEQ "True" (
-    set ARTISAN_SPEC=win
-) else (
-    set ARTISAN_SPEC=win-legacy
-)
+set ARTISAN_SPEC=win
 :: ----------------------------------------------------------------------
 
 ver
@@ -37,9 +43,7 @@ python -V
 ::
 :: get pip up to date
 ::
-:: pip update to 24.1 breaks CI
-::python -m pip install --upgrade pip
-python -m pip install pip==24.0
+python -m pip install --upgrade pip
 
 :: install wheel
 python -m pip install wheel
@@ -54,6 +58,7 @@ if not exist %PYTHON_PATH%\Lib\site-packages\libusb_package\libusb-1.0.dll (
     echo *** ERROR - libusb-1.0.dll is missing from the libusb-package installation
     exit /b 95
 )
+
 ::
 :: custom build the pyinstaller bootloader or install a prebuilt
 ::
@@ -64,7 +69,9 @@ if /i "%BUILD_PYINSTALLER%"=="True" (
     echo ***** curl pyinstaller v%PYINSTALLER_VER%
     curl -L -O https://github.com/pyinstaller/pyinstaller/archive/refs/tags/v%PYINSTALLER_VER%.zip
     if not exist v%PYINSTALLER_VER%.zip (exit /b 100)
-    7z x v%PYINSTALLER_VER%.zip
+    echo ***** unzip pyinstaller v%PYINSTALLER_VER%
+    python -m zipfile -e v%PYINSTALLER_VER%.zip .
+    if ERRORLEVEL 1 (exit /b 105)
     del v%PYINSTALLER_VER%.zip
     if ERRORLEVEL 1 (exit /b 110)
     if not exist pyinstaller-%PYINSTALLER_VER%/bootloader/ (exit /b 120)

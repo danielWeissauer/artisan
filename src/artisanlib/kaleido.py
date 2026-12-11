@@ -1,20 +1,31 @@
 #
 # ABOUT
-# Kaleido support for Artisan
-
+# Kaleido support for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later versison. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
+__lazy_modules__ = { 'asyncio', 'websockets', 'pymodbus.transport.serialtransport' }
 
 import asyncio
 import websockets
@@ -22,12 +33,14 @@ from pymodbus.transport.serialtransport import create_serial_connection # patche
 
 import logging
 from collections.abc import Callable
+from functools import partial
 from typing import Final,  TypedDict, Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection # pylint: disable=unused-import
 
-from artisanlib.atypes import SerialSettings
+from artisanlib.util import encodeLocalStrict
+from artisanlib.atypes import SerialSettings, ProfileData
 from artisanlib.async_comm import AsyncLoopThread
 
 _log: Final[logging.Logger] = logging.getLogger(__name__)
@@ -51,6 +64,9 @@ class KaleidoPort:
             '_send_timeout', '_read_timeout', '_ping_retry_delay', '_reconnect_delay', 'send_button_timeout', '_single_await_var_prefix',
             '_state', '_pending_requests', '_logging' ]
 
+    MAX_QUEUE_SIZE:Final[int] = 20 # max write buffer (number of payloads not bytes!)
+#    QUEUE_PUT_TIMEOUT:Final[float] = 0.01 # read buffer put timeout on full queue in seconds
+
     def __init__(self) -> None:
         # internals
         self._asyncLoopThread: AsyncLoopThread|None     = None  # the asyncio AsyncLoopThread object
@@ -60,11 +76,11 @@ class KaleidoPort:
         self._default_data_stream:Final[str] = 'A0'
         self._open_timeout:Final[float] = 6      # in seconds
         self._init_timeout:Final[float] = 6      # in seconds
-        self._ping_timeout:Final[float] = 0.8    # in seconds
-        self._send_timeout:Final[float] = 0.4    # in seconds
-        self._read_timeout:Final[float] = 4      # in seconds
+        self._ping_timeout:Final[float] = 1.2    # in seconds
+        self._send_timeout:Final[float] = 0.6    # in seconds
+        self._read_timeout:Final[float] = 5      # in seconds
         self._ping_retry_delay:Final[float] = 1  # in seconds
-        self._reconnect_delay:Final[float] = 0.2 # in seconds
+        self._reconnect_delay:Final[float] = 0.5 # in seconds
 
         self.send_button_timeout:Final[float] = 1.2  # in seconds
 
@@ -162,7 +178,7 @@ class KaleidoPort:
     # returns the current state of the given var or None (for sid/TU/SC/CL) and -1 (otherwise) if the state is unknown
     def get_state(self, var:str) -> str|int|float|None:
         if var in self._state:
-            return self._state[var] # type: ignore[literal-required, no-any-return] # TypedDict key must be a string literal
+            return self._state[var] # type: ignore[literal-required, no-any-return, misc, unused-ignore] # TypedDict key must be a string literal
         if var in {'sid', 'TU', 'SC', 'CL', 'SN'}:
             return None
         if self.intVar(var):
@@ -178,15 +194,15 @@ class KaleidoPort:
     # if single_res is True we assume the state is set from a single var/value pair response and thus we clear the var prefixed by _single_await_var_prefix
     async def set_state(self, var:str, value:str, single_res:bool) -> None:
         if self.intVar(var):
-            self._state[var] = int(round(float(value))) # type: ignore[literal-required] # TypedDict key must be a string literal
+            self._state[var] = int(round(float(value))) # type: ignore[literal-required, misc, unused-ignore] # TypedDict key must be a string literal
         elif self.strVar(var):
-            self._state[var] = value # type: ignore[literal-required] # TypedDict key must be a string literal
+            self._state[var] = value # type: ignore[literal-required, misc, unused-ignore] # TypedDict key must be a string literal
         else:
             try:
-                self._state[var] = float(value) # type: ignore[literal-required] # TypedDict key must be a string literal
+                self._state[var] = float(value) # type: ignore[literal-required, misc, unused-ignore] # TypedDict key must be a string literal
             except Exception: # pylint: disable=broad-except
                 # if conversion to a float failed (maybe an unknown tag), we still keep the reading as original string
-                self._state[var] = value # type: ignore[literal-required] # TypedDict key must be a string literal
+                self._state[var] = value # type: ignore[literal-required, misc, unused-ignore] # TypedDict key must be a string literal
         clear_var = var
         if single_res:
             # value received by a response with a single var/value pair thus we clear the prefixed variable
@@ -201,7 +217,7 @@ class KaleidoPort:
         if len(message)>2 and message.startswith('{') and message.endswith('}'):
             elems = message[1:-1].split(',')
             try:
-                sid:int = int(round(float(elems[0])))
+                sid:int = round(float(elems[0]))
                 await self.set_state('sid',str(sid),False)
                 single_res:bool = len(elems[1:]) == 1 # true if the response contains only one var/value pair
                 for el in elems[1:]:
@@ -293,7 +309,7 @@ class KaleidoPort:
                     done: set[asyncio.Task[Any]] = set()
                     pending: set[asyncio.Task[Any]] = set()
                     try:
-                        self._write_queue = asyncio.Queue()
+                        self._write_queue = asyncio.Queue(self.MAX_QUEUE_SIZE)
                         await asyncio.wait_for(self.ws_initialize(websocket, mode), timeout=self._init_timeout)
                         SN:str|int|float|None = await self.get_state_async('SN')
                         _log.debug('connected (%s)', SN)
@@ -447,7 +463,7 @@ class KaleidoPort:
                 reader, writer = await asyncio.wait_for(connect, timeout=self._open_timeout)
 
                 if writer is not None: # pyright:ignore[reportUnnecessaryComparison] # reader is never None!
-                    self._write_queue = asyncio.Queue()
+                    self._write_queue = asyncio.Queue(self.MAX_QUEUE_SIZE)
                     await asyncio.wait_for(self.serial_initialize(reader, writer, mode), timeout=self._init_timeout)
 
                     _log.debug('connected')
@@ -518,7 +534,7 @@ class KaleidoPort:
             try:
                 # we try to convert to integer or float with one decimal packaged within a string if possible
                 # (we default to float)
-                if self.floatVar(tag):
+                if not self.floatVar(tag):
                     # integers expected, we remove decimals
                     value_encoded = f'{float(value):.0f}'
                 else:
@@ -529,21 +545,32 @@ class KaleidoPort:
                 pass
         return f'{{[{tag} {value_encoded}]}}\n'
 
+    async def write_queue_put_timeout(self, message:str) -> None:
+        try:
+            # timeout queue.put which blocks on full queue to prevent stacking, as long as processing is faster than QUEUE_PUT_TIMEOUT
+            if self._write_queue is not None:
+#                await asyncio.wait_for(self._write_queue.put(message), timeout=self.QUEUE_PUT_TIMEOUT)
+                self._write_queue.put_nowait(message)
+        except Exception as e: # pylint: disable=broad-except
+            _log.error(e)
+
     def send_msg(self, target:str, value:str|None = None, timeout:float|None = None) -> None:
-        send_timeout = self._send_timeout
-        if timeout is not None:
-            send_timeout = timeout
+        del timeout # a timeout for writing to a queue is a bit useless
+#        send_timeout = self._send_timeout
+#        if timeout is not None:
+#            send_timeout = timeout
         if self._asyncLoopThread is not None:
             msg = self.create_msg(target, value)
-            if self._write_queue is not None:
-                future = asyncio.run_coroutine_threadsafe(self._write_queue.put(msg), self._asyncLoopThread.loop)
-                try:
-                    future.result(send_timeout)
-                except TimeoutError:
-                    # the coroutine took too long, cancelling the task...
-                    future.cancel()
-                except Exception as ex: # pylint: disable=broad-except
-                    _log.error(ex)
+#            if self._write_queue is not None:
+#                future = asyncio.run_coroutine_threadsafe(self._write_queue.put(msg), self._asyncLoopThread.loop)
+#                try:
+#                    future.result(send_timeout)
+#                except TimeoutError:
+#                    # the coroutine took too long, cancelling the task...
+#                    future.cancel()
+#                except Exception as ex: # pylint: disable=broad-except
+#                    _log.error(ex)
+            asyncio.run_coroutine_threadsafe(self.write_queue_put_timeout(msg), self._asyncLoopThread.loop)
 
     # adds message to write queue and awaits new data for var
     async def write_await(self, message:str, var:str, await_var:str, timeout:float|None = None) -> str|None:
@@ -552,15 +579,20 @@ class KaleidoPort:
             send_timeout = timeout
         if self._write_queue is None:
             return None
-        task = await self.add_request(await_var)
-        await self._write_queue.put(message)
-        # await a response containing a new value for var with timeout
         try:
-            await asyncio.wait_for(task.wait(), send_timeout)
-            return str(await self.get_state_async(var))
-        except TimeoutError:
-            if self._logging:
-                _log.info('write_await timeout (msg=%s, timeout:%s, send_timeout:%s)',message.strip(),timeout,send_timeout)
+            task = await self.add_request(await_var)
+#            await self._write_queue.put(message)
+            self._write_queue.put_nowait(message)
+            # await a response containing a new value for var with timeout
+            try:
+                await asyncio.wait_for(task.wait(), send_timeout)
+                return str(await self.get_state_async(var))
+            except TimeoutError:
+                if self._logging:
+                    _log.info('write_await timeout (msg=%s, timeout:%s, send_timeout:%s)',message.strip(),timeout,send_timeout)
+        except Exception as e: # pylint: disable=broad-except
+            # if self.write_queue is full, the put_nowait() fails with QueueFull
+            _log.error(e)
         return None
 
 
@@ -631,3 +663,284 @@ class KaleidoPort:
         self._asyncLoopThread = None
         self._write_queue = None
         self.resetReadings()
+
+
+
+######
+
+# returns a dict containing all profile information contained in the given Kaleido CSV file
+def extractProfileKaleidoCSV(file:str,
+        etypesdefault:list[str],
+        alt_etypesdefault:list[str],
+        _artisanflavordefaultlabels:list[str],
+        eventsExternal2InternalValue:Callable[[int],float]) -> ProfileData:
+    res:ProfileData = ProfileData() # the interpreted data set
+
+    # Initialize data list
+    timex:list[float] = []  # Timeline
+    temp1:list[float] = []  # ET
+    temp2:list[float] = []  # BT
+    BT_ror:list[float] = []  # BT RoR
+
+    specialevents:list[int] = []        # Special event time points
+    specialeventstype:list[int] = []    # Event Type (0=Fan, 1=Drum, 2=Damper, 3=Burner)
+    specialeventsvalue:list[float] = []   # Event value
+    specialeventsStrings:list[str] = [] # Event Description
+
+    timeindex:list[int] = [-1, 0, 0, 0, 0, 0, 0, 0]  # Time Index: [CHARGE, DRY END, FC START, FC END, SC START, SC END, DROP, COOL]
+                                            # CHARGE index init set to -1 as 0 could be an actual index used
+
+    # Analysis Kaleido CSV File（Kaleido The file is in text format and contains multiple sections.）
+    # Try multiple encodings to handle files with different character sets, especially Chinese characters
+    content:str = ''
+    encodings_to_try = ['utf-8', 'gbk', 'gb2312', 'latin-1']
+    for encoding in encodings_to_try:
+        try:
+            with open(file, encoding=encoding) as f:
+                content = f.read()
+            break  # If successful, exit the loop
+        except UnicodeDecodeError:
+            continue
+    else:
+        # If all encodings fail, try with utf-8 and ignore errors
+        with open(file, encoding='utf-8', errors='ignore') as f:
+            content = f.read()
+
+    # Split file content into different sections
+    sections:dict[str,list[str]] = {}
+    current_section:str|None = None
+    lines:list[str] = content.split('\n')
+
+    i:int = 0
+    while i < len(lines):
+        line = lines[i].strip()
+
+        # Check if it is a section tag, such as [{DATA}], [{EVENT}], [{CookDate}] ...
+        if line.startswith('[{') and line.endswith('}]'):
+            current_section = line[2:-2]  # Remove [{ and }]
+            sections[current_section] = []
+            i += 1
+            continue
+
+        # If currently in a certain section Inside, collecting content
+        if current_section and line:
+            sections[current_section].append(line)
+
+        i += 1
+
+    # Analyze basic information
+    # Analyzing the baking date and time
+    if 'CookDate' in sections and sections['CookDate']:
+        cook_date = sections['CookDate'][0].strip() if sections['CookDate'] else ''
+        if cook_date:
+            # Format: 25-05-18 19:32:48
+            try:
+                date_part, time_part = cook_date.split(' ')
+                year = f"20{date_part[:2]}"
+                month = date_part[3:5]
+                day = date_part[6:8]
+                res['roastdate'] = f"{year}-{month}-{day}"
+                res['roastisodate'] = f"{year}-{month}-{day}"
+                res['roasttime'] = time_part
+            except Exception: # pylint: disable=broad-except
+                _log.warning('Could not parse CookDate: %s', cook_date)
+
+    # Analyze comments/titles
+    if 'Comment' in sections and sections['Comment']:
+        comment_raw = sections['Comment'][0].strip() if sections['Comment'] else ''
+        if comment_raw:
+            # Handle encoding conversion for potential Chinese characters
+            try:
+                # Use encodeLocalStrict to properly handle different encodings
+                res['title'] = encodeLocalStrict(comment_raw)
+            except Exception: # pylint: disable=broad-except
+                # Fallback to raw comment if encoding fails
+                res['title'] = comment_raw
+
+    # Parse DATA section
+    if 'DATA' in sections:
+        data_lines = sections['DATA']
+
+        # First line is header
+        if data_lines:
+            #headers = [h.strip() for h in data_lines[0].split(',')]
+
+            # Store previous parameter values to detect changes
+            last_fan:float|None = None      # Corresponds to SM (Fan/Air) -> Fan (index 0)
+            last_drum:float|None = None     # Corresponds to RL (Rotation) -> Drum (index 1)
+            last_burner:float|None = None   # Corresponds to HP (Heat Power) -> Burner (index 3)
+
+            # Prepare lists for extra device data
+            sm_list:list[float] = []  # SM (Fan/Air) -> Fan %
+            rl_list:list[float] = []  # RL (Rotation) -> Drum %
+            hp_list:list[float] = []  # HP (Heat Power) -> Burner %
+            sv_list:list[float] = []  # SV (Set Value) -> Set Value
+            hpm_list:list[float] = [] # HPM (Manual/Auto mode) -> Mode (not displayed in Roast Properties Data)
+            # ps_list:list[float] = []  # PS (Status) -> Status (not displayed in Roast Properties Data)
+
+            for idx, line_raw in enumerate(data_lines[1:]):  # Skip the header row
+                line = line_raw.strip()
+                if line:
+                    parts = line.split(',')
+                    if len(parts) >= 11:  # Ensure there are enough columns
+                        try:
+                            # 解析数据列: Index,Time,BT,ET,RoR,SV,HPM,HP,SM,RL,PS
+                            # Index = parts[0] (跳过)
+                            time_ms = int(parts[1])      # Time (milliseconds)
+                            bt = float(parts[2])         # BT
+                            et = float(parts[3])         # ET
+                            ror = float(parts[4])        # RoR
+                            sv = float(parts[5])         # Set value
+
+                            hpm_str = parts[6].strip()   # HPM (Manual/Auto Mode - M=Manual Heating, A=PID Heating Control based on SV value)
+                            hp_str = parts[7].strip()    # HP (Burner)
+                            sm_str = parts[8].strip()    # SM (Air damper setting)
+                            rl_str = parts[9].strip()    # RL (RPM)
+#                            ps_str = parts[10].strip()   # PS (Burner Status - O OR C)
+
+                            # Conversion time (milliseconds to seconds)
+                            time_sec = time_ms / 1000.0
+
+                            # Convert each parameter value
+                            hpm = hpm_str if hpm_str else 'M'  # Default to manual mode
+                            hp = float(hp_str) if hp_str and hp_str not in ['0', ''] else 0.0
+                            sm = float(sm_str) if sm_str and sm_str not in ['0', ''] else 0.0
+                            rl = float(rl_str) if rl_str and rl_str not in ['0', ''] else 0.0
+#                            ps = ps_str if ps_str else 'O'  # Default to firepower on.
+
+                            # Add to the data list
+                            timex.append(time_sec)
+                            temp1.append(et)
+                            temp2.append(bt)
+                            # Convert ROR from C/30s to C/60s for Artisan compatibility
+                            BT_ror.append(ror * 2) # Kaleido ROR is in C/30s, Artisan expects C/60s
+
+                            # Add to extra device data lists
+                            sm_list.append(sm)
+                            rl_list.append(rl)
+                            hp_list.append(hp)
+                            sv_list.append(sv)
+                            # HPM: M=Manual Heat (1), A=PID Heat Control based on SV value (0) - Kaleido machine mode, not displayed in Roast Properties Data
+                            hpm_numeric = 1 if hpm == 'M' else 0
+                            hpm_list.append(hpm_numeric) # HPM data not added to extra device list
+                            # PS: O=Heat On (1), C=Heat Off (0) - Kaleido machine specific, not displayed in Roast Properties Data
+                            # ps_numeric = 1 if ps == 'O' else 0
+                            # ps_list.append(ps_numeric) - PS data not added to extra device list
+
+                            # Detect Fan (SM - Fan/Air) changes - Map to Artisan Fan (index 0)
+                            if sm != last_fan:
+                                last_fan = sm
+                                specialeventsvalue.append(eventsExternal2InternalValue(int(sm)))
+                                specialevents.append(idx)
+                                specialeventstype.append(0)  # Fan
+                                specialeventsStrings.append(f'SM={int(sm)}%')
+
+                            # Detect Drum (RL - Rotation) changes - Map to Artisan Drum (index 1)
+                            if rl != last_drum:
+                                last_drum = rl
+                                specialeventsvalue.append(eventsExternal2InternalValue(int(rl)))
+                                specialevents.append(idx)
+                                specialeventstype.append(1)  # Drum
+                                specialeventsStrings.append(f'RL={int(rl)}%')
+
+                            # Detect Burner (HP - Heat Power) changes - Map to Artisan Burner (index 3)
+                            if hp != last_burner:
+                                last_burner = hp
+                                specialeventsvalue.append(eventsExternal2InternalValue(int(hp)))
+                                specialevents.append(idx)
+                                specialeventstype.append(3)  # Burner
+                                specialeventsStrings.append(f'HP={int(hp)}%')
+
+                        except (ValueError, IndexError) as e:
+                            # Skip unparsable lines
+                            _log.warning('Could not parse data line: %s, error: %s', line, str(e))
+                            continue
+
+            # Add extra device data - Include all Kaleido parameters except HPM and PS
+            if timex:  # Ensure there is data
+                res['extradevices'] = [141, 139, 140, 25]  # Device IDs
+                res['extraname1'] = ['{3}', 'SV', '{1}', 'RoR']
+                res['extraname2'] = ['{0}', 'AT', 'AH', '']
+                res['extratimex'] = [timex[:], timex[:], timex[:], timex[:]]
+                res['extratemp1'] = [hp_list, sv_list, rl_list, BT_ror] # Convert ROR values to C/60s
+                res['extratemp2'] = [sm_list, [0]*len(timex), hpm_list, [0]*len(timex)]
+                # NOTE: assuming aw.nLCDs = 10 here:
+                res['extraDelta1'] = [False, False, False, True, False, False, False, False, False, False]
+                res['extraDelta2'] = [False, False, False, False, False, False, False, False, False, False]
+
+    # Parse event timestamps and map to Artisan timeindex
+    # Mapping relationship:
+    # StartBeansIn -> CHARGE (timeindex[0])
+    # TurntoYellow -> DRY END (timeindex[1])
+    # 1stBoomStart -> FC START (timeindex[2])
+    # 1stBoomEnd -> FC END (timeindex[3])
+    # 2ndBoomStart -> SC START (timeindex[4])
+    # 2ndBoomEnd -> SC END (timeindex[5])
+    # BeansColdDown -> DROP (timeindex[6])
+
+    event2timeindex = {
+        'StartBeansIn': 0,  # CHARGE
+        'TurntoYellow': 1,  # DRY END
+        '1stBoomStart': 2,  # FC START
+        '1stBoomEnd': 3,    # FC END
+        '2ndBoomStart': 4,  # SC START
+        '2ndBoomEnd': 5,    # SC END
+        'BeansColdDown': 6  # DROP
+    }
+
+    def timex_diff(time:int, i:int) -> float:
+        return abs(timex[i] - time)
+
+    # Process events
+    for event_name, time_idx in event2timeindex.items():
+        if event_name in sections:
+            event_data = sections[event_name][0] if sections[event_name] else ''
+            if event_data and '@' in event_data:
+                # Parse format like "170@00:00" -> temperature@time
+                try:
+                    time_str = event_data.split('@')[1]
+                    time_parts = time_str.split(':')
+                    if len(time_parts) == 2:
+                        minutes = int(time_parts[0])
+                        seconds = int(time_parts[1])
+                        time_seconds = minutes * 60 + seconds
+                        # Find closest time index
+                        if timex:  # Ensure timex is not empty
+                            closest_idx = min(range(len(timex)), key=partial(timex_diff, time_seconds))
+                            timeindex[time_idx] = closest_idx
+                except (ValueError, IndexError) as e:
+                    _log.warning('Could not parse event time for %s: %s, error: %s', event_name, event_data, str(e))
+
+    # Set basic roast information
+    res['samplinginterval'] = 1.5  # Kaleido CSV sampling interval is 1.5 seconds
+    res['mode'] = 'C'  # Default Celsius
+
+    # Set roast data
+    res['timex'] = timex
+    res['temp1'] = temp1
+    res['temp2'] = temp2
+
+    res['timeindex'] = timeindex
+
+    # Set special events (if exist)
+    if len(specialevents) > 0:
+        res['specialevents'] = specialevents
+        res['specialeventstype'] = specialeventstype
+        res['specialeventsvalue'] = specialeventsvalue
+        res['specialeventsStrings'] = specialeventsStrings
+
+    # Kaleido has only 3 control events, using 3 from Artisan:
+    # SM (Fan/Air) -> Fan (0)
+    # RL (Rotation) -> Drum (1)
+    # HP (Heat Power) -> Burner (3)
+    # HPM (M=Manual Heat, A=PID Heat Control based on SV value) - Kaleido machine mode, not used as Artisan control event
+    # PS (Status) - Kaleido machine specific, not mapped to Artisan control event
+    res['etypes'] = [encodeLocalStrict(etype) for etype in alt_etypesdefault]
+    res['etypes'][2] = encodeLocalStrict(etypesdefault[2])
+
+    # Set roaster information
+    res['roastertype'] = 'Kaleido Legacy'
+    res['roastersize'] = 0.1  # Default roaster size
+
+
+    return res

@@ -14,8 +14,6 @@ original_functions: dict[str, Any] = {}
 modules_to_isolate = [
     'PyQt6.QtCore',
     'PyQt6.QtWidgets',
-    'PyQt5.QtCore',
-    'PyQt5.QtWidgets',
     'artisanlib.main',
     'plus.config',
     'plus.connection',
@@ -150,7 +148,6 @@ class MockQt:
 
 
 # Import the controller module with targeted patches
-# Only patch PyQt6 since PyQt5 is not installed and should be ignored
 with patch('PyQt6.QtCore.QSemaphore', MockQSemaphore), patch(
     'PyQt6.QtCore.QTimer', MockQTimer
 ), patch('PyQt6.QtCore.Qt', MockQt), patch(
@@ -168,8 +165,6 @@ with patch('PyQt6.QtCore.QSemaphore', MockQSemaphore), patch(
 ), patch(
     'plus.config.app_window', None
 ), patch(
-    'plus.config.passwd', None
-), patch(
     'plus.config.app_name', 'artisan.plus'
 ), patch(
     'keyring.set_password', Mock()
@@ -180,7 +175,7 @@ with patch('PyQt6.QtCore.QSemaphore', MockQSemaphore), patch(
 
 
 @pytest.fixture(scope='session', autouse=True)
-def ensure_controller_isolation() -> Generator[None, None, None]:
+def ensure_controller_isolation() -> Generator[None]:
     """
     Ensure modules are properly isolated for controller tests at session level.
 
@@ -215,7 +210,7 @@ def ensure_controller_isolation() -> Generator[None, None, None]:
 
 
 @pytest.fixture(scope='module', autouse=True)
-def cleanup_controller_mocks() -> Generator[None, None, None]:
+def cleanup_controller_mocks() -> Generator[None]:
     """
     Clean up controller test mocks at module level to prevent cross-file contamination.
 
@@ -250,7 +245,7 @@ def cleanup_controller_mocks() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def reset_controller_state() -> Generator[None, None, None]:
+def reset_controller_state() -> Generator[None]:
     """
     Reset controller module state before and after each test to ensure complete isolation.
 
@@ -260,7 +255,6 @@ def reset_controller_state() -> Generator[None, None, None]:
     # Store original values
     original_connected = getattr(controller.config, 'connected', False)
     original_app_window = getattr(controller.config, 'app_window', None)
-    original_passwd = getattr(controller.config, 'passwd', None)
 
     # Reset semaphore mocks if they exist and are actually mocks
     if hasattr(controller, 'connect_semaphore'):
@@ -278,7 +272,6 @@ def reset_controller_state() -> Generator[None, None, None]:
     # Restore original values
     controller.config.connected = original_connected
     controller.config.app_window = original_app_window
-    controller.config.passwd = original_passwd
 
 
 @pytest.fixture
@@ -512,6 +505,7 @@ class TestToggleFunction:
         ) as mock_queue:
 
             mock_config.app_window = mock_app_window
+            mock_config.app_window.qmc.flagon = False
             mock_config.connected = True
 
             # Act
@@ -608,7 +602,6 @@ class TestConnectFunction:
         ):
 
             mock_config.app_window = mock_app_window
-            mock_config.passwd = 'password123'
             mock_connection.authentify = Mock(return_value=True)
             mock_qsemaphore.available.return_value = 0  # Semaphore acquired
 
@@ -638,7 +631,6 @@ class TestConnectFunction:
         ):
 
             mock_config.app_window = mock_app_window
-            mock_config.passwd = 'password123'
             mock_connection.authentify = Mock(return_value=False)
             mock_qsemaphore.available.return_value = 0  # Semaphore acquired
 
@@ -665,7 +657,6 @@ class TestConnectFunction:
         ) as mock_login:
 
             mock_config.app_window = mock_app_window
-            mock_config.passwd = None
             mock_connection.authentify = Mock(return_value=True)
             mock_qsemaphore.available.return_value = 0  # Semaphore acquired
 
@@ -675,7 +666,6 @@ class TestConnectFunction:
             # Assert
             mock_login.assert_called_once()
             assert mock_app_window.plus_account == 'test@example.com'
-            assert mock_config.passwd == 'password123'
 
     def test_connect_login_dialog_cancelled(
         self, mock_app_window: Mock, mock_qsemaphore: Mock
@@ -692,7 +682,6 @@ class TestConnectFunction:
         ):
 
             mock_config.app_window = mock_app_window
-            mock_config.passwd = None
             mock_qsemaphore.available.return_value = 0  # Semaphore acquired
 
             # Act
@@ -716,7 +705,6 @@ class TestConnectFunction:
         ):
 
             mock_config.app_window = mock_app_window
-            mock_config.passwd = 'password123'
             mock_connection.authentify = Mock(return_value=False)
             mock_qsemaphore.available.return_value = 0  # Semaphore acquired
 
@@ -744,26 +732,3 @@ class TestConnectFunction:
 
             # Should still release semaphore despite exception
             mock_qsemaphore.release.assert_called_once_with(1)
-
-#    def test_connect_non_interactive_mode(
-#        self, mock_app_window: Mock, mock_qsemaphore: Mock
-#    ) -> None:
-#        """Test connect in non-interactive mode."""
-#        # Arrange
-#        mock_app_window.plus_account = None
-#
-#        with patch("plus.controller.is_connected", return_value=False), patch(
-#            "plus.controller.connect_semaphore", mock_qsemaphore
-#        ), patch("plus.controller.config") as mock_config, patch(
-#            "plus.login.plus_login"
-#        ) as mock_login:
-#
-#            mock_config.app_window = mock_app_window
-#            mock_config.passwd = None
-#            mock_qsemaphore.available.return_value = 0  # Semaphore acquired
-#
-#            # Act
-#            controller.connect(interactive=False)
-#
-#            # Assert
-#            mock_login.assert_not_called()  # Should not show login dialog

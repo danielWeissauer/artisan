@@ -1,17 +1,27 @@
 #
 # ABOUT
-# A simple device simulator for Artisan
-
+# A simple device simulator for artisan scope
+#
+# COPYRIGHT (C) 2010-2026 The artisan team represented by
+#   Marko Luther <marko.luther@gmx.net> (maintainer) and all contributors
+#
 # LICENSE
-# This program or module is free software: you can redistribute it and/or
-# modify it under the terms of the GNU General Public License as published
-# by the Free Software Foundation, either version 2 of the License, or
-# version 3 of the License, or (at your option) any later version. It is
-# provided for educational purposes and is distributed in the hope that
-# it will be useful, but WITHOUT ANY WARRANTY; without even the implied
-# warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
-# the GNU General Public License for more details.
-
+# This program or module is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# MAINTAINER
+# Marko Luther, 2026
+#
 # AUTHOR
 # Marko Luther, 2023
 
@@ -43,6 +53,8 @@ class Simulator:
         self.extratemp1: list[list[float]]
         self.extratemp2: list[list[float]]
         self.extratimex: list[list[float]]
+        self.extraDelta1: list[bool] # note that in contrast to aw.extraDelta1, this one has the length of self.extratimex and NOT aw.nLCDS
+        self.extraDelta2: list[bool] # note that in contrast to aw.extraDelta1, this one has the length of self.extratimex and NOT aw.nLCDS
 
         self.temp1_array:npt.NDArray[numpy.double]
         self.temp2_array:npt.NDArray[numpy.double]
@@ -72,6 +84,7 @@ class Simulator:
             self.extraDelta1 = profile['extraDelta1']
             self.extraDelta2 = profile['extraDelta2']
         else:
+            # len of this local self.extraDelta1/2 here is that of self.extratimex and NOT of aw.nLCDs as in other places
             self.extraDelta1 = [False]*len(self.extratimex)
             self.extraDelta2 = [False]*len(self.extratimex)
         self.extraNoneTempHint1:list[bool] = (profile.get('extraNoneTempHint1', []) if profile is not None else [])
